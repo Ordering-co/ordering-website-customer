@@ -67,8 +67,8 @@ describe('schema: legibility with dark themes and light primaries', () => {
     expect(base('business_header', 'description')).toBe('{typography.body_lg}')
   })
 
-  it('order_details.map_style: light | dark, light by default', () => {
-    expect(spec('components.order_details.base.map_style')).toEqual({ type: 'option', default: 'light', options: ['light', 'dark'] })
+  it('order_details.map_style: auto | light | dark, auto by default', () => {
+    expect(spec('components.order_details.base.map_style')).toEqual({ type: 'option', default: 'auto', options: ['auto', 'light', 'dark'] })
   })
 })
 

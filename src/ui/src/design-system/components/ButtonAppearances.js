@@ -85,14 +85,18 @@ const heroLocationClasses = cva([
   'ui:rounded-(--ui-home-hero-card-radius) ui:bg-(--ui-home-hero-card-background) ui:[border:var(--ui-home-hero-card-border)] ui:[box-shadow:var(--ui-home-hero-card-shadow)]',
   'ui:[&_svg]:shrink-0 ui:[&_svg]:me-md ui:[&_svg]:text-(length:--ui-hero-field-icon-size) ui:[&_svg]:text-(color:--ui-home-hero-field-icon-color)'
 ], {
-  variants: { wide: { true: 'ui:mobile:px-xl', false: '' } }
+  variants: {
+    wide: { true: 'ui:mobile:px-xl', false: '' },
+    // from 768px the hero's bar (HomeHero `Bar`) is the card around the field and its button: the field paints none of its own
+    bar: { true: 'ui:min-[768px]:bg-transparent ui:min-[768px]:[border:0] ui:min-[768px]:[box-shadow:none]', false: '' }
+  }
 })
 
-const buttonHeroLocation = ({ theme, heroWide }) => {
+const buttonHeroLocation = ({ theme, heroWide, heroBar }) => {
   const size = slotSize(theme, 'home_hero', 'search', 'lg')
   const buttonSizes = getThemeCss(theme, 'button').sizes
   return {
-    classes: heroLocationClasses({ wide: heroWide }),
+    classes: heroLocationClasses({ wide: heroWide, bar: heroBar }),
     vars: {
       ...componentVars(theme, 'home_hero'),
       '--ui-hero-field-height': (buttonSizes[size] || buttonSizes.lg).height,
@@ -201,13 +205,13 @@ const buttonSliderStop = ({ theme, sliderActive }) => {
    name, while the theme resolver stays in the route's module graph. */
 const bindAppearance = (appearance, resolve) => {
   const ThemedButton = React.forwardRef(({
-    chartIndex = 0, cardLayout = 'column', cardActive = false, heroWide = false, menuSelected = false, sliderActive = false, ...props
+    chartIndex = 0, cardLayout = 'column', cardActive = false, heroWide = false, heroBar = false, menuSelected = false, sliderActive = false, ...props
   }, ref) => (
     <Button
       {...props}
       ref={ref}
       appearance={appearance}
-      resolveAppearance={(theme, shape) => resolve({ theme, shape, chartIndex, cardLayout, cardActive, heroWide, menuSelected, sliderActive })}
+      resolveAppearance={(theme, shape) => resolve({ theme, shape, chartIndex, cardLayout, cardActive, heroWide, heroBar, menuSelected, sliderActive })}
     />
   ))
   ThemedButton.displayName = `Button(${appearance})`

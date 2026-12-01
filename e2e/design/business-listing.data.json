@@ -1,0 +1,1132 @@
+{
+ "source": "Store listing fixture",
+ "address": "Times Square, New York",
+ "stores": [
+  {
+   "id": 16,
+   "name": "Chick-fil-A",
+   "slug": "chickfila",
+   "open": true,
+   "featured": true,
+   "types": [
+    {
+     "id": 1,
+     "name": "Chicken"
+    }
+   ],
+   "delivery_price": 5,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": 5,
+   "reviews": 10,
+   "ribbon": null,
+   "opens": null,
+   "distance": 0.39,
+   "dishes": [
+    {
+     "id": 1107,
+     "name": "Southwest Veggie Wrap",
+     "price": 13.39
+    },
+    {
+     "id": 1108,
+     "name": "Spicy Cool Wrap®",
+     "price": 14.09
+    },
+    {
+     "id": 1109,
+     "name": "Chick-fil-A Cool Wrap®",
+     "price": 14.09
+    },
+    {
+     "id": 1114,
+     "name": "Grilled Chicken Sandwich",
+     "price": 10.36
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Subway",
+   "slug": "subway",
+   "open": true,
+   "featured": true,
+   "types": [
+    {
+     "id": 8,
+     "name": "Sandwishes"
+    }
+   ],
+   "delivery_price": 5,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": 5,
+   "reviews": 5,
+   "ribbon": null,
+   "opens": null,
+   "distance": 0.96,
+   "dishes": [
+    {
+     "id": 767,
+     "name": "#20 Elite Chicken & Bacon Ranch",
+     "price": 16.39
+    },
+    {
+     "id": 768,
+     "name": "#16 All-Pro Sweet Onion Chicken Teriyaki®",
+     "price": 15.99
+    },
+    {
+     "id": 769,
+     "name": "#1 The Philly Steak & Cheese",
+     "price": 15.59
+    },
+    {
+     "id": 770,
+     "name": "#18 The Ultimate B.M.T.®",
+     "price": 14.99
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "KCF",
+   "slug": "kcf",
+   "open": true,
+   "featured": true,
+   "types": [
+    {
+     "id": 1,
+     "name": "Chicken"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": 5,
+   "reviews": 1,
+   "ribbon": "Kosher Certified",
+   "opens": null,
+   "distance": 2.51,
+   "dishes": [
+    {
+     "id": 394,
+     "name": "Taste of KFC 2 pc. Deal",
+     "price": 7
+    },
+    {
+     "id": 395,
+     "name": "Taste of KFC 4 pc. Deal",
+     "price": 13
+    },
+    {
+     "id": 396,
+     "name": "Taste of KFC 6 pc. Deal",
+     "price": 25
+    },
+    {
+     "id": 397,
+     "name": "Chicken & Tenders Feast: 6 pc. Chicken + 6 pc. Tenders",
+     "price": 37
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Dono's Pizza",
+   "slug": "donospizza",
+   "open": true,
+   "featured": true,
+   "types": [
+    {
+     "id": 9,
+     "name": "Pizza"
+    }
+   ],
+   "delivery_price": 6,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": 5,
+   "reviews": 4,
+   "ribbon": null,
+   "opens": null,
+   "distance": 5.0,
+   "dishes": [
+    {
+     "id": 564,
+     "name": "Pesto Garlic Cheesy Bread + choice of side",
+     "price": 14.19
+    },
+    {
+     "id": 565,
+     "name": "Cheesy Bread + choice of side",
+     "price": 14.19
+    },
+    {
+     "id": 566,
+     "name": "Spicy Cheesy Bread + choice of side",
+     "price": 14.19
+    },
+    {
+     "id": 567,
+     "name": "Herbivore Half 11-inch Pizza + choice of side",
+     "price": 14.19
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "name": "Pizza House",
+   "slug": "pizzahouse",
+   "open": true,
+   "featured": true,
+   "types": [
+    {
+     "id": 9,
+     "name": "Pizza"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 1716.24,
+   "dishes": [
+    {
+     "id": 618,
+     "name": "Large Deep Dish",
+     "price": 20.14
+    },
+    {
+     "id": 619,
+     "name": "Small Seasoned Cauliflower",
+     "price": 15.59
+    },
+    {
+     "id": 620,
+     "name": "Large NY Style Round",
+     "price": 20.14
+    },
+    {
+     "id": 621,
+     "name": "Large Thin Crust",
+     "price": 20.14
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Fast Bite",
+   "slug": "fastbite",
+   "open": true,
+   "featured": true,
+   "types": [
+    {
+     "id": 12,
+     "name": "Burgers"
+    },
+    {
+     "id": 10,
+     "name": "Grocery Store"
+    }
+   ],
+   "delivery_price": 0.01,
+   "delivery_time": "02:00",
+   "pickup_time": "00:20",
+   "rating": 4.95,
+   "reviews": 75,
+   "ribbon": "Certified Store",
+   "opens": null,
+   "distance": 3164.95,
+   "dishes": [
+    {
+     "id": 138,
+     "name": "Big Mac®",
+     "price": 8.23
+    },
+    {
+     "id": 140,
+     "name": "Quarter Pounder® with Cheese",
+     "price": 8.23
+    },
+    {
+     "id": 142,
+     "name": "Double Quarter Pounder® with Cheese",
+     "price": 10
+    },
+    {
+     "id": 144,
+     "name": "Bacon Quarter Pounder® with Cheese",
+     "price": 9.29
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "name": "Panera",
+   "slug": "panera",
+   "open": true,
+   "featured": true,
+   "types": [
+    {
+     "id": 8,
+     "name": "Sandwishes"
+    },
+    {
+     "id": 10,
+     "name": "Grocery Store"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 3589.77,
+   "dishes": [
+    {
+     "id": 928,
+     "name": "Creamy Tomato Soup",
+     "price": 7.99
+    },
+    {
+     "id": 929,
+     "name": "Everything Bagel",
+     "price": 2.39
+    },
+    {
+     "id": 934,
+     "name": "Iced Madagascar Vanilla Latte",
+     "price": 6.19
+    },
+    {
+     "id": 937,
+     "name": "Broccoli Cheddar Soup",
+     "price": 10.79
+    }
+   ]
+  },
+  {
+   "id": 2080,
+   "name": "Fast Biteeeee 2",
+   "slug": "fastbite_dbc4a44b69",
+   "open": true,
+   "featured": true,
+   "types": [],
+   "delivery_price": 0,
+   "delivery_time": "00:30",
+   "pickup_time": "00:20",
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 12642.55,
+   "dishes": [
+    {
+     "id": 6443,
+     "name": "Quarter Pounder® with Cheese",
+     "price": 8.23
+    },
+    {
+     "id": 6444,
+     "name": "Big Mac®",
+     "price": 8.23
+    },
+    {
+     "id": 6445,
+     "name": "Double Quarter Pounder® with Cheese Meal",
+     "price": 14.37
+    },
+    {
+     "id": 6446,
+     "name": "Bacon Quarter Pounder® with Cheese",
+     "price": 9.29
+    }
+   ]
+  },
+  {
+   "id": 2047,
+   "name": "Fool and fattah",
+   "slug": "fool_and_fattah",
+   "open": true,
+   "featured": false,
+   "types": [],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 0,
+   "dishes": []
+  },
+  {
+   "id": 30,
+   "name": "Jen & Berry's",
+   "slug": "jenandberrys",
+   "open": true,
+   "featured": false,
+   "types": [
+    {
+     "id": 3,
+     "name": "Ice Cream & Dessert"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:30",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 0.55,
+   "dishes": [
+    {
+     "id": 2258,
+     "name": "Hand-Packed Pints",
+     "price": 9.75
+    },
+    {
+     "id": 2259,
+     "name": "Hand-Packed Quarts",
+     "price": 19.5
+    },
+    {
+     "id": 2260,
+     "name": "Half Baked ",
+     "price": 11
+    },
+    {
+     "id": 2261,
+     "name": "Cookie-Cookie",
+     "price": 11
+    }
+   ]
+  },
+  {
+   "id": 56,
+   "name": "Tuskany Steakhouse",
+   "slug": "tuskanysteakhouse",
+   "open": true,
+   "featured": false,
+   "types": [
+    {
+     "id": 5,
+     "name": "Steak"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": 5,
+   "reviews": 1,
+   "ribbon": null,
+   "opens": null,
+   "distance": 1.35,
+   "dishes": []
+  },
+  {
+   "id": 20,
+   "name": "Tim's Cafe",
+   "slug": "Timscafe",
+   "open": true,
+   "featured": false,
+   "types": [
+    {
+     "id": 11,
+     "name": "Coffee & Smoothies"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:30",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 566.3,
+   "dishes": [
+    {
+     "id": 1417,
+     "name": "3 Meat Hat-Trick Flatbread Pizza",
+     "price": 10.79
+    },
+    {
+     "id": 1418,
+     "name": "Garlic Bread",
+     "price": 4.19
+    },
+    {
+     "id": 1419,
+     "name": "Veggie Habanero Loaded Bowl w/ Cheese",
+     "price": 10.79
+    },
+    {
+     "id": 1420,
+     "name": "Crispy Habanero Loaded Bowl w/ Cheese",
+     "price": 11.99
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "name": "Orchard House",
+   "slug": "orchardhouse",
+   "open": true,
+   "featured": false,
+   "types": [
+    {
+     "id": 4,
+     "name": "Healthy"
+    },
+    {
+     "id": 5,
+     "name": "Steak"
+    },
+    {
+     "id": 1,
+     "name": "Chicken"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 1541.1,
+   "dishes": [
+    {
+     "id": 1636,
+     "name": "Tomato Basil Soup",
+     "price": 7.79
+    },
+    {
+     "id": 1637,
+     "name": "French Onion Soup",
+     "price": 8.39
+    },
+    {
+     "id": 1638,
+     "name": "Chicken Tortilla Soup ¥",
+     "price": 7.79
+    },
+    {
+     "id": 1639,
+     "name": "House Side Salad",
+     "price": 6.59
+    }
+   ]
+  },
+  {
+   "id": 53,
+   "name": "The Healthy Bar",
+   "slug": "thehealth",
+   "open": true,
+   "featured": false,
+   "types": [
+    {
+     "id": 4,
+     "name": "Healthy"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "01:00",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 3532.22,
+   "dishes": [
+    {
+     "id": 2825,
+     "name": "Donut Bites",
+     "price": 2.49
+    },
+    {
+     "id": 2836,
+     "name": "Carne Asada Steak Fries",
+     "price": 8.19
+    },
+    {
+     "id": 2837,
+     "name": "Deluxe Chili Cheddar Fries™",
+     "price": 7.19
+    },
+    {
+     "id": 2838,
+     "name": "Chili Cheddar Fries",
+     "price": 6.29
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "name": "Delicious Pasta",
+   "slug": "deliciouspasta",
+   "open": true,
+   "featured": false,
+   "types": [
+    {
+     "id": 4,
+     "name": "Healthy"
+    },
+    {
+     "id": 1,
+     "name": "Chicken"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 3591.4,
+   "dishes": [
+    {
+     "id": 1325,
+     "name": "Paradise House Salad",
+     "price": 11.54
+    },
+    {
+     "id": 1326,
+     "name": "Chili Con Queso*",
+     "price": 14.84
+    },
+    {
+     "id": 1327,
+     "name": "Awesome Appetizer Adventure",
+     "price": 26.39
+    },
+    {
+     "id": 1328,
+     "name": "Anaconda Pasta",
+     "price": 25.29
+    }
+   ]
+  },
+  {
+   "id": 52,
+   "name": "Tacos Texas",
+   "slug": "tacostexas",
+   "open": true,
+   "featured": false,
+   "types": [
+    {
+     "id": 13,
+     "name": "Mexican"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 3916.84,
+   "dishes": [
+    {
+     "id": 8729,
+     "name": "Veggie Cheesesteak ",
+     "price": 10.99
+    },
+    {
+     "id": 8730,
+     "name": "1. Philly Cheesesteak 100% Ribeye",
+     "price": 17.99
+    },
+    {
+     "id": 8731,
+     "name": "Salmon Cheesesteak ",
+     "price": 18.5
+    },
+    {
+     "id": 8732,
+     "name": "2. Philly Chicken Cheesesteak",
+     "price": 15.99
+    }
+   ]
+  },
+  {
+   "id": 1981,
+   "name": "DESSERT JUNKY",
+   "slug": "dessert_junky",
+   "open": true,
+   "featured": false,
+   "types": [],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": null,
+   "distance": 5522.16,
+   "dishes": []
+  },
+  {
+   "id": 34,
+   "name": "Ice Cream Patio",
+   "slug": "icecreampatio",
+   "open": false,
+   "featured": true,
+   "types": [
+    {
+     "id": 3,
+     "name": "Ice Cream & Dessert"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:35",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": "11:30",
+   "distance": 569.3,
+   "dishes": [
+    {
+     "id": 2356,
+     "name": "Misty Slush®",
+     "price": 4.79
+    },
+    {
+     "id": 2357,
+     "name": "Standard Celebration Cake - DQ® Cake",
+     "price": 40.79
+    },
+    {
+     "id": 2358,
+     "name": "Strawberry Cheesecake Blizzard® Cake",
+     "price": 47.99
+    },
+    {
+     "id": 2359,
+     "name": "Cookie Dough Blizzard® Cake",
+     "price": 47.99
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "name": "P.F. Changs",
+   "slug": "pfchangs",
+   "open": false,
+   "featured": true,
+   "types": [
+    {
+     "id": 2,
+     "name": "Asian Delight"
+    },
+    {
+     "id": 4,
+     "name": "Healthy"
+    },
+    {
+     "id": 6,
+     "name": "Ramen"
+    },
+    {
+     "id": 7,
+     "name": "Sushi"
+    },
+    {
+     "id": 1,
+     "name": "Chicken"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:26",
+   "pickup_time": null,
+   "rating": 5,
+   "reviews": 1,
+   "ribbon": null,
+   "opens": "11:30",
+   "distance": 806.92,
+   "dishes": [
+    {
+     "id": 2383,
+     "name": "Dynamite Shrimp",
+     "price": 17.69
+    },
+    {
+     "id": 2387,
+     "name": "Edamame",
+     "price": 12.69
+    },
+    {
+     "id": 2390,
+     "name": "Chef's Feast for 6 | Starting at under $25 per person",
+     "price": 142.74
+    },
+    {
+     "id": 2391,
+     "name": "Chef's Feast for 4 | Starting at under $25 per person",
+     "price": 95.16
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "name": "Dunkers",
+   "slug": "dunkers",
+   "open": false,
+   "featured": false,
+   "types": [
+    {
+     "id": 11,
+     "name": "Coffee & Smoothies"
+    },
+    {
+     "id": 3,
+     "name": "Ice Cream & Dessert"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:24",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": "11:00",
+   "distance": 15.08,
+   "dishes": [
+    {
+     "id": 1547,
+     "name": "English Muffin",
+     "price": 3.24
+    },
+    {
+     "id": 1548,
+     "name": "Butter Croissant",
+     "price": 3.24
+    },
+    {
+     "id": 1549,
+     "name": "Bagel with Cream Cheese Spread",
+     "price": 5.11
+    },
+    {
+     "id": 1550,
+     "name": "Bagel",
+     "price": 3.11
+    }
+   ]
+  },
+  {
+   "id": 38,
+   "name": "Pad Thai Cafe",
+   "slug": "padthaicafe",
+   "open": false,
+   "featured": false,
+   "types": [
+    {
+     "id": 2,
+     "name": "Asian Delight"
+    },
+    {
+     "id": 6,
+     "name": "Ramen"
+    },
+    {
+     "id": 14,
+     "name": "Thai"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:36",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": "11:30",
+   "distance": 298.89,
+   "dishes": [
+    {
+     "id": 2470,
+     "name": "Curry Beef Brisket Bowl 咖喱牛腩饭",
+     "price": 19
+    },
+    {
+     "id": 2471,
+     "name": "Torikare-Don (Chicken) 咖喱鸡饭",
+     "price": 18
+    },
+    {
+     "id": 2472,
+     "name": "Curry Chicken Cutlet Bowl 咖喱鸡排饭",
+     "price": 18
+    },
+    {
+     "id": 2473,
+     "name": "Chicken Cutlet Bowl 鸡排饭",
+     "price": 16.5
+    }
+   ]
+  },
+  {
+   "id": 48,
+   "name": "Hokkaido Ramen Santouka Back Bay",
+   "slug": "hokkaidoramen",
+   "open": false,
+   "featured": false,
+   "types": [
+    {
+     "id": 6,
+     "name": "Ramen"
+    },
+    {
+     "id": 7,
+     "name": "Sushi"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:30",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": "11:00",
+   "distance": 299.26,
+   "dishes": [
+    {
+     "id": 2773,
+     "name": "No 3  Original Miso",
+     "price": 16.95
+    },
+    {
+     "id": 2774,
+     "name": "No 9  Truffle salt",
+     "price": 16.95
+    },
+    {
+     "id": 2775,
+     "name": "No 8  Red Hot Miso",
+     "price": 16.95
+    },
+    {
+     "id": 2776,
+     "name": "No 7  Ginger Curry",
+     "price": 16.95
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "name": "Wagamoto",
+   "slug": "wagamoto",
+   "open": false,
+   "featured": false,
+   "types": [
+    {
+     "id": 2,
+     "name": "Asian Delight"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:25",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": "11:00",
+   "distance": 336.78,
+   "dishes": [
+    {
+     "id": 2644,
+     "name": "Green Vegetable Dumplings",
+     "price": 7.99
+    },
+    {
+     "id": 2645,
+     "name": "Ginger Chicken Dumplings",
+     "price": 7.99
+    },
+    {
+     "id": 2646,
+     "name": "Green Vegetable Potstickers",
+     "price": 7.99
+    },
+    {
+     "id": 2647,
+     "name": "Ginger Chicken Potstickers",
+     "price": 7.99
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "name": "General Tsos Chicken",
+   "slug": "generaltsoschicken",
+   "open": false,
+   "featured": false,
+   "types": [
+    {
+     "id": 2,
+     "name": "Asian Delight"
+    },
+    {
+     "id": 5,
+     "name": "Steak"
+    },
+    {
+     "id": 7,
+     "name": "Sushi"
+    },
+    {
+     "id": 1,
+     "name": "Chicken"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:32",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": "11:00",
+   "distance": 1918.7,
+   "dishes": [
+    {
+     "id": 2545,
+     "name": "Crab Rangoons",
+     "price": 6.49
+    },
+    {
+     "id": 2546,
+     "name": "Chicken Potstickers",
+     "price": 6.49
+    },
+    {
+     "id": 2547,
+     "name": "Bottled Drink",
+     "price": 3.61
+    },
+    {
+     "id": 2548,
+     "name": "Large Fountain Drink",
+     "price": 4.24
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "name": "Sushi Den",
+   "slug": "sushiden",
+   "open": false,
+   "featured": false,
+   "types": [
+    {
+     "id": 2,
+     "name": "Asian Delight"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:31",
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": "11:30",
+   "distance": 2620.7,
+   "dishes": []
+  },
+  {
+   "id": 33,
+   "name": "Cold Rock",
+   "slug": "coldrock",
+   "open": false,
+   "featured": false,
+   "types": [
+    {
+     "id": 3,
+     "name": "Ice Cream & Dessert"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": null,
+   "pickup_time": null,
+   "rating": null,
+   "reviews": 0,
+   "ribbon": null,
+   "opens": "12:00",
+   "distance": 3167.24,
+   "dishes": [
+    {
+     "id": 2303,
+     "name": "Who You Callin' Shortcake?™",
+     "price": 8.79
+    },
+    {
+     "id": 2304,
+     "name": "Banana Split Decision™",
+     "price": 8.79
+    },
+    {
+     "id": 2324,
+     "name": "Numeral Birthday Candles",
+     "price": 2.49
+    },
+    {
+     "id": 2325,
+     "name": "Bottled Soda",
+     "price": 3.49
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "name": "USUKI JAPANESE CUISINE",
+   "slug": "usukijapanese",
+   "open": false,
+   "featured": false,
+   "types": [
+    {
+     "id": 2,
+     "name": "Asian Delight"
+    }
+   ],
+   "delivery_price": 0,
+   "delivery_time": "00:25",
+   "pickup_time": null,
+   "rating": 5,
+   "reviews": 2,
+   "ribbon": null,
+   "opens": "11:30",
+   "distance": 3915.52,
+   "dishes": [
+    {
+     "id": 2779,
+     "name": "KATSU DON",
+     "price": 16.5
+    },
+    {
+     "id": 2780,
+     "name": "J. SASHIMI COMBO",
+     "price": 25.95
+    },
+    {
+     "id": 2781,
+     "name": "I. SUSHI COMBO",
+     "price": 24.95
+    },
+    {
+     "id": 2782,
+     "name": "F. TEMPURA COMBO (4 PCS SHRIMP & 4 PCS VEGGIE)",
+     "price": 14.95
+    }
+   ]
+  }
+ ]
+}

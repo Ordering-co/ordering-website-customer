@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import { themeWithValues } from '../../../ui/src/styles/__tests__/themeTestUtils'
+import { reviewAuthor } from '../../../ui/src/utils/reviewAuthor.js'
 
 // What the sections' tests share: the API's ordering, a store with realistic data, the public reads
 // it is asked for, and the theme of a full website.
@@ -40,8 +41,10 @@ export const products = [
   { id: 3, name: 'Horchata', price: 4.5, featured: true, images: null, slug: 'horchata', category_id: 4 }
 ]
 
+// newest first, as the API answers `orderBy=-created_at`; the reviewer comes as the API reduces it (`author_name`,
+// implementation notes), and the full user rides along so a test notices if it ever leaks into the page
 const review = (id, quality, comment, user = { name: 'Laura', lastname: 'Smith', photo: 'https://img.test/laura.jpg', email: 'laura@example.com' }) => ({
-  id, quality, delivery: quality, service: quality, package: quality, comment, created_at: `2026-11-0${id} 10:00:00`, user_id: 70 + id, user
+  id, quality, delivery: quality, service: quality, package: quality, comment, created_at: `2026-11-${String(10 - id).padStart(2, '0')} 10:00:00`, user_id: 70 + id, user, author_name: reviewAuthor(user) || null
 })
 
 export const reviews = [
@@ -57,13 +60,13 @@ export const reviews = [
 const respond = (body) => ({ ok: true, status: 200, json: async () => body })
 
 /**
- * A fetch that answers the four public reads. `overrides` maps a read ('business', 'menus', 'products',
+ * A fetch that answers the public reads (`navigation` fails unless a test gives it one). `overrides` maps a read ('business', 'menus', 'products',
  * 'reviews') to a value, a function of the URL, or an Error (answered as the API's `{ error: true }`).
  */
 export const landingFetch = (overrides = {}) => vi.fn(async (url) => {
   const path = String(url).split('?')[0]
-  const read = path.endsWith('/menus') ? 'menus' : path.endsWith('/products') ? 'products' : path.endsWith('/reviews') ? 'reviews' : 'business'
-  const defaults = { business, menus, products, reviews }
+  const read = path.endsWith('/site_content/navigation') ? 'navigation' : path.endsWith('/menus') ? 'menus' : path.endsWith('/products') ? 'products' : path.endsWith('/reviews') ? 'reviews' : 'business'
+  const defaults = { business, menus, products, reviews, navigation: new Error('not found') }
   let value = read in overrides ? overrides[read] : defaults[read]
   if (typeof value === 'function') value = await value(String(url))
   if (value instanceof Error) return respond({ error: true, result: [value.message] })

@@ -21,13 +21,15 @@ export const CouponEntryContent = styled.span`
   flex-direction: column;
   gap: ${props => themeSpace(props.theme, 'xxs')};
   min-width: 0;
+  /* the button keeps its label on one line; the hint may be a full sentence */
+  white-space: normal;
 
   strong {
     ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
   }
 
   span {
-    color: ${({ theme }) => themeColor(theme, 'text_muted')};
+    color: ${({ theme, $available }) => $available ? primaryText(theme) : themeColor(theme, 'text_muted')};
     ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
   }
 `
@@ -144,8 +146,9 @@ export const OfferTabCount = styled.span`
 export const OfferTabDescription = styled.p`
   color: ${({ theme }) => themeColor(theme, 'text_muted')};
   ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
-  /* the panel starts space.lg under the tab bar, as the section's gap kept them apart */
-  margin: ${props => themeSpace(props.theme, 'lg')} 0 ${props => themeSpace(props.theme, 'md')};
+  margin: ${props => props.$spaced
+    ? `${themeSpace(props.theme, 'md')} 0 ${themeSpace(props.theme, 'sm')}`
+    : `${themeSpace(props.theme, 'lg')} 0 ${themeSpace(props.theme, 'md')}`};
 `
 
 export const OfferList = styled.div`

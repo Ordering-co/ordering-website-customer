@@ -4,11 +4,12 @@ import { useTheme } from 'styled-components'
 import { useEvent } from '~components/contexts/EventContext'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { useOrder } from '~components/contexts/OrderContext'
+import { entityLogoPlateProps, surfaceLogoPlateProps } from '~ui/src/styles/Logo'
 import { Button } from '~ui/src/design-system/components/Button'
 import { HeaderIcon } from '~ui/src/components/Icon/headerGlyphs'
 import { HeaderCartButton } from '~ui/src/components/HeaderOption/HeaderCartButton'
 import { headerScrollBehavior, HEADER_SCROLL_FIXED } from '~ui/src/components/Header/scrollBehavior'
-import { HEADER_STORE_SLOT_SELECTOR, focusHeaderEntry, watchBehindHeader } from '~ui/src/components/Header/behindHeader'
+import { HEADER_STORE_SLOT_SELECTOR, focusHeaderEntry, headerLogoRepeats, watchBehindHeader } from '~ui/src/components/Header/behindHeader'
 import { slotButtonOptions } from '~/utils/themeGroups'
 import { themeVisible } from '~/utils/themeVisibility'
 import { singleStoreCarts, singleStoreSlug } from '~/utils/singleStore'
@@ -58,8 +59,8 @@ const StickyCart = () => {
  * With a fixed header (implementation notes, scroll_behavior fixed) the bar paints
  * nothing of its own — it stays in the page, without a box, for those that
  * look for it — and the header's row has the store instead: once the name
- * (`#business_name`) goes behind the header, the back arrow and the name (or
- * the brand's logo) take the logo's place in the header's store slot, from
+ * (`#business_name`) goes behind the header, the back arrow and the name
+ * go in the header's store slot, after the header's always-visible logo, from
  * here, by a portal. Its cart is the row's own. A revealing header keeps the
  * bar as above.
  *
@@ -103,11 +104,12 @@ export const BusinessStickyHeader = ({ name, onBack, brand }) => {
   // a small logo image instead of the name; the bar's own aria-label (the
   // image's stand-in, since StickyTitle's text already carries the name
   // when it shows) only applies then — Marketplace's DOM stays as before.
-  const showsBrandImage = brand?.kind === 'site' || brand?.kind === 'store'
+  // With a fixed header the row already has the logo : the slot gets the name, not a second logo.
+  const showsBrandImage = !fused && (brand?.kind === 'site' || brand?.kind === 'store')
 
   const title = showsBrandImage
-    ? <StickyBrandLogo aria-hidden='true' alt={name} title={name} src={brand.logoSrc} />
-    : <StickyTitle aria-hidden='true' title={name}>{name}</StickyTitle>
+    ? <StickyBrandLogo aria-hidden='true' alt={name} title={name} src={brand.logoSrc} {...(brand.kind === 'store' ? entityLogoPlateProps(brand.plate) : surfaceLogoPlateProps(brand.plate))} />
+    : <StickyTitle aria-hidden='true' title={name} data-store-title=''>{name}</StickyTitle>
 
   // the page's back arrow: the base Button of components.business_header.slots.back
   const back = onBack && (
@@ -130,7 +132,8 @@ export const BusinessStickyHeader = ({ name, onBack, brand }) => {
         {nameBehind && slot && createPortal(
           <>
             {back}
-            {title}
+            {/* the header's logo is only this name: it is not painted twice in the row  */}
+            {!headerLogoRepeats(name) && title}
           </>,
           slot
         )}

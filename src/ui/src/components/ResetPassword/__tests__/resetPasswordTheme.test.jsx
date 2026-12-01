@@ -2,8 +2,9 @@ import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { baseResetPasswordUIProps } from '../../__tests__/helpers/authTestUtils'
-import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
+import { cssFor, themeWithValues as themeWithDefaults } from '../../../styles/__tests__/themeTestUtils'
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
+import { ResetPassword } from '../index'
 
 // /password/reset with the theme: its sections (pages
 // .reset_password: the hero and the form), the hero of
@@ -27,7 +28,11 @@ vi.mock('~ui/src/components/Overlay/overlays', () => ({
   DialogOverlay: ({ children, open }) => (open ? <div data-testid='modal'>{children}</div> : null)
 }))
 
-import { ResetPassword } from '../index'
+// the classic design is the one with the hero and the sections (the default is the link check one, which draws neither)
+const themeWithValues = (mutate = (values) => values) => themeWithDefaults((values) => {
+  values.components.reset_password.base.template = 'classic'
+  return mutate(values) ?? values
+})
 
 const withSections = (sections, mutate = (values) => values) => themeWithValues((values) => {
   values.pages.reset_password = { ...values.pages.reset_password, sections }
@@ -83,7 +88,6 @@ describe('ResetPassword — sections (pages.reset_password)', () => {
     expect(getByLabelText('New password')).toBeInTheDocument()
     expect(getByLabelText('Confirm Password')).toBeInTheDocument()
   })
-
 })
 
 describe('ResetPassword — the hero (components.reset_password)', () => {
@@ -120,7 +124,6 @@ describe('ResetPassword — the hero (components.reset_password)', () => {
     expect(titleCss).not.toContain('#010203')
     expect(titleCss).toMatch(/ p\{[^}]*font-size:19px;line-height:1\.42;/)
   })
-
 })
 
 describe('ResetPassword — "Change password" takes slots.submit', () => {
@@ -149,7 +152,6 @@ describe('ResetPassword — "Change password" takes slots.submit', () => {
     expect(styleOf(button, '--ui-button-border')).toBe(chosen['--ui-button-border'])
     expect(styleOf(button, '--ui-button-background')).toBe(chosen['--ui-button-background'])
   })
-
 })
 
 describe('ResetPassword — the logo without one', () => {

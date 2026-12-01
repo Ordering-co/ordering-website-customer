@@ -8,6 +8,7 @@ import { themeSlot } from '~/utils/themeGroups'
 import { fieldErrorAboveCss, fieldGap } from '~ui/src/styles/Field'
 import { authRedirectColorCss, authRedirectTextCss, authSocialCss } from '~/utils/authForm'
 import { sectionTitleCss } from '~ui/src/styles/SectionHeader'
+import { MOBILE_TOUCH_QUERY } from '~ui/src/styles/TouchSlot'
 
 export const LoginContainer = styled.div`
   width: 100%;
@@ -127,26 +128,20 @@ export const RedirectLink = styled.div`
   `}
   /* the link (Forgot password, Sign up…) of components.link */
   ${({ theme }) => `&& a { ${linkThemeRules(theme)} }`}
+  /* a touch target of its own (44px), the text of the link where it was */
+  @media ${MOBILE_TOUCH_QUERY} {
+    && a { display: inline-flex; align-items: center; /* touch-target */ min-block-size: 44px; }
+  }
 `
 
 export const SocialButtons = styled.div`
    width: ${({ isPopup }) => isPopup ? '100%' : '80%'};
 
-  ${({ isPopup }) => isPopup && css`
-    @media (min-width: 576px) {
-      flex: 1;
-    }
-  `}
-
-  /* one over the other (side by side, equal columns, from 576px in a modal):
-     a grid, so the full width buttons share the row without overflowing it */
+  /* Google, Apple and Facebook share one row at every width : a grid of equal columns, so the buttons
+     fit it without overflowing */
   display: grid;
-  ${({ isPopup }) => isPopup && css`
-    @media (min-width: 576px) {
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
-    }
-  `}
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   /* the block of components.auth_form: social_margin over it, social_gap
      between its buttons (the buttons are the base Button's) */
   ${({ theme }) => authSocialCss(theme)}

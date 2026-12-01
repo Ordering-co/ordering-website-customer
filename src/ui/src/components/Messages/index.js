@@ -38,11 +38,14 @@ import {
   MessageType,
   OrderData,
   OrderTitle,
-  MessagesTypes
+  MessagesTypes,
+  EventLine,
+  EndedActions
 } from './styles'
 
 import { slotButtonOptions } from '~/utils/themeGroups'
 import { businessLogoPlaceholder } from '~/utils/themeTokens'
+import { entityLogoOr } from '~/utils/siteBranding'
 import { themeVisible } from '~/utils/themeVisibility'
 import { NO_TRANSLATION, translatedText } from '~/utils/translationText'
 import { Messages as MessagesController } from '~components/components/Messages'
@@ -62,6 +65,8 @@ import { Image as ImageWithFallback } from '~ui/src/components/Image'
 import { Avatar } from '~ui/src/design-system/components/Avatar'
 
 import { MapMessages } from './MapMessages'
+import { ThreadMessages } from './ThreadMessages'
+import { CHAT_ENDED_STATUSES } from './chatState'
 
 import { Icon } from '~ui/src/design-system/components/Icon'
 
@@ -91,7 +96,12 @@ const MessagesUI = (props) => {
     profileMessages,
     // the conversation alone on a page (an order's messages), not beside
     // the inbox's list: no pane edge, and a close button back to the page
-    standalone
+    standalone,
+    // the messages page's chat: its page draws the header (who, the order) and the
+    // messages read as a chat; `onViewOrder` and `onHelp` are what an ended order offers
+    inbox,
+    onViewOrder,
+    onHelp
   } = props
 
   const theme = useTheme()
@@ -103,6 +113,8 @@ const MessagesUI = (props) => {
   const showImageUpload = themeVisible(theme, 'messages.image_upload')
   const showOrderConsole = themeVisible(theme, 'messages.order_console')
   const businessLogoFallback = businessLogoPlaceholder(theme)
+  // the store's logo for the surface it is on (logo_dark when the order's business has it)
+  const storeLogo = entityLogoOr(theme, order?.business, businessLogoFallback)
   const [languageState, t] = useLanguage()
   const { handleSubmit, register, errors, setValue } = useForm()
   const [alertState, setAlertState] = useState({ open: false, content: [] })
@@ -114,8 +126,7 @@ const MessagesUI = (props) => {
   const buttonRef = useRef(null)
   const [modalImage, setModalImage] = useState({ open: false, src: '' })
   const imageRef = useRef(null)
-  const previousStatus = [1, 2, 5, 6, 10, 11, 12, 15, 16, 17]
-  const chatDisabled = previousStatus.includes(order?.status)
+  const chatDisabled = CHAT_ENDED_STATUSES.includes(order?.status)
 
   // in the inbox, the choice of chatting with the store or the driver
   // (visibility.messages.participants, off by default)
@@ -317,9 +328,9 @@ const MessagesUI = (props) => {
                       selected={business}
                       onClick={() => onMessages({ business: true, driver: false })}
                     >
-                      <Image>
+                      <Image data-logo-plate={storeLogo.plate || undefined}>
                         <ImageWithFallback
-                          src={order.business?.logo || businessLogoFallback}
+                          src={storeLogo.src}
                           fallback={<Icon name="user" />}
                         />
                       </Image>
@@ -360,11 +371,11 @@ const MessagesUI = (props) => {
                 /* the driver's photo is components.avatar sm */
                 ? <Avatar variant='photo' src={order.driver?.photo} size='sm' />
                 : (
-                <Image>
+                <Image data-logo-plate={storeLogo.plate || undefined}>
                   {
                     business && (
                       <ImageWithFallback
-                        src={order.business?.logo || businessLogoFallback}
+                        src={storeLogo.src}
                         fallback={<Icon name="user" />}
                       />
                     )
@@ -385,7 +396,9 @@ const MessagesUI = (props) => {
               )}
             </HeaderProfile>
               )
-            : (
+            : inbox
+              ? null
+              : (
             <ProfileMessageHeader>
               <OrderData>
                 {/* with the driver: their name, the order and its store under it */}
@@ -420,9 +433,9 @@ const MessagesUI = (props) => {
                         aria-label={order.business?.name}
                         onClick={() => onMessages({ business: true, driver: false })}
                       >
-                        <Image>
+                        <Image data-logo-plate={storeLogo.plate || undefined}>
                           <ImageWithFallback
-                            src={order.business?.logo || businessLogoFallback}
+                            src={storeLogo.src}
                             fallback={<Icon name="user" />}
                           />
                         </Image>
@@ -460,7 +473,7 @@ const MessagesUI = (props) => {
                 </Button>
               )}
             </ProfileMessageHeader>
-              )}
+                )}
 
           <Chat id='chat' profileMessages={profileMessages} $fill={fillPane}>
             {
@@ -493,10 +506,18 @@ const MessagesUI = (props) => {
               !messages?.loading && order && (
                 <MessageContentWrapper>
                   <>
-                    <MessageCreatedDate>
-                      <span>{parseDate(order.created_at, { outputFormat: 'MMM DD, YYYY' })}</span>
-                    </MessageCreatedDate>
-                    {showOrderConsole && (
+                    {!inbox && (
+                      <MessageCreatedDate>
+                        <span>{parseDate(order.created_at, { outputFormat: 'MMM DD, YYYY' })}</span>
+                      </MessageCreatedDate>
+                    )}
+                    {showOrderConsole && inbox && (
+                      <EventLine>
+                        {t('ORDER_PLACED_FOR', 'Order placed for')} {parseDate(order.created_at)} {t('VIA', 'Via')}{' '}
+                        {order.app_id ? t(order.app_id.toUpperCase(), order.app_id) : t('OTHER', 'Other')}
+                      </EventLine>
+                    )}
+                    {showOrderConsole && !inbox && (
                       <MessageConsole>
                         <BubbleConsole>
                           {t('ORDER_PLACED_FOR', 'Order placed for')} {' '}
@@ -510,19 +531,32 @@ const MessagesUI = (props) => {
                       </MessageConsole>
                     )}
                   </>
-                  <MapMessages
-                    messages={messagesToShow?.messages?.length ? messagesToShow : messages}
-                    messagesToShow={messagesToShow}
-                    order={order}
-                    filterSpecialStatus={filterSpecialStatus}
-                    hideAttributeStatus={hideAttributeStatus}
-                    handleModalImage={handleModalImage}
-                    getLevel={getLevel}
-                    business={business}
-                    driver={driver}
-                    getLogisticTagStatus={getLogisticTagStatus}
-                    getStatus={getStatus}
-                  />
+                  {inbox
+                    ? (
+                      <ThreadMessages
+                        messages={messages}
+                        handleModalImage={handleModalImage}
+                        business={business}
+                        driver={driver}
+                        getLogisticTagStatus={getLogisticTagStatus}
+                        getStatus={getStatus}
+                      />
+                      )
+                    : (
+                      <MapMessages
+                        messages={messagesToShow?.messages?.length ? messagesToShow : messages}
+                        messagesToShow={messagesToShow}
+                        order={order}
+                        filterSpecialStatus={filterSpecialStatus}
+                        hideAttributeStatus={hideAttributeStatus}
+                        handleModalImage={handleModalImage}
+                        getLevel={getLevel}
+                        business={business}
+                        driver={driver}
+                        getLogisticTagStatus={getLogisticTagStatus}
+                        getStatus={getStatus}
+                      />
+                      )}
                 </MessageContentWrapper>
               )
             }
@@ -532,12 +566,26 @@ const MessagesUI = (props) => {
               <NotSendMessage data-doc-section='messages-ended-notice'>
                 <Icon name="closeOctagon" />
                 <p>{t('NOT_SEND_MESSAGES', 'You can\'t send messages because the order has ended')}</p>
+                {inbox && (
+                  <EndedActions>
+                    {onViewOrder && (
+                      <Button type='button' color='neutral' appearance='outline' onClick={onViewOrder}>
+                        {t('VIEW_ORDER', 'View Order')}
+                      </Button>
+                    )}
+                    {onHelp && (
+                      <Button type='button' onClick={onHelp}>
+                        {t('MESSAGES_GET_HELP', 'Get help')}
+                      </Button>
+                    )}
+                  </EndedActions>
+                )}
               </NotSendMessage>
               )
             : (
               <SendForm data-doc-section='messages-composer'>
                 {quickMessageList.length > 0 && (
-                  <QuickMessageWrapper>
+                  <QuickMessageWrapper $row={!!inbox}>
                     {quickMessageList.map((quickMessage) => (
                       <Chip
                         variant='content'
@@ -626,7 +674,10 @@ const MessagesUI = (props) => {
                       aria-label={t('SEND_MESSAGE', 'Send message')}
                       type='submit'
                       cta={false}
-                      disabled={sendMessage?.loading || (message === '' && !image) || messages?.loading}
+                      /* the inbox's send keeps its look with an empty field (it is not a greyed block): it asks for the text instead */
+                      disabled={sendMessage?.loading || messages?.loading || (!inbox && message === '' && !image)}
+                      aria-disabled={inbox && message === '' && !image ? true : undefined}
+                      onClick={inbox && message === '' && !image ? (e) => { e.preventDefault(); document.getElementById('message')?.focus() } : undefined}
                       ref={buttonRef}
                     >
                       {/* the send arrow turns in a right-to-left language */}

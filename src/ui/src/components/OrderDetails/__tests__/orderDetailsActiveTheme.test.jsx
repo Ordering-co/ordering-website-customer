@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { activeOrder } from '../../__tests__/helpers/ordersTestMocks'
-import { injectedCss, themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
+import { injectedCss } from '~ui/src/styles/__tests__/themeTestUtils'
+import { themeWithValues } from './helpers/orderTemplateTheme'
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
 import { useEvent } from '~components/contexts/EventContext'
 import { OrderDetails } from '../index'
@@ -111,7 +112,8 @@ describe('Active order page — the theme', () => {
     expect(titles[0]).toHaveTextContent('Order: #43')
     // first block of the page, outside the header card
     expect(page.firstElementChild).toBe(titles[0])
-    expect(titles[0].nextElementSibling).toHaveTextContent('On the way')
+    // the status in the customer's words (the refined cards)
+    expect(titles[0].nextElementSibling).toHaveTextContent('Ready for pickup!')
     expect(getByRole('heading', { level: 2 })).toHaveTextContent('Alex Driver')
   })
 
@@ -120,13 +122,13 @@ describe('Active order page — the theme', () => {
     expect(container.querySelector('img[src="driver.png"]')).toHaveAttribute('alt', '')
   })
 
-  it('help, store, messages and phone are icon buttons of the theme (neutral outline), labelled', () => {
+  it('help, store, messages and phone are buttons of the theme (neutral outline) with their name', () => {
     const { getByRole, getAllByRole, container } = renderPage(completeTheme)
     const buttons = [
       getByRole('button', { name: 'Help' }),
       getByRole('button', { name: 'Go to store' }),
-      ...getAllByRole('button', { name: 'Messages' }),
-      getByRole('button', { name: 'Phone' }),
+      ...getAllByRole('button', { name: /^Message the (store|driver)$/ }),
+      getByRole('button', { name: 'Call' }),
       getByRole('button', { name: 'Call driver' })
     ]
     expect(buttons).toHaveLength(6)
@@ -208,7 +210,7 @@ describe('confirmation.* keys on the order page', () => {
   it('confirmation.driver.phone hides the driver\'s call button, not the store\'s', () => {
     const { getByRole, queryByRole } = renderPage(hiding('confirmation.driver.phone'))
     expect(queryByRole('button', { name: 'Call driver' })).toBeNull()
-    expect(getByRole('button', { name: 'Phone' })).toBeInTheDocument()
+    expect(getByRole('button', { name: 'Call' })).toBeInTheDocument()
   })
 
   it('confirmation.order.delivery_type leaves the receipt\'s title (store, number, status)', () => {
@@ -218,7 +220,7 @@ describe('confirmation.* keys on the order page', () => {
       const title = container.querySelector('.title-container')
       expect(title).not.toBeNull()
       expect(title).toHaveTextContent('#43')
-      expect(title.querySelector('.order-status')).toHaveTextContent('On the way')
+      expect(title.querySelector('.order-status')).toHaveTextContent('Enjoy!')
     } finally {
       handlers.status = 9
     }

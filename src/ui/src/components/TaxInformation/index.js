@@ -4,6 +4,7 @@ import { TaxInformationContainer, ProductContainer } from './styles'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { useApi } from '~components/contexts/ApiContext'
 import { SingleProductCard } from '~ui/src/components/SingleProductCard'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 
 export const TaxInformation = (props) => {
   const {
@@ -52,7 +53,7 @@ export const TaxInformation = (props) => {
       {data?.description
         ? (
         <h3>
-          {t('DESCRIPTION', 'Description')}: {data?.description} {data?.type && !type.includes('offer') && includedOnPriceString}
+          {t('DESCRIPTION', 'Description')}: {labelFromApi(t, data.description)} {data?.type && !type.includes('offer') && includedOnPriceString}
         </h3>
           )
         : (

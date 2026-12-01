@@ -6,7 +6,7 @@ import { act, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { businessFixture } from '../../__tests__/helpers/menuTestMocks'
 import { RenderProductsLayout } from '../index'
-import { classicStoreTheme, noCartColumnStoreTheme, themeWithValues as baseThemeWithValues } from '../../../styles/__tests__/themeTestUtils'
+import { classicStoreTheme, directMenuStoreTheme, noCartColumnStoreTheme, themeWithValues as baseThemeWithValues } from '../../../styles/__tests__/themeTestUtils'
 
 // These tests read the sections around the menu of the `classic` store page (its menu is StoreMenu, mocked here:
 // storeMenu.test.jsx) and, with `useKioskApp`, the legacy bar and popover of categories that the kiosk keeps.
@@ -70,8 +70,9 @@ vi.mock('~ui/src/components/FreeDeliveryProgress', () => ({
 vi.mock('~ui/src/components/CategoriesPopover', () => ({
   CategoriesPopover: ({ CategoriesPopoverUI }) => <CategoriesPopoverUI />
 }))
-vi.mock('~ui/src/components/SearchProducts', () => ({
-  SearchProducts: () => <div data-testid='search-products' />
+vi.mock('~ui/src/components/SearchScreen', () => ({
+  SearchField: () => null,
+  LazySearchScreen: () => <div data-testid='search-products' />
 }))
 vi.mock('~ui/src/components/Overlay/overlays', () => ({
   DialogOverlay: ({ open, children }) => (open ? <div>{children}</div> : null)
@@ -110,11 +111,15 @@ describe('RenderProductsLayout', () => {
     expect(getByTestId('products-list')).toBeInTheDocument()
   })
 
-  // implementation notesthe direct menu without the cart column hands its menu no cart panel
-  it('the direct menu gets the cart panel; the direct menu without the cart column does not', () => {
-    renderWithProviders(<RenderProductsLayout {...baseProps} />)
+  // the direct menu without the cart column hands its menu no cart panel
+  it('the direct menu gets the cart panel; the direct menu without the cart column (the default) does not', () => {
+    renderWithProviders(<RenderProductsLayout {...baseProps} />, { theme: directMenuStoreTheme() })
     expect(menuProps.current.variant).toBe('menu')
     expect(menuProps.current.cart).toBeTruthy()
+    // a theme without a template is the one without the cart column
+    renderWithProviders(<RenderProductsLayout {...baseProps} />)
+    expect(menuProps.current.variant).toBe('menu')
+    expect(menuProps.current.cart).toBeFalsy()
     renderWithProviders(<RenderProductsLayout {...baseProps} />, { theme: noCartColumnStoreTheme() })
     expect(menuProps.current.variant).toBe('menu')
     expect(menuProps.current.cart).toBeFalsy()
@@ -256,7 +261,7 @@ describe('RenderProductsLayout', () => {
   })
 
   describe('the kiosk keeps the legacy popover of categories', () => {
-    // implementation notesthe bar's Categories menu does what a tab does
+    // the bar's Categories menu does what a tab does
     it('in the default layout, a category with a section picked from the popover goes to its section and filters nothing', async () => {
       scrolled.calls = []
       groceriesCategories.props = []

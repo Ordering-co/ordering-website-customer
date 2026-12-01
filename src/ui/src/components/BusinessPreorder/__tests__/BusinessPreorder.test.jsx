@@ -5,6 +5,7 @@ import { businessFixture } from '../../__tests__/helpers/menuTestMocks'
 import { BusinessPreorder } from '../index'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { useOrder } from '~components/contexts/OrderContext'
+import { useConfig } from '~components/contexts/ConfigContext'
 
 vi.mock('swiper/react', () => ({
   Swiper: ({ children }) => <div data-testid='swiper'>{children}</div>,
@@ -95,5 +96,59 @@ describe('BusinessPreorder', () => {
     })
     expect(shown.getByText('Demo Store')).toBeInTheDocument()
     expect(shown.container.querySelector('[style*="logo.png"]')).not.toBeNull()
+  })
+})
+
+// the date and time block follows the one preorder rule (src/utils/preorder.js)
+describe('BusinessPreorder — the preorder setting ', () => {
+  const [orderState] = useOrder()
+  const [configState] = useConfig()
+  const original = configState.configs.preorder_status_enabled
+  const CLOSED = 'The business is closed at the moment'
+  const setting = (value) => {
+    if (value === undefined) delete configState.configs.preorder_status_enabled
+    else configState.configs.preorder_status_enabled = { value }
+  }
+  afterEach(() => {
+    orderState.options.type = 1
+    configState.configs.preorder_status_enabled = original
+  })
+
+  it.each([7, 8])('catering (type %i) with the setting off: the date and time, no closed message', (type) => {
+    orderState.options.type = type
+    setting('0')
+    const { getByTestId, queryByText } = renderWithProviders(<BusinessPreorder />)
+    expect(getByTestId('preorder-steps')).toBeInTheDocument()
+    expect(queryByText(CLOSED)).toBeNull()
+  })
+
+  it('the catering preorder prop with the setting off: the date and time, no closed message nor type selector', () => {
+    setting('0')
+    const { getByTestId, queryByText, container } = renderWithProviders(<BusinessPreorder cateringPreorder getActualSchedule={() => null} />)
+    expect(getByTestId('preorder-steps')).toBeInTheDocument()
+    expect(queryByText(CLOSED)).toBeNull()
+    expect(container.querySelector("[data-doc-section='business-preorder-type']")).toBeNull()
+  })
+
+  it.each(['0', undefined])('another type with the setting %s: the closed message, no date and time', (value) => {
+    setting(value)
+    const { getByText, queryByTestId } = renderWithProviders(<BusinessPreorder />)
+    expect(getByText(CLOSED)).toBeInTheDocument()
+    expect(queryByTestId('preorder-steps')).toBeNull()
+  })
+
+  it('another type with the setting on: the date and time and the preorder type selector', () => {
+    setting('1')
+    const { getByTestId, queryByText, container } = renderWithProviders(<BusinessPreorder />)
+    expect(getByTestId('preorder-steps')).toBeInTheDocument()
+    expect(queryByText(CLOSED)).toBeNull()
+    expect(container.querySelector("[data-doc-section='business-preorder-type']")).not.toBeNull()
+  })
+
+  it('a professional with the setting off keeps the date and time, with no closed message', () => {
+    setting('0')
+    const { getByTestId, queryByText } = renderWithProviders(<BusinessPreorder isProfessional />)
+    expect(getByTestId('preorder-steps')).toBeInTheDocument()
+    expect(queryByText(CLOSED)).toBeNull()
   })
 })

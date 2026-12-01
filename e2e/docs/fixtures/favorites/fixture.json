@@ -74,12 +74,12 @@
       "method": "GET",
       "pattern": "^/v400/en/docsmarket/order_options(?:\\?.*)?$",
       "assert": { "minCount": 0, "maxCount": 2 },
-      "response": { "error": false, "result": { "user_id": 9301, "type": 2, "address": { "address": "100 Synthetic Market Street", "location": { "lat": 0, "lng": 0 } }, "carts": [] } }
+      "response": { "error": false, "result": { "user_id": 9301, "type": 2, "address": { "address": "100 Synthetic Market Street", "location": { "lat": 30.2672, "lng": -97.7431 } }, "carts": [] } }
     },
     { "method": "GET", "pattern": "^/v400/en/docsmarket/users/9301/addresses(?:\\?.*)?$", "assert": { "minCount": 0, "maxCount": 1 }, "response": { "error": false, "result": [] } },
     {
       "method": "GET",
-      "pattern": "^/v400/en/docsmarket/users/9301/favorite_businesses\\?page=1&page_size=10$",
+      "pattern": "^/v400/en/docsmarket/users/9301/favorite_businesses\\?page=1&page_size=20$",
       "assert": { "count": 1 },
       "response": { "error": false, "result": [{ "id": 9801, "object_id": 8101 }, { "id": 9802, "object_id": 8102 }], "pagination": { "current_page": 1, "page_size": 10, "total_pages": 1, "total": 2, "from": 1, "to": 2 } }
     },
@@ -98,7 +98,7 @@
     },
     {
       "method": "GET",
-      "pattern": "^/v400/en/docsmarket/users/9301/favorite_products\\?page=1&page_size=10$",
+      "pattern": "^/v400/en/docsmarket/users/9301/favorite_products\\?page=1&page_size=20$",
       "assert": { "minCount": 0, "maxCount": 1 },
       "response": { "error": false, "result": [
         { "id": 9811, "object_id": 8201, "product": { "id": 8201, "name": "Synthetic Bowl", "description": "A synthetic favorite", "price": 12, "images": "", "favorite": true, "inventoried": false, "quantity": 10, "category": { "id": 8301 }, "businesses": [{ "id": 8101, "name": "Synthetic Kitchen", "slug": "synthetic-kitchen", "logo": "" }] } },
@@ -107,7 +107,7 @@
     },
     {
       "method": "GET",
-      "pattern": "^/v400/en/docsmarket/users/9301/favorite_orders\\?page=1&page_size=10$",
+      "pattern": "^/v400/en/docsmarket/users/9301/favorite_orders\\?page=1&page_size=20$",
       "assert": { "minCount": 0, "maxCount": 1 },
       "response": { "error": false, "result": [{ "id": 9821, "object_id": 8401 }], "pagination": { "current_page": 1, "page_size": 10, "total_pages": 1, "total": 1, "from": 1, "to": 1 } }
     },
@@ -119,7 +119,7 @@
     },
     {
       "method": "GET",
-      "pattern": "^/v400/en/docsmarket/users/9301/favorite_users\\?page=1&page_size=10$",
+      "pattern": "^/v400/en/docsmarket/users/9301/favorite_users\\?page=1&page_size=20$",
       "assert": { "minCount": 0, "maxCount": 1 },
       "response": { "error": false, "result": [
         { "id": 9831, "object_id": 8501, "user": { "id": 8501, "name": "Synthetic Avery", "last_name": "", "email": "docs-professional@example.invalid", "photo": "", "favorite": true, "occupation": { "name": "Fixture Stylist" } } },

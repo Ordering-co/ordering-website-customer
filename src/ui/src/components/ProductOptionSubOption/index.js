@@ -6,6 +6,7 @@ import { useTheme } from 'styled-components'
 import { ProductOptionSuboption as ProductSubOptionController } from '~components/components/ProductOptionSuboption'
 import { useUtils } from '~components/contexts/UtilsContext'
 import { useLanguage } from '~components/contexts/LanguageContext'
+import { useMenuPrice } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
 // the form's own alert (a Dialog nested in the product's window, so it is over it whatever is under)
 import { ProductAlert } from '~ui/src/components/ProductForm/ProductDialogs'
@@ -84,6 +85,7 @@ const ProductOptionSubOptionUI = React.memo((props) => {
   const price = option?.with_half_option && suboption?.half_price && state.position !== 'whole' ? suboption?.half_price : suboption?.price
   const [, t] = useLanguage()
   const [{ parsePrice }] = useUtils()
+  const menuPrice = useMenuPrice(parsePrice, t)
   const [showMessage, setShowMessage] = useState(false)
   const [showAlert, setShowAlert] = useState(false)
   const dirtyRef = useRef(null)
@@ -144,7 +146,7 @@ const ProductOptionSubOptionUI = React.memo((props) => {
     const choiceProps = {
       ...docProps,
       title: suboption?.name,
-      secondary: showPrice && showsPrice(price) ? `+ ${parsePrice(price)}` : undefined,
+      secondary: showPrice && showsPrice(price) ? `+ ${menuPrice(price)}` : undefined,
       image: reserveImage && hasImage(suboption?.image) ? suboption.image : undefined,
       reserveImage,
       disabled,

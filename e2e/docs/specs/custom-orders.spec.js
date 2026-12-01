@@ -11,7 +11,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('custom-orders.manifest')
@@ -200,6 +201,8 @@ const installExternalFixtures = async (page, capture, external, requestLog, opti
 const installAddressErrorFixture = async (page, addressWrites) => {
   await page.route(`https://api.docs.invalid${addressPath}`, async route => {
     const request = route.request()
+    // only the write is the controlled error: the page's reads of the saved addresses go on to the fixture
+    if (request.method() !== 'POST') return route.fallback()
     const headers = await request.allHeaders()
     let bodyMatches = false
     try {
@@ -302,6 +305,7 @@ const setup = async (page, capture, options = {}) => {
   page.context().on('page', opened => { if (opened !== page) browserEvents.pages += 1 })
   page.on('pageerror', error => browserEvents.pageErrors.push(error.message))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const url = new URL(request.url())
     if (url.origin !== APP_ORIGIN) browserEvents.failed.push({ origin: url.origin, pathname: url.pathname })
   })

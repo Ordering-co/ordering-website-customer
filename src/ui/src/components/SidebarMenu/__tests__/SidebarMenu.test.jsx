@@ -2,7 +2,7 @@ import React from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { fireEvent, waitFor, within } from '@testing-library/react'
 import { createLanguageWrapper } from '../../../../../__tests__/helpers/languageTestUtils'
-import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { renderWithClassicAuth as renderWithProviders } from '~ui/src/components/__tests__/helpers/authClassicTheme'
 import { customerFixture } from '../../__tests__/helpers/shellTestMocks'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { useSite } from '~components/contexts/SiteContext'
@@ -17,8 +17,9 @@ const windowSize = vi.hoisted(() => ({ width: 1024, height: 768 }))
 vi.mock('~ui/hooks/useWindowSize', () => ({
   useWindowSize: () => windowSize
 }))
-vi.mock('../../../../config', () => ({
-  default: { franchiseSlug: null, businessSlug: null }
+const siteConfig = vi.hoisted(() => ({ franchiseSlug: null, businessSlug: null }))
+vi.mock('../../../../../config', () => ({
+  default: siteConfig
 }))
 vi.mock('../../../hooks/useEnabledLanguages', () => ({
   useEnabledLanguages: () => ({ hasMultiple: true })
@@ -44,7 +45,8 @@ vi.mock('~ui/src/components/ForgotPasswordForm', () => ({
 const emit = vi.hoisted(() => vi.fn())
 const schoolModuleValue = vi.hoisted(() => ({ value: '1' }))
 // The rewards: the wallets (a feature of the plan) and the offers
-const rewards = vi.hoisted(() => ({ cashWallet: '1', offers: '1' }))
+// the project's wallet settings: the master switch, the cash wallet, the points and the gift cards
+const rewards = vi.hoisted(() => ({ cashWallet: '1', offers: '1', walletEnabled: '1', walletCash: '1', walletPoints: '1', giftCards: '1' }))
 
 vi.mock('~components/contexts/EventContext', () => ({
   useEvent: () => [{ emit, on: vi.fn(), off: vi.fn() }]
@@ -64,9 +66,10 @@ vi.mock('~components/contexts/ConfigContext', () => ({
   useConfig: () => [{
     configs: {
       cash_wallet: { value: rewards.cashWallet },
-      wallet_cash_enabled: { value: '1' },
-      wallet_credit_point_enabled: { value: '1' },
-      platform_store_giftcard_enabled: { value: '1' },
+      wallet_enabled: { value: rewards.walletEnabled },
+      wallet_cash_enabled: { value: rewards.walletCash },
+      wallet_credit_point_enabled: { value: rewards.walletPoints },
+      platform_store_giftcard_enabled: { value: rewards.giftCards },
       advanced_offers_module: { value: rewards.offers },
       plan_enterprise: { value: '1' },
       school_module_enabled: { value: schoolModuleValue.value }
@@ -105,6 +108,11 @@ describe('SidebarMenu', () => {
     schoolModuleValue.value = '1'
     rewards.cashWallet = '1'
     rewards.offers = '1'
+    rewards.walletEnabled = '1'
+    rewards.walletCash = '1'
+    rewards.walletPoints = '1'
+    rewards.giftCards = '1'
+    delete siteConfig.use_kiosk
     windowSize.width = 1024
     sessionState.auth = false
     sessionState.user = { id: 1, name: 'Jane', lastname: 'Doe', loyalty_level: { name: 'Gold' } }
@@ -202,7 +210,7 @@ describe('SidebarMenu', () => {
     fireEvent.click(getByLabelText('Open menu'))
     expect(getByText('Orders')).toBeInTheDocument()
     expect(getByText('View account')).toBeInTheDocument()
-    expect(getByText('Cash wallet')).toBeInTheDocument()
+    expect(getByText('Wallet')).toBeInTheDocument()
     expect(getByText('My addresses')).toBeInTheDocument()
   })
 
@@ -233,7 +241,7 @@ describe('SidebarMenu', () => {
     expect(home).toHaveAttribute('href', '/order')
     expect(home).toHaveAttribute('aria-current', 'page')
     fireEvent.click(home)
-    expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'home' })
+    expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'home', state: { home: true } })
   })
 
   it('a full website\'s single store named `order`: Home is /store/order, not the menu\'s /order', () => {
@@ -293,6 +301,70 @@ describe('SidebarMenu', () => {
     expect(open(hidden).queryByText('Favorites')).toBeNull()
   })
 
+  // cash, points and gift cards are one wallet page, so one link to it (the levels link is its own)
+  describe('the wallet link follows the project\'s wallet settings', () => {
+    const levelsTheme = () => themeWithValues((values) => { values.visibility['menu.loyalty_levels'] = true; return values })
+    const links = (theme) => {
+      const view = renderWithProviders(<SidebarMenu auth isHideSignup={false} />, theme ? { theme } : undefined)
+      fireEvent.click(view.getByLabelText('Open menu'))
+      const shown = ['Wallet', 'Cash wallet', 'Loyalty points', 'Loyalty levels', 'Gift cards'].filter((text) => view.queryByText(text))
+      view.unmount()
+      return shown
+    }
+
+    it('all on: one link to the wallet, not three', () => {
+      expect(links(levelsTheme())).toEqual(['Wallet', 'Loyalty levels'])
+    })
+
+    it('the link goes to /wallets and is current on that page', () => {
+      const view = renderWithProviders(<SidebarMenu auth isHideSignup={false} />)
+      fireEvent.click(view.getByLabelText('Open menu'))
+      const row = view.getByText('Wallet').closest('a')
+      expect(row).toHaveAttribute('href', '/wallets')
+      expect(row).not.toHaveAttribute('aria-current')
+      fireEvent.click(row)
+      expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'wallets' })
+    })
+
+    it('only the cash wallet: the link, no levels', () => {
+      rewards.walletPoints = '0'
+      expect(links(levelsTheme())).toEqual(['Wallet'])
+    })
+
+    it('only the points: the link and the levels', () => {
+      rewards.walletCash = '0'
+      expect(links(levelsTheme())).toEqual(['Wallet', 'Loyalty levels'])
+    })
+
+    it('neither wallet: no link and no gift cards', () => {
+      rewards.walletCash = '0'
+      rewards.walletPoints = '0'
+      expect(links(levelsTheme())).toEqual([])
+    })
+
+    it('the master switch wallet_enabled off (or absent) turns every link off', () => {
+      rewards.walletEnabled = '0'
+      expect(links(levelsTheme())).toEqual([])
+      rewards.walletEnabled = undefined
+      expect(links(levelsTheme())).toEqual([])
+    })
+
+    it('gift cards off: the wallet is still there for the money and the points', () => {
+      rewards.giftCards = '0'
+      expect(links(levelsTheme())).toEqual(['Wallet', 'Loyalty levels'])
+    })
+
+    it('the cash_wallet feature of the plan is still required', () => {
+      rewards.cashWallet = undefined
+      expect(links(levelsTheme())).toEqual([])
+    })
+
+    it('the kiosk has no wallet', () => {
+      siteConfig.use_kiosk = true
+      expect(links(levelsTheme())).toEqual([])
+    })
+  })
+
   it('the Rewards section only with wallets or offers in it', () => {
     const open = () => {
       const view = renderWithProviders(<SidebarMenu auth isHideSignup={false} />)
@@ -306,7 +378,7 @@ describe('SidebarMenu', () => {
     rewards.cashWallet = undefined
     const offersOnly = open()
     expect(offersOnly.getByText('Rewards')).toBeInTheDocument()
-    expect(offersOnly.queryByText('Cash wallet')).toBeNull()
+    expect(offersOnly.queryByText('Wallet')).toBeNull()
     offersOnly.unmount()
 
     rewards.offers = '0'
@@ -361,31 +433,70 @@ describe('SidebarMenu', () => {
     )
     fireEvent.click(getByLabelText('Open menu'))
     fireEvent.click(getByText('Home'))
-    expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'home' })
+    expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'home', state: { home: true } })
   })
 
-  it('navigates to loyalty points wallet', () => {
-    const { getByLabelText, getByText } = renderWithProviders(
-      <SidebarMenu auth isHideSignup={false} />
-    )
-    fireEvent.click(getByLabelText('Open menu'))
-    fireEvent.click(getByText('Loyalty points'))
-    expect(emit).toHaveBeenCalledWith('go_to_page', expect.objectContaining({
-      page: 'wallets',
-      search: '?wallet=credit_point'
-    }))
+  it('a marketplace whose logo goes to the listing (an address): Home still goes to the home, asking to stay on it ', () => {
+    const previousLocation = window.location
+    window.location = new URL('http://localhost/search')
+    try {
+      const { getByLabelText, getByText } = renderWithProviders(
+        <SidebarMenu auth isHideSignup={false} logoHomeTarget={{ page: 'search' }} />
+      )
+      fireEvent.click(getByLabelText('Open menu'))
+      const home = getByText('Home').closest('a')
+      expect(home).toHaveAttribute('href', '/home')
+      expect(home).not.toHaveAttribute('aria-current')
+      fireEvent.click(home)
+      expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'home', state: { home: true } })
+      expect(emit).not.toHaveBeenCalledWith('go_to_page', { page: 'search' })
+    } finally {
+      window.location = previousLocation
+    }
   })
 
-  it('navigates to gift cards wallet', () => {
+  it('a full website whose logo goes to the listing: Home is its menu, /order, asking to stay on it', () => {
+    const fullWebsite = themeWithValues((values) => { values.site.experience = 'full_website'; return values })
+    window.location = new URL('http://localhost/search')
     const { getByLabelText, getByText } = renderWithProviders(
-      <SidebarMenu auth isHideSignup={false} />
+      <SidebarMenu auth isHideSignup={false} logoHomeTarget={{ page: 'search' }} />,
+      { theme: fullWebsite }
     )
     fireEvent.click(getByLabelText('Open menu'))
-    fireEvent.click(getByText('Gift cards'))
-    expect(emit).toHaveBeenCalledWith('go_to_page', expect.objectContaining({
-      page: 'wallets',
-      search: '?wallet=gift_card'
-    }))
+    const home = getByText('Home').closest('a')
+    expect(home).toHaveAttribute('href', '/order')
+    fireEvent.click(home)
+    expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'home', state: { home: true } })
+  })
+
+  it('the kiosk keeps following its logo, without asking to stay on the home', () => {
+    siteConfig.use_kiosk = true
+    window.location = new URL('http://localhost/search')
+    const { getByLabelText, getByText } = renderWithProviders(
+      <SidebarMenu auth isHideSignup={false} logoHomeTarget={{ page: 'search' }} />
+    )
+    fireEvent.click(getByLabelText('Open menu'))
+    const home = getByText('Home').closest('a')
+    expect(home).toHaveAttribute('href', '/search')
+    fireEvent.click(home)
+    expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'search' })
+  })
+
+  it('a franchise keeps its Home as it was, without asking to stay on the home', () => {
+    siteConfig.franchiseSlug = 'brand'
+    try {
+      const { getByLabelText, getByText } = renderWithProviders(
+        <SidebarMenu auth isHideSignup={false} />
+      )
+      fireEvent.click(getByLabelText('Open menu'))
+      fireEvent.click(getByText('Home'))
+      expect(emit).toHaveBeenCalledWith('go_to_page', { page: 'home' })
+    } finally {
+      siteConfig.franchiseSlug = null
+      // the franchise's Home leaves these for the store selector (handleGoToHome)
+      window.localStorage.removeItem('change_store_redirect')
+      window.localStorage.removeItem('single_business')
+    }
   })
 
   it('navigates to offers when promotions are enabled', () => {
@@ -564,15 +675,30 @@ describe('SidebarMenu', () => {
     expect(toggle.closest('[inert]')).not.toBeNull()
     const panel = document.getElementById('sidebar_menu')
     expect(panel.closest('[inert]')).toBeNull()
-    const options = panel.querySelectorAll('a[href], button')
-    options[options.length - 1].focus()
+    // the last stop is the checked radio of the toggle of the mode ; the group's other radios
+    // and the hidden inputs after them are not stops
+    const first = getByLabelText('Close menu')
+    const last = within(panel).getByRole('radio', { name: 'System' })
+    last.focus()
     fireEvent.keyDown(panel, { key: 'Tab' })
-    expect(document.activeElement).toBe(options[0])
+    expect(document.activeElement).toBe(first)
     fireEvent.keyDown(panel, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(options[options.length - 1])
+    expect(document.activeElement).toBe(last)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(toggle.closest('[inert]')).toBeNull()
     expect(document.activeElement).toBe(toggle)
+  })
+
+  // implementation notes
+  it.each([[true], [false]])('the toggle of the mode is the panel\'s last row (signed in: %s); none on a forced theme', (auth) => {
+    const view = renderWithProviders(<SidebarMenu auth={auth} isHideSignup={false} />)
+    const panel = document.getElementById('sidebar_menu')
+    expect(panel.lastElementChild.getAttribute('data-doc-section')).toBe('appearance-toggle')
+    expect(panel.querySelectorAll('[role="radiogroup"] [role="radio"]')).toHaveLength(3)
+    view.unmount()
+    const theme = themeWithValues((values) => ({ ...values, components: { ...values.components, theme: { base: { appearance: 'dark' } } } }))
+    renderWithProviders(<SidebarMenu auth={auth} isHideSignup={false} />, { theme })
+    expect(document.getElementById('sidebar_menu').querySelector('[role="radiogroup"]')).toBeNull()
   })
 
   it('Escape does nothing while the panel is closed', () => {
@@ -613,9 +739,7 @@ describe('SidebarMenu', () => {
       'menu.addresses': 'My addresses',
       'menu.cards': 'My cards',
       'menu.language': 'Language',
-      'menu.notifications': 'Notifications',
-      'menu.loyalty_points': 'Loyalty points',
-      'menu.gift_cards': 'Gift cards'
+      'menu.notifications': 'Notifications'
     }
 
     it('each key hides its option; by default they are there', () => {
@@ -638,11 +762,20 @@ describe('SidebarMenu', () => {
       expect(shown.getByText(/Hi/)).toBeInTheDocument()
     })
 
-    it('loyalty points and gift cards have their own keys: menu.wallet hides only the cash wallet', () => {
-      const themed = open(hiding(['menu.wallet']))
-      expect(themed.queryByText('Cash wallet')).toBeNull()
-      expect(themed.getByText('Loyalty points')).toBeInTheDocument()
-      expect(themed.getByText('Gift cards')).toBeInTheDocument()
+    it('the wallet link stays while the theme shows one of its three keys and goes when it hides all of them', () => {
+      const cashHidden = open(hiding(['menu.wallet']))
+      expect(cashHidden.getByText('Wallet')).toBeInTheDocument()
+      cashHidden.unmount()
+      const gifts = open(hiding(['menu.wallet', 'menu.loyalty_points']))
+      expect(gifts.getByText('Wallet')).toBeInTheDocument()
+      gifts.unmount()
+      const none = open(hiding(['menu.wallet', 'menu.loyalty_points', 'menu.gift_cards']))
+      expect(none.queryByText('Wallet')).toBeNull()
+    })
+
+    it('a theme that hides the cash wallet and the points keeps the link for the gift cards, and not for a project without them', () => {
+      rewards.giftCards = '0'
+      expect(open(hiding(['menu.wallet', 'menu.loyalty_points'])).queryByText('Wallet')).toBeNull()
     })
 
     it('a group left empty has no title', () => {

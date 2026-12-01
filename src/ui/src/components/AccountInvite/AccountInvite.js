@@ -13,12 +13,14 @@ import { Icon } from '~ui/src/design-system/components/Icon'
 import { DialogTitleBridge } from '~ui/src/components/Overlay/DialogTitleBridge'
 import { canFinishInWindow, guestCellphone, guestEmail } from './eligibility'
 import { PasswordStep } from './PasswordStep'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { Actions, Benefits, Done, Group, Identity, Mark, Stack } from './styles'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 // The forms open on interaction: their vendor trees (firebase, phone metadata) stay out of this chunk
-const SignUpForm = loadable(() => import('~ui/src/components/SignUpForm').then((m) => m.SignUpForm))
-const LoginForm = loadable(() => import('~ui/src/components/LoginForm').then((m) => m.LoginForm))
-const ForgotPasswordForm = loadable(() => import('~ui/src/components/ForgotPasswordForm').then((m) => m.ForgotPasswordForm))
+const SignUpForm = loadable(() => lazyRetry(() => import('~ui/src/components/SignUpForm')).then((m) => m.SignUpForm))
+const LoginForm = loadable(() => lazyRetry(() => import('~ui/src/components/LoginForm')).then((m) => m.LoginForm))
+const ForgotPasswordForm = loadable(() => lazyRetry(() => import('~ui/src/components/ForgotPasswordForm')).then((m) => m.ForgotPasswordForm))
 
 // The text of each entry. Every key is spelled whole, so the i18n scan finds it.
 const inviteCopy = (entry, isGuest, t) => {
@@ -231,7 +233,7 @@ export const AccountInvite = ({ entry = 'confirmation', open, onClose, onDone })
 
       {/* the forms hand their title to the dialog's row (ModalHeading); their alerts are Dialogs nested in it */}
       <Dialog open={!!open && step === 'signup'} onOpenChange={(next) => { if (!next) close() }}>
-        <DialogContent size='xl'>
+        <DialogContent width={AUTH_WINDOW_WIDTH}>
           <DialogTitleBridge>
             <SignUpForm
               useLoginByCellphone
@@ -246,7 +248,7 @@ export const AccountInvite = ({ entry = 'confirmation', open, onClose, onDone })
         </DialogContent>
       </Dialog>
       <Dialog open={!!open && (step === 'login' || recovering)} onOpenChange={(next) => { if (!next) (recovering ? backFromRecovery() : close()) }}>
-        <DialogContent size='xl'>
+        <DialogContent width={AUTH_WINDOW_WIDTH}>
           <DialogTitleBridge title={recovering ? t('TITLE_FORGOT_PASSWORD', 'Forgot your password?') : undefined}>
             <div ref={authContent} tabIndex={-1}>
               <div hidden={recovering}>

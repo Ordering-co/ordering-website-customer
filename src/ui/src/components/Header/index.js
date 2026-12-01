@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useHistory, useLocation } from 'react-router-dom'
 import { useTheme } from 'styled-components'
 import settings from '../../../../config'
 import { themeHidden, themeVisible } from '~/utils/themeVisibility'
+import { MOBILE_WEB_MAX_WIDTH } from '~/utils/themeCss'
 import {
   Header as HeaderContainer,
   InnerHeader,
@@ -29,12 +30,13 @@ import {
 import { headerScrollBehavior, useHeaderScroll, HEADER_SCROLL_FIXED } from './scrollBehavior'
 import { useDockOut } from './orderContextDock'
 import { OrderContextChip } from './OrderContextChip'
-import { HEADER_LOGO_ATTRIBUTE, HEADER_STORE_SLOT_ATTRIBUTE } from './behindHeader'
+import { HEADER_LOGO_ATTRIBUTE, HEADER_LOGO_TEXT_ATTRIBUTE, HEADER_STORE_SLOT_ATTRIBUTE } from './behindHeader'
 import { HeaderMapButton } from './HeaderMapButton'
 import AddressMapDialog from './address-map-dialog'
 
 import { useSession } from '~components/contexts/SessionContext'
 import { useLanguage } from '~components/contexts/LanguageContext'
+import { useFranchiseCart } from '~/contexts/FranchiseCartContext'
 import { useOrder } from '~components/contexts/OrderContext'
 import { useEvent } from '~components/contexts/EventContext'
 import { useConfig } from '~components/contexts/ConfigContext'
@@ -53,15 +55,21 @@ import { HeaderOption } from '~ui/src/components/HeaderOption'
 import { AddressOrderType } from '~ui/src/components/AddressOrderType'
 import { OrderContextCapsule } from '~ui/src/components/AddressOrderType/styles'
 import { orderContextInHeader, orderContextVisible } from './orderContextPlacement'
-import { getSiteLogoUrl, headerBrand, brandRepeatsStore, readStoredBrandLogo, writeStoredBrandLogo } from '~/utils/siteBranding'
+import { entityLogoPlateProps, surfaceLogoPlateProps } from '~ui/src/styles/Logo'
+import { themeSurfaceLogo, surfaceEntityLogo, headerBrand, readStoredBrandLogo, writeStoredBrandLogo } from '~/utils/siteBranding'
 import { ownSiteName } from '~/utils/resolvePwaBranding'
-import { franchiseSlug, isFullWebsite, singleStoreSlug } from '~/utils/siteSettings'
-import { showsCustomerAddress, isSingleStoreOwnPage, singleStoreCarts } from '~/utils/singleStore'
+import { franchiseSlug, singleStoreSlug } from '~/utils/siteSettings'
+import { storeSelectorPath } from '~/utils/franchiseStore'
+import { franchiseChipLabel, useChosenStore } from './franchiseChip'
+import { showsCustomerAddress, singleStoreCarts } from '~/utils/singleStore'
+import { isPreorderAvailable } from '~/utils/preorder'
 import { BUNDLED_IMAGES } from '~/utils/bundledImages'
-import { themeImage } from '~/utils/themeTokens'
 import { cartItemsCount } from '~/utils/cartItemsCount'
 import { focusStoreCartAside, storeCartInPage } from '~/utils/storeCartInPage'
 import { scrollBehavior as motionScrollBehavior } from '~/utils/themeMotion'
+import { INVITE_AND_EARN_PATH, inviteLoginHandoff } from '~/utils/inviteLoginReturn'
+import { authPageLocation, useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 
 import { HeaderIcon } from '~ui/src/components/Icon/headerGlyphs'
 import { OrderIcon } from '~ui/src/components/AddressOrderType/OrderIcon'
@@ -69,6 +77,8 @@ import { ChevronIcon } from '~ui/src/styles/Chevron'
 import { ComponentScope } from '~ui/src/styles/ComponentScope'
 import { Button as PieceButton } from '~ui/src/design-system/components/Button'
 import { slotButtonOptions } from '~/utils/themeGroups'
+import { REFERRAL_MODAL_EVENT, requestSignupReferralInput } from '~ui/src/components/ReferralDiscovery/referralSignals'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 // What login and signup look like without a slot (header.slots.login / .signup):
 // the neutral ghost and the primary solid md buttons they always were
@@ -79,19 +89,21 @@ const SIGNUP_LOOK = { color: 'primary', appearance: 'solid', size: 'md' }
 // (swiper via Cart/ProductForm, maps + phone metadata via AddressForm,
 // firebase via LoginForm, datepickers via MomentContent/BusinessPreorder)
 // stay out of the entry chunk.
-const CartPopover = loadable(() => import('~ui/src/components/CartPopover').then((m) => m.CartPopover))
-const CartContent = loadable(() => import('~ui/src/components/CartContent').then((m) => m.CartContent))
+const CartPopover = loadable(() => lazyRetry(() => import('~ui/src/components/CartPopover')).then((m) => m.CartPopover))
+const CartContent = loadable(() => lazyRetry(() => import('~ui/src/components/CartContent')).then((m) => m.CartContent))
 // a failed download (offline) is retried on click, not an unhandled rejection
 const preloadCart = () => { CartContent.preload()?.catch?.(() => {}) }
-const MomentContent = loadable(() => import('~ui/src/components/MomentContent').then((m) => m.MomentContent))
-const AddressList = loadable(() => import('~ui/src/components/AddressList').then((m) => m.AddressList))
-const AddressForm = loadable(() => import('~ui/src/components/AddressForm').then((m) => m.AddressForm))
-const SidebarMenu = loadable(() => import('~ui/src/components/SidebarMenu').then((m) => m.SidebarMenu))
-const UserDetails = loadable(() => import('~ui/src/components/UserDetails').then((m) => m.UserDetails))
-const LoginForm = loadable(() => import('~ui/src/components/LoginForm').then((m) => m.LoginForm))
-const SignUpForm = loadable(() => import('~ui/src/components/SignUpForm').then((m) => m.SignUpForm))
-const ForgotPasswordForm = loadable(() => import('~ui/src/components/ForgotPasswordForm').then((m) => m.ForgotPasswordForm))
-const BusinessPreorder = loadable(() => import('~ui/src/components/BusinessPreorder').then((m) => m.BusinessPreorder))
+const MomentContent = loadable(() => lazyRetry(() => import('~ui/src/components/MomentContent')).then((m) => m.MomentContent))
+const AddressList = loadable(() => lazyRetry(() => import('~ui/src/components/AddressList')).then((m) => m.AddressList))
+const AddressForm = loadable(() => lazyRetry(() => import('~ui/src/components/AddressForm')).then((m) => m.AddressForm))
+const SidebarMenu = loadable(() => lazyRetry(() => import('~ui/src/components/SidebarMenu')).then((m) => m.SidebarMenu))
+const UserDetails = loadable(() => lazyRetry(() => import('~ui/src/components/UserDetails')).then((m) => m.UserDetails))
+const LoginForm = loadable(() => lazyRetry(() => import('~ui/src/components/LoginForm')).then((m) => m.LoginForm))
+const SignUpForm = loadable(() => lazyRetry(() => import('~ui/src/components/SignUpForm')).then((m) => m.SignUpForm))
+const ForgotPasswordForm = loadable(() => lazyRetry(() => import('~ui/src/components/ForgotPasswordForm')).then((m) => m.ForgotPasswordForm))
+const BusinessPreorder = loadable(() => lazyRetry(() => import('~ui/src/components/BusinessPreorder')).then((m) => m.BusinessPreorder))
+const ReferralProgramModal = loadable(() => lazyRetry(() => import('~ui/src/components/ReferralDiscovery/ReferralProgramModal')).then((m) => m.ReferralProgramModal))
+const ReferralGiftButton = loadable(() => lazyRetry(() => import('~ui/src/components/ReferralDiscovery/ReferralGiftButton')).then((m) => m.ReferralGiftButton))
 
 export const Header = (props) => {
   // its height (border box) on the root as HEADER_HEIGHT_VAR, while mounted
@@ -126,14 +138,18 @@ export const Header = (props) => {
   } = props
 
   const isSingleBusiness = !!singleBusinessConfig?.isActive
-  const { pathname } = useLocation()
+  const { pathname, state: routeState, key: routeKey } = useLocation()
+  const history = useHistory()
+  const inviteLoginAsked = useRef(null)
   const [events] = useEvent()
   const [{ parseDate, timeFormat, preorderDateFormat, getMaxPreorderDays }] = useUtils()
   const [, t] = useLanguage()
   const [{ auth, user }, { login }] = useSession()
   const [orderState, { refreshOrderOptions }] = useOrder()
   const [openPopover, setOpenPopover] = useState({})
+  const [referralModalOpen, setReferralModalOpen] = useState(false)
   const theme = useTheme()
+  const { usesPage, openAuth } = useAuthEntry()
   // the site's own single store (not the config's): the logo goes to it
   const themeBusinessSlug = singleStoreSlug(theme)
   const isFranchise = !!franchiseSlug(theme, settings)
@@ -151,34 +167,7 @@ export const Header = (props) => {
   // loads) and never see it change
   const updatedBusinessSlugRef = useRef(updatedBusinessSlug)
   updatedBusinessSlugRef.current = updatedBusinessSlug
-  // Single Restaurant: the store's own page (not
-  // checkout/orders/profile…), where the header hides its brand while the
-  // store block is in view — signalled by BusinessBasicInformation, a
-  // different tree, over the event bus. Derived during render (not an
-  // effect) so arriving at or leaving the page never flashes the brand for
-  // a frame before an effect could catch up.
-  const onStoreOwnPage = isSingleStoreOwnPage(pathname, site, updatedBusinessSlug, { fullWebsite: isFullWebsite(theme) })
-  const lastOnStoreOwnPage = useRef(onStoreOwnPage)
-  const [storeBlockInView, setStoreBlockInView] = useState(onStoreOwnPage)
-  if (lastOnStoreOwnPage.current !== onStoreOwnPage) {
-    lastOnStoreOwnPage.current = onStoreOwnPage
-    setStoreBlockInView(onStoreOwnPage)
-  }
-  // Whether a `single_store_in_view` event has ever arrived since landing on
-  // this store page: without IntersectionObserver support, or if
-  // BusinessBasicInformation fails before mounting, none ever would, and the
-  // brand would stay hidden forever — the bounded fallback below shows it.
-  const hasReceivedInViewRef = useRef(false)
-  useEffect(() => {
-    if (!onStoreOwnPage) return
-    hasReceivedInViewRef.current = false
-    const timer = setTimeout(() => {
-      if (!hasReceivedInViewRef.current) setStoreBlockInView(false)
-    }, 1500)
-    return () => clearTimeout(timer)
-  }, [onStoreOwnPage])
   const [liveStoreLogo, setLiveStoreLogo] = useState(null)
-  const [liveStoreName, setLiveStoreName] = useState(null)
   const clearCustomer = useRef(null)
   const [modalIsOpen, setModalIsOpen] = useState(false)
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
@@ -208,7 +197,8 @@ export const Header = (props) => {
 
   const userCustomer = JSON.parse(window.localStorage.getItem('user-customer'))
 
-  const isPreOrderSetting = configState?.configs?.preorder_status_enabled?.value === '1'
+  // the same rule as the order context bar and the preorder page
+  const isPreOrderSetting = isPreorderAvailable({ configs: configState?.configs, orderType: orderState?.options?.type })
   // The header's parts the theme hides (visibility.header.*). The order
   // options (type, moment, address) follow visibility.order_context.*; the
   // customer of the customer mode always shows.
@@ -233,11 +223,9 @@ export const Header = (props) => {
     orderState?.options?.address || orderState?.options?.address_id
   )
 
-  const hasOrderAddress = Boolean(
-    orderState?.options?.address?.address || orderState?.options?.address?.location
-  )
-
-  const hideHomeOrderContext = isHome && !hasOrderAddress
+  // The home carries its own address and order type (every design of `components.home_hero.base.template`), so the
+  // header's capsule is not repeated there, with or without an address
+  const hideHomeOrderContext = isHome
 
   const handleSuccessSignup = (user) => {
     closeAuthModal()
@@ -265,7 +253,12 @@ export const Header = (props) => {
     setCustomerModalOpen(true)
   }
 
+  const { requestCart } = useFranchiseCart()
+  const cartGate = useRef(requestCart)
+  cartGate.current = requestCart
+
   const openModal = (opt) => {
+    if (opt === 'cart' && cartGate.current()) return
     setModalSelected(opt)
     setModalIsOpen(true)
   }
@@ -280,7 +273,7 @@ export const Header = (props) => {
     return headerRef.current?.querySelector('[data-header-map-trigger]') ?? headerRef.current
   }
 
-  // implementation noteswhere the store page (direct menu) has the cart panel beside the menu, the cart icon takes the person
+  // where the store page (direct menu) has the cart panel beside the menu, the cart icon takes the person
   // to it instead of opening the drawer. True when it did; otherwise the icon behaves as ever.
   const goToStoreCartAside = () => storeCartInPage() === 'aside' && focusStoreCartAside(motionScrollBehavior(theme))
 
@@ -327,10 +320,50 @@ export const Header = (props) => {
     if (isCustomerMode) {
       events.emit('go_to_page', { page: 'home' })
     } else {
+      // the access page when the theme uses it; else the window
+      if (openAuth(index)) return
       setModalPageToShow(index)
       setAuthModalOpen(true)
     }
   }
+
+  // QA 8.9: a guest sent home from /profile/invite carries openLoginReturn.
+  // Open login once per history entry (closing it does not reopen). After auth,
+  // replace to Invite and earn once. Already on that page — a signed-in user
+  // included — is `stay`: this effect does not send them away.
+  useEffect(() => {
+    const handoff = inviteLoginHandoff({ state: routeState, auth, pathname })
+    if (handoff === 'stay' || handoff === 'none') return
+    if (handoff === 'return') {
+      history.replace(INVITE_AND_EARN_PATH)
+      return
+    }
+    if (inviteLoginAsked.current === routeKey) return
+    inviteLoginAsked.current = routeKey
+    // the access page returns to the invite page; replace, so Back does not land on the handoff again
+    if (usesPage) {
+      history.replace(authPageLocation({ volver: INVITE_AND_EARN_PATH }))
+      return
+    }
+    setModalPageToShow('login')
+    setAuthModalOpen(true)
+  }, [auth, pathname, routeState, routeKey, history, usesPage])
+
+  // the window's other forms are lazy chunks: fetched while the first one is on screen, so the move to sign up or
+  // password recovery does not wait for the network (and keeps what was typed, authDraft.js)
+  useEffect(() => {
+    if (!authModalOpen) return
+    SignUpForm.preload?.()
+    ForgotPasswordForm.preload?.()
+  }, [authModalOpen])
+
+  useEffect(() => {
+    const open = () => setReferralModalOpen(true)
+    window.addEventListener(REFERRAL_MODAL_EVENT, open)
+    return () => window.removeEventListener(REFERRAL_MODAL_EVENT, open)
+  }, [])
+
+  const openReferralFromHeader = () => setReferralModalOpen(true)
 
   const handleClosePreorder = () => {
     setPreorderBusiness(null)
@@ -348,6 +381,9 @@ export const Header = (props) => {
     if (isFranchise) {
       window.localStorage.setItem('change_store_redirect', 'true')
       window.localStorage.removeItem('single_business')
+      // the franchise's home: the store selector (Online Ordering Only's menu route, a Full Website's '/'), which confirms the store; never the listing
+      history.push('/')
+      return
     }
     if (themeBusinessSlug) {
       handleGoToPage({ page: 'business', params: { business_slug: themeBusinessSlug } })
@@ -374,6 +410,7 @@ export const Header = (props) => {
     // The cart of the business's fixed header (BusinessStickyHeader): the
     // popover on wide screens, the cart modal on narrow ones (as the header's)
     const handleHeaderCartOpen = () => {
+      if (cartGate.current()) return
       if (goToStoreCartAside()) return
       if (window.innerWidth > 768) {
         setOpenPopover(popover => ({ ...popover, cart: true }))
@@ -381,7 +418,7 @@ export const Header = (props) => {
       }
       openModal('cart')
     }
-    // Single Restaurant, from BusinessBasicInformation (a
+    // Single Restaurant , from BusinessBasicInformation (a
     // different tree): the store's own logo, live off the business it has
     // loaded — cached for pages (orders, profile) that have neither it nor a
     // cart of the store to read it from.
@@ -389,21 +426,12 @@ export const Header = (props) => {
       setLiveStoreLogo(logo || null)
       writeStoredBrandLogo(updatedBusinessSlugRef.current, logo || null)
     }
-    // The store's name, to tell whether the brand repeats the store block's.
-    const handleStoreName = (name) => setLiveStoreName(name || null)
-    // Whether the store block is in view, from its IntersectionObserver.
-    const handleStoreInView = (inView) => {
-      hasReceivedInViewRef.current = true
-      setStoreBlockInView(!!inView)
-    }
     events.on('cart_product_added', handleProductAdded)
     events.on('cart_product_updated', handleProductUpdated)
     events.on('cart_popover_closed', handleCartPopoverClosed)
     events.on('require_order_address', handleRequireOrderAddress)
     events.on('header_cart_open', handleHeaderCartOpen)
     events.on('single_store_logo', handleStoreLogo)
-    events.on('single_store_in_view', handleStoreInView)
-    events.on('single_store_name', handleStoreName)
     return () => {
       events.off('cart_product_added', handleProductAdded)
       events.off('cart_product_updated', handleProductUpdated)
@@ -411,8 +439,6 @@ export const Header = (props) => {
       events.off('require_order_address', handleRequireOrderAddress)
       events.off('header_cart_open', handleHeaderCartOpen)
       events.off('single_store_logo', handleStoreLogo)
-      events.off('single_store_in_view', handleStoreInView)
-      events.off('single_store_name', handleStoreName)
     }
   }, [])
 
@@ -448,8 +474,6 @@ export const Header = (props) => {
     })
   }, [orderState?.options?.address?.location, orderState?.options?.type, pathname, isFarAwayVisible])
 
-  const apiLogotype = themeImage(theme, 'logotype')
-  const apiIsotype = themeImage(theme, 'isotype')
   const isMobileLogo = windowSize.width <= 768
   // the order context's controls this row has (the rest are in the bar the
   // page docks under the header)
@@ -464,30 +488,44 @@ export const Header = (props) => {
     moment: inHeaderWidth.moment && orderContextShown.moment,
     address: inHeaderWidth.address && orderContextShown.address
   }
-  // With a fixed header, once the bar docked under it has left
+  // With a fixed header , once the bar docked under it has left
   // the view the row has a chip with its summary: the address, or the moment
   // when the theme hides the address (visibility.order_context.*); none
   // without either, as the bar
   const momentShown = orderContextShown.moment && isPreOrderSetting
-  const chipLabel = orderContextShown.address
+  // A franchise's site : the chip is the chosen store, always there (a visitor changes it from anywhere)
+  const franchise = franchiseSlug(theme, settings)
+  const chosenStore = useChosenStore(franchise)
+  const franchiseLabel = franchise
+    ? (chosenStore && franchiseChipLabel(t, chosenStore, orderState?.options?.type)) || t('ORDER_CHIP_CHOOSE_LOCATION', 'Choose your location')
+    : null
+  // Without a store, when the selector is on the page the chip brings it into view (the same path pushed again would
+  // reload nothing); on any other page (`/home`, a kiosk) and to change a chosen store, it goes to the selector
+  const openSelector = () => {
+    const selector = !chosenStore && document.querySelector('[data-doc-section="store-selector-root"]')
+    if (selector) selector.scrollIntoView({ block: 'start' })
+    else history.push(storeSelectorPath(theme, settings))
+  }
+  const chipLabel = franchiseLabel || (orderContextShown.address
     ? orderState.options?.address?.address || t('WHAT_IS_YOUR_ADDRESS', 'What\'s your address?')
     : momentShown
       ? orderState.options?.moment
         ? parseDate(orderState.options.moment, { outputFormat: `${preorderDateFormat} ${timeFormat}` })
         : t('ASAP_ABBREVIATION', 'ASAP')
-      : null
+      : null)
   // The chip stays mounted (with its last label) while its sheet is open,
   // whatever else changes: unmounting it would drop the sheet and the focus
   const [chipBusy, setChipBusy] = useState(false)
   const lastChipLabel = useRef(null)
   if (chipLabel) lastChipLabel.current = chipLabel
-  const showChip = chipBusy || (scrollBehavior === HEADER_SCROLL_FIXED && dockOut && !!chipLabel && onlineStatus && !isCustomerMode && !hideHomeOrderContext)
-  const logotypeSrc = getSiteLogoUrl(apiLogotype, BUNDLED_IMAGES.logos.logotype)
-  const isotypeSrc = getSiteLogoUrl(
-    apiIsotype,
-    isMobileLogo ? BUNDLED_IMAGES.logos.isotypeInvert : BUNDLED_IMAGES.logos.isotype
-  )
-  // Single Restaurant: which brand the header shows — its own
+  const showChip = chipBusy || (!!chipLabel && onlineStatus && !isCustomerMode && (!hideHomeOrderContext || isFranchise) && (!!franchise || (scrollBehavior === HEADER_SCROLL_FIXED && dockOut)))
+  const logotype = themeSurfaceLogo(theme, 'logotype')
+  const isotype = themeSurfaceLogo(theme, 'isotype', {
+    fallback: isMobileLogo ? BUNDLED_IMAGES.logos.isotypeInvert : BUNDLED_IMAGES.logos.isotype
+  })
+  const logotypeSrc = logotype.src
+  const isotypeSrc = isotype.src
+  // Single Restaurant : which brand the header shows — its own
   // logo image, else the single store's own logo (live, off the event from
   // its page > its cart > the last one persisted for this store), else the
   // site's own name as text; with none of those, no LogoHeader at all (the
@@ -495,25 +533,15 @@ export const Header = (props) => {
   // (Marketplace, no singleStoreSlug) keeps this exactly as before: its own
   // logo or name, the store logo never considered.
   const singleStore = !!updatedBusinessSlug
+  // the store's `{ logo, logo_dark }`: its logo for the header's own surface, whatever the theme's mode
   const cartStoreLogo = singleStore
-    ? singleStoreCarts(Object.values(orderState?.carts || {}), updatedBusinessSlug).find(cart => cart?.business?.logo)?.business?.logo || null
+    ? singleStoreCarts(Object.values(orderState?.carts || {}), updatedBusinessSlug).find(cart => cart?.business?.logo || cart?.business?.logo_dark)?.business || null
     : null
   const storeLogo = singleStore ? (liveStoreLogo || cartStoreLogo || readStoredBrandLogo(updatedBusinessSlug)) : null
   const ownName = ownSiteName({ theme, site })
-  const brand = headerBrand({ logotypeSrc, isotypeSrc, storeLogo, name: ownName, singleStore })
+  const storeHeaderLogo = logotype.configured || isotype.configured ? null : surfaceEntityLogo(theme, storeLogo, logotype.surface)
+  const brand = headerBrand({ logotypeSrc, isotypeSrc, storeLogo: storeHeaderLogo?.src, storePlate: storeHeaderLogo?.plate, name: ownName, singleStore })
   const showLogoHeader = showLogo && !!brand
-  // hidden while the store block is in view, only on the store's own page
-  // (elsewhere — checkout, orders, profile, pages… — it always shows, rule 3)
-  // and only when it repeats the block (the store's logo or its same name; a
-  // site logo or a different site name stays)
-  const storeName = singleStore
-    ? (liveStoreName || singleStoreCarts(Object.values(orderState?.carts || {}), updatedBusinessSlug).find(cart => cart?.business?.name)?.business?.name || null)
-    : null
-  // same theme per platform as the block (ThemeContext/usePlatformTheme), so
-  // whether the block paints its logo at this width is decided the same way
-  // here, with no flicker
-  const storeBlockShowsLogo = themeVisible(theme, 'business.header.logo')
-  const hideBrand = onStoreOwnPage && storeBlockInView && brandRepeatsStore(brand, storeName, storeBlockShowsLogo)
 
   if (isTrackingOnly) {
     return (
@@ -529,6 +557,7 @@ export const Header = (props) => {
                     <img
                       alt={t('LOGO', 'Logo')}
                       src={brand.logotypeSrc}
+                      {...surfaceLogoPlateProps(logotype.plate)}
                       loading='eager'
                     />
                   )}
@@ -537,12 +566,14 @@ export const Header = (props) => {
                       alt={t('LOGO', 'Logo')}
                       loading='eager'
                       src={brand.isotypeSrc}
+                      {...surfaceLogoPlateProps(isotype.plate)}
                     />
                   )}
                   {brand.kind === 'store' && (
                     <img
                       alt={t('LOGO', 'Logo')}
                       src={brand.storeLogo}
+                      {...entityLogoPlateProps(brand.plate)}
                       loading='eager'
                     />
                   )}
@@ -560,7 +591,8 @@ export const Header = (props) => {
 
   const languageSelector = !isHideLanguages && (
     <LanguageSelectorWrapper>
-      <LanguageSelector />
+      {/* a franchise's phone: the chip needs the room the code takes, so the select shows its arrow only  */}
+      <LanguageSelector compact={isFranchise && windowSize.width < MOBILE_WEB_MAX_WIDTH} />
     </LanguageSelectorWrapper>
   )
 
@@ -568,7 +600,7 @@ export const Header = (props) => {
     <HeaderContainer ref={headerRef} tabIndex={-1} data-app-header='' data-scroll-behavior={scrollBehavior}>
       <InnerHeader>
         <LeftSide>
-          <LeftHeader id='left-side'>
+          <LeftHeader id='left-side' data-single-store={singleStore ? '' : undefined}>
             {showMenuToggle && (
               <SidebarMenu
                 notificationState={notificationState}
@@ -591,21 +623,22 @@ export const Header = (props) => {
                 </PieceButton>
               </CheckoutHomeExit>
             )}
-            <HeaderStoreSlot {...{ [HEADER_STORE_SLOT_ATTRIBUTE]: '' }} />
+            {/* Marketplace: before the logo, which it replaces; Single Restaurant: after it, the logo stays  */}
+            {!singleStore && <HeaderStoreSlot {...{ [HEADER_STORE_SLOT_ATTRIBUTE]: '' }} />}
             {showLogoHeader && (
               <LogoHeader
                 {...{ [HEADER_LOGO_ATTRIBUTE]: '' }}
                 onClick={handleLogoClick}
                 aria-label={t('GO_TO_HOME', 'Go to home')}
                 $disabledResponsive={brand.kind === 'store'}
-                $hideBrand={hideBrand}
-                aria-hidden={hideBrand ? 'true' : undefined}
-                tabIndex={hideBrand ? -1 : undefined}
+                $keepWidth={singleStore && brand.kind !== 'name'}
+                {...(brand.kind === 'name' && { [HEADER_LOGO_TEXT_ATTRIBUTE]: brand.name })}
               >
                 {brand.kind === 'site' && brand.logotypeSrc && (
                   <img
                     alt={t('LOGO', 'Logo')}
                     src={brand.logotypeSrc}
+                    {...surfaceLogoPlateProps(logotype.plate)}
                     loading='lazy'
                   />
                 )}
@@ -614,6 +647,7 @@ export const Header = (props) => {
                     alt={t('LOGO', 'Logo')}
                     loading='lazy'
                     src={brand.isotypeSrc}
+                    {...surfaceLogoPlateProps(isotype.plate)}
                   />
                 )}
                 {brand.kind === 'store' && (
@@ -621,6 +655,7 @@ export const Header = (props) => {
                     alt={t('LOGO', 'Logo')}
                     loading='lazy'
                     src={brand.storeLogo}
+                    {...entityLogoPlateProps(brand.plate)}
                   />
                 )}
                 {brand.kind === 'name' && (
@@ -628,10 +663,12 @@ export const Header = (props) => {
                 )}
               </LogoHeader>
             )}
+            {singleStore && <HeaderStoreSlot {...{ [HEADER_STORE_SLOT_ATTRIBUTE]: '' }} />}
             {showChip && (
               <OrderContextChip
-                icon={orderContextShown.address ? 'mapMarker' : 'clockOutline'}
+                icon={orderContextShown.address || franchise ? 'mapMarker' : 'clockOutline'}
                 label={chipLabel || lastChipLabel.current}
+                franchise={franchise ? { store: chosenStore, openSelector } : undefined}
                 onBusyChange={setChipBusy}
                 onOpenModal={openModal}
               />
@@ -642,7 +679,7 @@ export const Header = (props) => {
             <Menu id='center-side' className='left-header' isCustomerMode={isCustomerMode}>
               {/* the order context capsule: the type switcher, the moment and
                   the address, whichever this width has (orderContextPlacement),
-                  one surface instead of separate fields */}
+                  one surface instead of separate fields  */}
               {(inHeader.type || (onlineStatus && !isCustomerMode && (inHeader.moment || inHeader.address))) && (
                 <OrderContextCapsule aria-label={t('YOUR_ORDER', 'Your order')}>
                   {inHeader.type && (
@@ -650,7 +687,7 @@ export const Header = (props) => {
                       <AddressOrderType />
                     </AddressOrderTypeContainer>
                   )}
-                  {onlineStatus && !isCustomerMode && inHeader.moment && (isPreOrderSetting || configState?.configs?.preorder_status_enabled?.value === undefined) && (
+                  {onlineStatus && !isCustomerMode && inHeader.moment && isPreOrderSetting && (
                     <>
                       {inHeader.type && <Divider />}
                       <MomentMenu
@@ -738,6 +775,12 @@ export const Header = (props) => {
         {onlineStatus && (
           <RightHeader id='right-side'>
             <Menu isCustomerMode={isCustomerMode}>
+              <ReferralGiftButton
+                isHome={isHome}
+                pathname={pathname}
+                auth={auth}
+                onClick={openReferralFromHeader}
+              />
               {showMap && !hideMapIcon && windowSize.width > 768 && !hideHomeOrderContext && !['/signup_business', '/signup-driver'].includes(location.pathname) && window.location.search !== '?view=map' && (
                 <HeaderMapButton data-header-map-trigger='' onClick={openMap} aria-label={t('BUSINESSES_MAP', 'Businesses Map')} />
               )}
@@ -775,7 +818,7 @@ export const Header = (props) => {
                 )
               }
               {
-                // the cart is the header's for everyone, with or without a session: a guest's
+                // the cart is the header's for everyone, with or without a session : a guest's
                 // cart is the order's, as the bar's "View cart" reads it
                 (
                   <>
@@ -784,7 +827,7 @@ export const Header = (props) => {
                           ? <CartPopover
                               open={openPopover.cart}
                               carts={carts}
-                              onClick={() => goToStoreCartAside() || handleTogglePopover('cart')}
+                              onClick={() => requestCart() || goToStoreCartAside() || handleTogglePopover('cart')}
                               onClose={() => handleClosePopover('cart')}
                               auth={auth}
                               location={location}
@@ -795,10 +838,16 @@ export const Header = (props) => {
                           : null
                       : (
                         <>
+                          <ReferralGiftButton
+                            isHome={isHome}
+                            pathname={pathname}
+                            auth={auth}
+                            onClick={openReferralFromHeader}
+                          />
                           {auth && showMap && !hideMapIcon && !hideHomeOrderContext && !['/signup_business', '/signup-driver'].includes(location.pathname) && window.location.search !== '?view=map' && (
                             <HeaderMapButton data-header-map-trigger='' onClick={openMap} aria-label={t('BUSINESSES_MAP', 'Businesses Map')} />
                           )}
-                          {/* the language select before the cart: the cart is the last control, at the page's side */}
+                          {/* the language select before the cart: the cart is the last control, at the page's side  */}
                           {languageSelector}
                           {!isHideCart && (
                             // HeaderOption passes no pointer handlers: the chunk of the cart it
@@ -888,6 +937,25 @@ export const Header = (props) => {
           )}
         </LazyDialog>
       )}
+      {referralModalOpen && (
+      <ReferralProgramModal
+        open={referralModalOpen}
+        onClose={() => setReferralModalOpen(false)}
+        onSignup={() => {
+          setReferralModalOpen(false)
+          handleOpenLoginSignUp('signup')
+        }}
+        onSignupWithCode={() => {
+          requestSignupReferralInput()
+          setReferralModalOpen(false)
+          handleOpenLoginSignUp('signup')
+        }}
+        onLogin={() => {
+          setReferralModalOpen(false)
+          handleOpenLoginSignUp('login')
+        }}
+      />
+      )}
       {isCustomerMode && customerModalOpen && (
         <LazyDialog
           legacyMaxWidth
@@ -928,11 +996,10 @@ export const Header = (props) => {
       )}
       {authModalOpen && !auth && (
         <LazyDialog
-          legacyMaxWidth
           data-doc-section='header-authentication-dialog'
           open={authModalOpen}
           onClose={() => { if (!authLoading) closeAuthModal() }}
-          width='50%'
+          width={AUTH_WINDOW_WIDTH}
           closeOnBackdrop={!authLoading}
         >
           {modalPageToShow === 'login' && (

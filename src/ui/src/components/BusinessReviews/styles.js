@@ -2,11 +2,11 @@ import { ChartLabelButton } from '~ui/src/design-system/components/ButtonAppeara
 import React from 'react'
 import { Button } from '~ui/src/design-system/components/Button'
 import styled, { css } from 'styled-components'
-import { themeColor, primaryText } from '~/utils/themeColors'
-import { getThemeCss, getThemeMobileCss } from '~/utils/themeCss'
+import { themeColor } from '~/utils/themeColors'
+import { getThemeCss, MOBILE_WEB_MAX_WIDTH } from '~/utils/themeCss'
 import { MOBILE_TOUCH_QUERY } from '~ui/src/styles/TouchSlot'
 import { sectionTitleTextCss } from '~ui/src/styles/SectionHeader'
-import { headingText, themePart, themeScrollbar, themeSize, themeIconSize, themeShadow, themeSpace, themeText, themeValue, blockStill } from '~/utils/themeTokens'
+import { headingText, themePart, themeSize, themeSpace, themeText, themeValue, blockStill } from '~/utils/themeTokens'
 
 // The size of the icon inside the reviews' search field
 // (components.search_bar's icon_size, over input's)
@@ -28,119 +28,71 @@ export const ReviewOf = styled.div``
 // A value of components.business_reviews (base.<key>).
 const reviewsValue = (theme, key) => themeValue(theme, 'business_reviews', `base.${key}`)
 
-// Reserve the shadow's reach at the end of the carousel (zero without a shadow).
-const cardShadowEnd = (theme) => getThemeCss(theme, 'card').base.shadow.reach[theme.rtl ? 'left' : 'right']
-
-// AutoScroll draws square sm Buttons. Their height includes their border,
-// and on phones the piece takes the mobile override before the regular size.
-const scrollArrowWidth = (theme) => {
-  const mobileHeight = theme.platform && getThemeMobileCss(theme, 'button')?.sizes?.sm?.height
-  return mobileHeight || getThemeCss(theme, 'button').sizes.sm.height
+// Room for the card's shadow where the phone's row clips it (zero without a shadow): the row
+// pads it and takes the same back in its margin, so the cards line up with the title.
+const cardShadowRoom = (theme, sign = '') => {
+  const { top, right, bottom, left } = getThemeCss(theme, 'card').base.shadow.reach
+  return `${sign}${top}px ${sign}${right}px ${sign}${bottom}px ${sign}${left}px`
 }
 
+// The best reviews: 3 cards in a fixed row; on a phone the same cards swipe (scroll-snap, the next
+// one peeking) and no scrollbar shows at any width.
 export const Content = styled.div`
-  overflow: auto hidden;
   width: 100%;
-  ::-webkit-scrollbar {
-    width: ${props => themeScrollbar(props.theme).size};
-    height: ${props => themeScrollbar(props.theme).size};
+  margin: ${props => themeSpace(props.theme, 'lg')} 0;
+
+  .reviews-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: ${props => themeSpace(props.theme, 'xl')};
+    align-items: stretch;
   }
-  /* no scroll anchoring (it would correct a smooth scroll by item when the
-     arrows change) */
-  overflow-anchor: none;
-  /* a thin scroll of the theme's colors, with the standard properties (Chrome
-     ignores ::-webkit-scrollbar once scrollbar-width is set): the thumb of the
-     strong border over a clear track */
-  scrollbar-width: thin;
-  scrollbar-color: ${({ theme }) => themeColor(theme, 'border_strong')} transparent;
 
-  > div {
-    display: flex;
-    flex-direction: row;
-    box-sizing: border-box;
-    align-items: center;
-
-    h3 {
-      display: none;
-    }
-
-    @media (min-width: 480px) {
-      h3 {
-        display: block;
-        color: ${props => primaryText(props.theme)};
-        margin: 0px;
-        svg {
-          font-size: ${props => themeIconSize(props.theme, 'lg')};
-          vertical-align: text-top;
-        }
+  @media (width < ${MOBILE_WEB_MAX_WIDTH}px) {
+    .reviews-row {
+      display: flex;
+      gap: ${props => themeSpace(props.theme, 'md')};
+      overflow-x: auto;
+      overflow-y: hidden;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      padding: ${({ theme }) => cardShadowRoom(theme)};
+      margin: ${({ theme }) => cardShadowRoom(theme, '-')};
+      scroll-padding-inline: ${({ theme }) => getThemeCss(theme, 'card').base.shadow.reach[theme.rtl ? 'right' : 'left']}px;
+      &::-webkit-scrollbar {
+        display: none;
+      }
+      > div {
+        /* the next card peeks by the theme's xl size */
+        flex: 0 0 min(${props => getThemeCss(props.theme, 'business_reviews').base.card_width}, calc(100% - ${props => themeSize(props.theme, 'xl')}));
+        scroll-snap-align: start;
       }
     }
-
-    #reviews > div {
-      margin-inline-end: ${props => themeSpace(props.theme, 'xl')};
-      /* a card of the theme (components.card), its whole border */
-      ${props => themePart(props.theme, 'card', { background: 'base.background', border: 'base.border', 'border-radius': 'base.radius', 'box-shadow': 'base.shadow' })}
-      /* the theme's md space above and below the cards */
-      margin-top: ${({ theme }) => themeSpace(theme, 'md')};
-      margin-bottom: ${({ theme }) => themeSpace(theme, 'md')};
-    }
-
-    /* The first and last cards are the scroll anchors. The arrows stay in
-       flow for sticky positioning, but cancel their own width on the side
-       facing the cards. Only the last card's shadow needs room at the end. */
-    ${({ theme }) => css`
-      #reviews > div:last-of-type {
-        margin-inline-end: ${cardShadowEnd(theme)}px;
-      }
-      #reviews > .right-autoscroll {
-        margin-inline-start: calc(-1 * ${scrollArrowWidth(theme)});
-      }
-      #reviews > .left-autoscroll {
-        margin-inline-end: calc(-1 * ${scrollArrowWidth(theme)});
-      }
-      /* Keep the same flow during smooth scrolling. The hidden arrow's
-         touch target must not extend the scrollable area past the cards. */
-      #reviews > .hidden {
-        display: inline-block;
-        visibility: hidden;
-        contain: paint;
-        pointer-events: none;
-      }
-    `}
-
-    ${({ isColumnMode }) => isColumnMode && css`
-      justify-content: center;
-
-      #reviews > div {
-        margin-inline-end: 0;
-      }
-    `}
   }
+
 `
 
 export const Review = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${props => themeSpace(props.theme, 'sm')};
+  box-sizing: border-box;
+  min-width: 0;
   padding: ${props => themeSpace(props.theme, 'lg')};
-  margin: ${props => themeSpace(props.theme, 'md')} 0;
   width: ${props => getThemeCss(props.theme, 'business_reviews').base.card_width};
-  height: calc(3 * ${props => themeSize(props.theme, 'xl')});
-  /* transition: all 0.3s ease;
-  box-shadow: ${props => themeShadow(props.theme, 'sm')};
+  max-width: 100%;
+  /* a card of the theme (components.card) */
+  ${props => themePart(props.theme, 'card', { background: 'base.background', border: 'base.border', 'border-radius': 'base.radius', 'box-shadow': 'base.shadow' })}
 
-  &:hover {
-    transform: translateY(-4px);
-    box-shadow: ${props => themeShadow(props.theme, 'xl', { fixed: true })};
-  } */
-
-  @media (min-width: 480px) {
-    margin: ${props => themeSpace(props.theme, 'xl')} 0;
+  /* in the row the grid (3) or the swipe sets the width */
+  .reviews-row > & {
+    width: auto;
   }
 
-  ${({ reviewName, theme }) => !reviewName && css`
-    height: calc(2.5 * ${themeSize(theme, 'xl')});
-  `}
-
-  ${({ isColumnMode }) => isColumnMode && css`
-    height: unset;
+  ${({ isColumnMode, theme }) => isColumnMode && css`
+    width: auto;
+    margin-bottom: ${themeSpace(theme, 'md')};
   `}
 `
 
@@ -164,36 +116,24 @@ export const ReviewsHeaderWrapper = styled.div`
   flex-direction: column;
   justify-content: flex-start;
 
-  svg {
-    font-size: ${props => themeSize(props.theme, 'sm')};
-    color: ${props => primaryText(props.theme)};
-    margin-right: ${props => themeSpace(props.theme, 'md')};
-    ${props => props.theme?.rtl && css`
-       margin-left: ${props => themeSpace(props.theme, 'md')};
-       margin-right: 0;
-    `}
-  }
   /* "Reviews" (the title of the section), "Ranking" (of the modal) */
   h2 {
     margin: ${props => themeSpace(props.theme, 'xl')} 0 0;
     ${props => headingText(props.theme, 'h2')}
   }
-  /* the ratings count: a link, not a heading. No z-index: as a flex item it
-     would stack it over the fixed cart bar (z 1006) while the page scrolls */
-  p.ratings {
+  /* the average and how many rated: one line under the title */
+  .ratings {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: ${props => themeSpace(props.theme, 'sm')};
     ${props => themeText(props.theme, 'h3', { props: ['size', 'weight', 'family'], weight: 400 })}
     margin: 0;
     color: ${props => themeColor(props.theme, 'text')};
-    span {
-      cursor: pointer;
+    b {
+      font-weight: 700;
     }
   }
-
-  ${({ noReviews }) => noReviews && css`
-    svg {
-      color: ${props => themeColor(props.theme, 'text_disabled')};
-    }
-  `}
 
   ${({ isColumnMode, theme }) => isColumnMode && css`
     h2 {
@@ -257,31 +197,20 @@ export const ReviewTime = styled.p`
   margin: 0;
 `
 
-export const ReviewItemHeader = styled.div`
+// who wrote it: the last line of a card
+export const ReviewAuthor = styled.div`
   display: flex;
-  margin-bottom: ${props => themeSpace(props.theme, 'lg')};
-
-  p {
-    ${props => themeText(props.theme, 'body_lg', { props: ['size'] })}
-  }
+  align-items: center;
+  gap: ${props => themeSpace(props.theme, 'sm')};
+  margin-top: auto;
 
   /* the author of the review: the title of its block */
   h3 {
-    ${props => headingText(props.theme, 'h3')}
+    ${props => themeText(props.theme, 'label')}
+    color: ${props => themeColor(props.theme, 'text')};
     margin: 0;
+    overflow-wrap: anywhere;
   }
-
-  .review-info {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-  }
-
-  .review-time {
-    margin-top: ${props => themeSpace(props.theme, 'xs')};
-  }
-
-
 `
 
 export const ReviewItemContent = styled.div`
@@ -289,13 +218,13 @@ export const ReviewItemContent = styled.div`
   color: ${props => themeColor(props.theme, 'text')};
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: ${props => Math.round(reviewsValue(props.theme, 'comment_lines'))};
-  overflow: hidden;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 
-  ${({ isEmpty }) => isEmpty && css`
-    color: ${props => themeColor(props.theme, 'text_disabled')};
-    font-style: italic;
+  /* the page cuts a comment to the theme's lines; the dialog reads it whole */
+  ${({ isColumnMode, theme }) => !isColumnMode && css`
+    -webkit-line-clamp: ${Math.round(reviewsValue(theme, 'comment_lines'))};
+    overflow: hidden;
   `}
 `
 
@@ -312,34 +241,12 @@ export const ReviewStars = styled.div`
     ${props => blockStill(props.theme)}
   }
 
-  ${({ reviewName }) => reviewName && css`
-    > p {
-      margin-left: ${props => themeSpace(props.theme, 'xs')};
-    }
-  `}
-`
-
-export const ReviewRatingWrapper = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-
-  /* the average rating: a figure, not a heading */
-  .rating {
-    margin: 0;
-    ${props => themeText(props.theme, 'display', { props: ['size', 'weight', 'family'], weight: 700 })}
-    color: ${props => themeColor(props.theme, 'text')};
-
-    p {
-      margin: 0;
-      ${props => themeText(props.theme, 'body', { props: ['size', 'weight'], weight: 400 })}
-      color: ${props => themeColor(props.theme, 'text')};
-      text-align: center;
-    }
+  > p {
+    margin-inline-start: ${props => themeSpace(props.theme, 'xs')};
   }
 `
 
-// The ratings count that opens the reviews: a button of components.link (lg).
+// The link under the reviews that opens all of them: a button of components.link (lg).
 export const RatingsLink = (props) => (
   <Button {...props} appearance='link' size='lg' />
 )

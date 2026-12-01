@@ -49,10 +49,11 @@ describe('stripeElementStyle / stripeElementOptions', () => {
 })
 
 describe('stripeAppearance', () => {
-  it('has no Stripe theme and paints the field\'s box, text and states from components.input', () => {
+  it('paints the field\'s box, text and states from components.input', () => {
     const theme = themed({ base: { background: '#FAFAFA', text_color: '#222222', placeholder: '#888888', radius: 6, padding_x: 14 } })
-    const { theme: name, variables, rules } = stripeAppearance(theme)
-    expect(name).toBe('none')
+    const appearance = stripeAppearance(theme)
+    expect(appearance.theme).not.toBe('none')
+    const { variables, rules } = appearance
     expect(variables).toMatchObject({ colorBackground: '#FAFAFA', colorText: '#222222', colorTextPlaceholder: '#888888', borderRadius: '6px', colorDanger: theme.values.tokens.color.danger_text })
     expect(rules['.Input']).toMatchObject({ backgroundColor: '#FAFAFA', color: '#222222', borderRadius: '6px', padding: '0 14px' })
     expect(rules['.Input'].border).toMatch(/^1px solid #/)

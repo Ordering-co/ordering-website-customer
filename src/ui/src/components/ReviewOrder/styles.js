@@ -1,4 +1,5 @@
 import { Button } from '~ui/src/design-system/components/Button'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
 import React from 'react'
 import styled, { css } from 'styled-components'
 import { getThemeComponent, getThemeMobileOverrides } from '~/utils/themeCss'
@@ -109,16 +110,18 @@ const BusinessLogoStyled = styled.div`
     `}
   }
   ${props => blockStill(props.theme)}
+  /* the store's logo without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateBackdropCss(props.theme)}
 `
 
-export const BusinessLogo = (props) => {
+export const BusinessLogo = ({ plate, ...props }) => {
   const style = {}
   if (props.bgimage) {
     style.backgroundImage = `url("${props.bgimage}")`
   }
 
   return (
-    <BusinessLogoStyled {...props} style={style}>
+    <BusinessLogoStyled {...props} data-logo-plate={plate || undefined} style={style}>
       {props.children}
     </BusinessLogoStyled>
   )

@@ -37,6 +37,7 @@ export const ListenPageChanges = ({ children }) => {
     signup_business: '/signup_business',
     signup_driver: '/signup-driver',
     orders: '/profile/orders',
+    invite: '/profile/invite',
     order_detail: '/orders/:orderId',
     checkout: '/checkout/:cartUuid',
     checkout_list: '/checkout',

@@ -2,7 +2,8 @@ import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { activeOrder } from '../../__tests__/helpers/ordersTestMocks'
-import { injectedCss, themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
+import { injectedCss } from '~ui/src/styles/__tests__/themeTestUtils'
+import { themeWithValues } from './helpers/orderTemplateTheme'
 import { OrderDetails } from '../index'
 
 // pages.order_details on the order's page (the active and the finished
@@ -136,7 +137,7 @@ describe('order details, active: pages.order_details (group active)', () => {
     const shown = render(themeWithValues())
     const summary = () => shown.container.querySelector('[data-doc-section="order-details-summary"]')
     expect(summary().querySelector('[data-testid="rewards"]')).toBeInTheDocument()
-    expect(summary().querySelector('.order-type-address')).toBeInTheDocument()
+    expect(summary().querySelector('[data-doc-section="order-customer"]')).toBeInTheDocument()
     shown.unmount()
 
     const { container } = render(themedWith({
@@ -145,7 +146,7 @@ describe('order details, active: pages.order_details (group active)', () => {
     }))
     const hiddenSummary = container.querySelector('[data-doc-section="order-details-summary"]')
     expect(hiddenSummary.querySelector('[data-testid="rewards"]')).toBeNull()
-    expect(hiddenSummary.querySelector('.order-type-address')).toBeNull()
+    expect(hiddenSummary.querySelector('[data-doc-section="order-customer"]')).toBeNull()
   })
 })
 
@@ -154,7 +155,7 @@ describe('order details, active: the driver and the address of the summary (sect
   const summaryOrder = (container) => {
     const summary = container.querySelector('[data-doc-section="order-details-summary"]')
     const order = []
-    summary.querySelectorAll('[data-testid="bill"], [data-testid="rewards"], .order-type-address, .driver-info').forEach((el) => {
+    summary.querySelectorAll('[data-testid="bill"], [data-testid="rewards"], [data-doc-section="order-customer"], .driver-info').forEach((el) => {
       const key = el.getAttribute('data-testid') || (el.classList.contains('driver-info') ? 'driver' : 'address')
       if (order[order.length - 1] !== key) order.push(key)
     })
@@ -187,10 +188,10 @@ describe('order details, finished: pages.order_details (group summary)', () => {
   const receiptOrder = (container) => {
     const page = finishedPage(container)
     const order = []
-    page.querySelectorAll('.order-info, [data-testid="bill"], [data-testid="rewards"], .order-type-address, .driver-info, [data-doc-control="order-again"]').forEach((el) => {
+    page.querySelectorAll('.order-info, [data-testid="bill"], [data-testid="rewards"], [data-doc-section="order-customer"], .driver-info, [data-doc-control="order-again"]').forEach((el) => {
       const key = el.classList.contains('order-info')
         ? 'header'
-        : el.getAttribute('data-testid') || (el.classList.contains('order-type-address')
+        : el.getAttribute('data-testid') || (el.getAttribute('data-doc-section') === 'order-customer'
           ? 'address'
           : el.classList.contains('driver-info') ? 'driver' : 'review_actions')
       if (order[order.length - 1] !== key) order.push(key)
@@ -274,7 +275,8 @@ describe('components.order_details', () => {
 
   it('the sizes of the progress and of the driver\'s photo', () => {
     const { container } = render(themedWith({ details: { progress_size: 'sm', driver_avatar_size: 'xl' } }))
-    const bar = container.querySelector('[role="progressbar"]')
+    // the refined cards draw the four steps as segments of components.progress
+    const bar = container.querySelector('ol[aria-label="Order steps"] > li')
     expect(bar).toBeInTheDocument()
     expect(rulesOf(bar)).toContain(`height:${themeWithValues().values.components.progress.sizes.sm.height}px`)
     const photo = container.querySelector('img[src="driver.png"]')

@@ -11,7 +11,7 @@ import { readPage, resetStoreLandingCache, seedResource, seedStoreLanding, useRe
  * ```
  * useFranchiseStores() → { data, loading, error, retry }
  *   data: null until the stores arrive, then [{ id, name, slug, address, location, schedule,
- *     timezone, logo, open }] in the API's order, each once (by id). [] when the franchise has none.
+ *     timezone, logo, open, phone, online_ordering }] in the API's order, each once (by id). [] when the franchise has none.
  *     null and idle (nothing is requested) when the site has no franchise or none whose id is an integer.
  * useMainStore() → { store, loading, error, retry }
  *   store: the id of the main store (what useStoreLanding takes), null while the stores load, when
@@ -32,8 +32,9 @@ import { readPage, resetStoreLandingCache, seedResource, seedStoreLanding, useRe
 const PAGE_SIZE = 100 // the API's maximum
 // shortcut: 10 pages = 1000 stores; a franchise with more shows the first 1000, raise it when one does
 const MAX_PAGES = 10
-// what the cards, the map, the footer and the main store's resolution read
-export const STORE_PARAMS = 'id,name,slug,address,location,schedule,timezone,logo,open'
+// what the cards, the map, the footer and the main store's resolution read. `online_ordering` is false for a
+// store that takes phone orders only (no field: ordering is on); api-core ignores a param it does not know yet.
+export const STORE_PARAMS = 'id,name,slug,address,location,schedule,timezone,logo,open,phone,online_ordering'
 
 const fetchStores = async (ordering, franchise) => {
   const stores = []

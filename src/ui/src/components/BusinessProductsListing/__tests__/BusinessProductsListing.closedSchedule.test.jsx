@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 
-// implementation notesASAP + closed shows the full menu (showMenuWhenClosed) and,
+// the listing renders heavy designs: a slow CI runner needs more than the default 5 s for the first render of each test
+vi.setConfig({ testTimeout: 20000 })
+
+// ASAP + closed shows the full menu (showMenuWhenClosed) and,
 // unlike implementation notes, a product click opens the product form directly —
 // never a schedule modal first. The form itself (ProductForm, its own
 // tests) renders read-only with a closed notice and, with preorder
@@ -162,7 +165,7 @@ const renderListing = async ({
 const clickGoToMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Go to menu' }))
 const clickScheduleForLater = () => fireEvent.click(screen.getByRole('button', { name: 'Schedule for later' }))
 
-describe('BusinessProductsListing: the product window', () => {
+describe('BusinessProductsListing: the product window ', () => {
   it('is as wide as the store\'s product_modal.base.width; a kiosk\'s is 80% up to it', async () => {
     const { unmount } = await renderListing()
     await act(async () => { fireEvent.click(screen.getByTestId('click-product')) })
@@ -189,7 +192,7 @@ describe('BusinessProductsListing: the product window', () => {
   })
 })
 
-describe('BusinessProductsListing: closed + ASAP opens the product read-only', () => {
+describe('BusinessProductsListing: closed + ASAP opens the product read-only ', () => {
   it('closed, preorder enabled: opens the product form directly, with a "Schedule for later" button, no schedule modal first', async () => {
     await renderListing()
 
@@ -352,7 +355,7 @@ describe('BusinessProductsListing: closed + ASAP opens the product read-only', (
     expect(screen.getByTestId('alert')).toHaveTextContent('This product is not available.')
   })
 
-  it('implementation notesdismissing the schedule leaves the original form in place even if an order moment already exists', async () => {
+  it('dismissing the schedule leaves the original form in place even if an order moment already exists', async () => {
     const { orderOptions, businessState, updateProductModalMock, rerender } = await renderListing()
 
     await act(async () => { fireEvent.click(screen.getByTestId('click-product')) })

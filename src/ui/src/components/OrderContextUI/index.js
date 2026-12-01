@@ -37,6 +37,7 @@ import { headerScrollBehavior, HEADER_DOCK_ATTRIBUTE, HEADER_DOCK_EVENT, HEADER_
 import { useReportDockOut } from '~ui/src/components/Header/orderContextDock'
 import { useWindowSize } from '~ui/hooks/useWindowSize'
 import { showsCustomerAddress } from '~/utils/singleStore'
+import { isPreorderAvailable } from '~/utils/preorder'
 
 export const OrderContextUI = (props) => {
   // isCart: the cart's line of the order: how and when, each a
@@ -63,7 +64,10 @@ export const OrderContextUI = (props) => {
   const [momentBusy, setMomentBusy] = useState(false)
   const [modalIsOpen, setModalIsOpen] = useState(false)
   const userCustomer = JSON.parse(window.localStorage.getItem('user-customer'))
-  const windowSize = useWindowSize()
+  const measured = useWindowSize()
+  // the hook knows the width only after the first paint: a capsule painted with no width was one row, overflowed a phone,
+  // and the page it widened made the window 420 px wide for good («Reservation» with the moment on 390 px)
+  const windowSize = { ...measured, width: measured.width ?? (typeof window === 'undefined' ? undefined : window.innerWidth) }
   const theme = useTheme()
   const [{ site }] = useSite()
   // With a fixed header the bar tells the header's row when it leaves the view
@@ -93,7 +97,8 @@ export const OrderContextUI = (props) => {
   // also needs the order type (implementation notes, showsCustomerAddress)
   const visible = orderContextVisible(theme, orderState?.options?.type)
 
-  const isPreOrderSetting = configState?.configs?.preorder_status_enabled?.value === '1'
+  // the same rule as the header and the preorder page
+  const isPreOrderSetting = isPreorderAvailable({ configs: configState?.configs, orderType: orderState?.options?.type })
   const cateringTypeString = orderState?.options?.type === 7
     ? 'catering_delivery'
     : orderState?.options?.type === 8

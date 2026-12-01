@@ -46,6 +46,8 @@ const TEXT_FIELD = 'textarea, [contenteditable=true], input:not([type=button], [
 const HEADER = '[data-app-header]'
 // iOS scrolls the focused field itself while the keyboard slides in: ours waits for the visual viewport to rest
 export const SETTLE_MS = 300
+// the longest a press keeps the bars out (a press lasts well under it)
+const PRESS_MAX_MS = 2000
 
 // The nearest ancestor that scrolls the field (a dialog's or a sheet's body), none when the page does
 const scrollerOf = (field) => {
@@ -82,6 +84,11 @@ export const useKeyboardOpen = () => {
     const root = document.documentElement
     const touch = window.matchMedia?.(TOUCH_QUERY)
     let settle = 0
+    // A press that takes the focus out of the field (the tap on Save of a form that ends under the bottom bar) is not done
+    // when the field blurs: the bars would slide in under the finger and the tap would be lost. While a pointer is down the
+    // attributes stay as they were; the press ends (pointerup or pointercancel, after its click) and they are read again.
+    let pressed = false
+    let release = 0
     const publish = (open) => {
       root.toggleAttribute(KEYBOARD_OPEN_ATTRIBUTE, open)
       if (open) {
@@ -95,6 +102,7 @@ export const useKeyboardOpen = () => {
     const update = () => {
       const field = document.activeElement
       const typing = !!field?.matches?.(TEXT_FIELD) && !field.closest(HEADER)
+      if (pressed && !typing) return
       // the focus alone, on a touch device: the viewport may not have moved (see the header comment)
       root.toggleAttribute(TEXT_ENTRY_ATTRIBUTE, typing && !!touch?.matches)
       const open = typing && !!visual && keyboardCovers(visual)
@@ -104,6 +112,21 @@ export const useKeyboardOpen = () => {
     }
     // moving from one field to the next blurs before it focuses: read the focus once that has settled
     const afterBlur = () => setTimeout(update)
+    const press = () => {
+      pressed = true
+      // (a press that never reports its end must not keep the bars away)
+      clearTimeout(release)
+      release = setTimeout(endPress, PRESS_MAX_MS)
+    }
+    const endPress = () => {
+      if (!pressed) return
+      pressed = false
+      clearTimeout(release)
+      setTimeout(update)
+    }
+    document.addEventListener('pointerdown', press, true)
+    document.addEventListener('pointerup', endPress, true)
+    document.addEventListener('pointercancel', endPress, true)
     document.addEventListener('focusin', update)
     document.addEventListener('focusout', afterBlur)
     document.addEventListener('input', update)
@@ -111,6 +134,10 @@ export const useKeyboardOpen = () => {
     visual?.addEventListener('scroll', update)
     return () => {
       clearTimeout(settle)
+      clearTimeout(release)
+      document.removeEventListener('pointerdown', press, true)
+      document.removeEventListener('pointerup', endPress, true)
+      document.removeEventListener('pointercancel', endPress, true)
       document.removeEventListener('focusin', update)
       document.removeEventListener('focusout', afterBlur)
       document.removeEventListener('input', update)

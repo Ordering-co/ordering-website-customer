@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { SPINNER_SIZES } from '~ui/src/styles/Spinner'
+import { Button } from '~ui/src/design-system/components/Button'
+import { useLoadDeadline } from '~ui/src/hooks/useLoadDeadline'
 import {
   Container,
   Logo,
@@ -15,6 +17,8 @@ export const SpinnerLoader = (props) => {
     style,
     iconStyle,
     delayMs,
+    deadlineMs,
+    deadlineLabel,
     size: sizeProp
   } = props
 
@@ -34,7 +38,20 @@ export const SpinnerLoader = (props) => {
     return () => clearTimeout(timer)
   }, [])
 
+  // implementation notes, opt-in with `deadlineMs`: a gate that waits on something that may never answer ends as an
+  // error with Retry (a reload of the page) instead of spinning for good. `deadlineLabel` names it in the telemetry.
+  const { timedOut } = useLoadDeadline(Boolean(deadlineMs), { ms: deadlineMs, label: deadlineLabel })
+
   if (!visible) return null
+
+  if (timedOut) {
+    return (
+      <Container style={style} $size={size} role='alert'>
+        <Content style={{ textTransform: 'none' }}>{t('PAGE_COULD_NOT_LOAD', "We couldn't load this page")}</Content>
+        <Button appearance='outline' onClick={() => window.location.reload()}>{t('RETRY', 'Retry')}</Button>
+      </Container>
+    )
+  }
 
   return (
     <Container style={style} $size={size}>

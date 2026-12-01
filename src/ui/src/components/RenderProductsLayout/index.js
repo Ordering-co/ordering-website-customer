@@ -27,6 +27,7 @@ import {
 } from './styles'
 
 import { useLanguage } from '~components/contexts/LanguageContext'
+import { useBrandMenu } from '~ui/src/components/BusinessProductsListing/brandMenu'
 import { useUtils } from '~components/contexts/UtilsContext'
 import { useOrder } from '~components/contexts/OrderContext'
 import { SearchIconWrapper } from '../BusinessBasicInformation/styles'
@@ -46,7 +47,8 @@ import { ProfessionalBusinessFilter } from '~ui/src/components/ProfessionalBusin
 import { BusinessBasicInformation } from '~ui/src/components/BusinessBasicInformation'
 import { BusinessProductsCategories } from '~ui/src/components/BusinessProductsCategories'
 import { BusinessProductsList } from '~ui/src/components/BusinessProductsList'
-import { SearchProducts } from '~ui/src/components/SearchProducts'
+import { LazySearchScreen } from '~ui/src/components/SearchScreen'
+import { productSearchProps } from './productSearch'
 import { BusinessProductsCategories as CategoriesLayoutGroceries } from '~ui/src/components/BusinessProductsCategories/layouts/groceries'
 import { SingleProductCard } from '~ui/src/components/SingleProductCard'
 import { AutoScroll } from '~ui/src/components/AutoScroll'
@@ -63,6 +65,7 @@ import { categoriesMenuIconOf } from '~ui/src/components/BusinessProductsCategor
 import { scrollToCategory } from '~ui/src/components/BusinessProductsCategories/scrollToCategory'
 import { storeCartColumn, storePageVariant } from './storePageTemplate'
 import { StoreMenu } from './StoreMenu'
+import { StoreMenuSkeleton } from './StoreMenuSkeleton'
 import { StoreCartAside } from './StoreCartAside'
 
 export const RenderProductsLayout = (props) => {
@@ -90,6 +93,7 @@ export const RenderProductsLayout = (props) => {
     featuredProducts,
     onProductClick,
     onProductAdd,
+    onViewCart,
     handleSearchRedirect,
     handleChangeSearch,
     setOpenBusinessInformation,
@@ -134,6 +138,7 @@ export const RenderProductsLayout = (props) => {
   }, [business?.categories, business?.vertical])
 
   const theme = useTheme()
+  const brandMenu = useBrandMenu()
   // The categories' menu: the icon of category_tabs.base.menu_icon, none
   // when visibility business.categories.menu hides the menu
   const categoriesMenuIcon = categoriesMenuIconOf(theme)
@@ -141,7 +146,7 @@ export const RenderProductsLayout = (props) => {
   // in which order (only those of the `main` group move)
   const { isVisible, render: renderSections } = usePageSections('business')
   const [, t] = useLanguage()
-  const [{ parsePrice }] = useUtils()
+  const [{ parsePrice, optimizeImage }] = useUtils()
   const [orderState] = useOrder()
   const windowSize = useWindowSize()
   const [isCartModal, setisCartModal] = useState(false)
@@ -152,11 +157,9 @@ export const RenderProductsLayout = (props) => {
     if (open) searchTriggerRef.current = trigger
     setOpenSearchProducts(open)
   }
-  const closeSearch = () => {
-    handleChangeSearch?.('')
-    setOpenSearchProducts(false)
-    if (!useKioskApp) window.scroll({ top: window.scrollY - 1, left: 0 })
-  }
+  // closing the search screen leaves the applied search as it is : the menu shows it, «Clear filters» or
+  // the screen's empty field take it away
+  const closeSearch = () => setOpenSearchProducts(false)
   const restoreSearchFocus = () => {
     const trigger = searchTriggerRef.current
     if (trigger?.isConnected && trigger.getClientRects().length) return trigger
@@ -237,7 +240,6 @@ export const RenderProductsLayout = (props) => {
     searchValue,
     isCartOnProductsList,
     handleClearSearch: handleChangeSearch,
-    hideSearchEmpty: openSearchProducts,
     errorQuantityProducts,
     business,
     currentCart,
@@ -273,6 +275,7 @@ export const RenderProductsLayout = (props) => {
         sortByOptions={sortByOptions}
         handleChangeSortBy={handleChangeSortBy}
         sortByValue={sortByValue}
+        searchValue={searchValue}
         handleChangeSearch={handleChangeSearch}
         business={business}
         handleChangePriceFilterValues={handleChangePriceFilterValues}
@@ -327,17 +330,16 @@ export const RenderProductsLayout = (props) => {
 
   return (
     <>
-      {/* A new order moment reloads the menu. Keep the open search portal in
-          place so it stays below any product opened from its results. */}
-      {!!business?.id && (
-        <SearchProducts
-          {...props}
-          open={openSearchProducts}
-          coveredByProduct={props.openProduct}
-          business={business}
-          finalFocus={restoreSearchFocus}
-          onClose={closeSearch}
-        />
+      {/* the product search screen : what it applies narrows the menu below */}
+      {!!business?.id && openSearchProducts && (
+          <LazySearchScreen
+            {...productSearchProps({ business, products: categoryState?.products, parsePrice, t, optimizeImage, onProductClick, onProductAdd: onProductAdd || onProductClick, currentCart, onViewCart })}
+            placeholder={t('SEARCH_PRODUCTS', 'Search Products')}
+            initialValue={searchValue || ''}
+            onSubmit={handleChangeSearch}
+            onClose={closeSearch}
+            finalFocus={restoreSearchFocus}
+          />
       )}
       {!isLoading && business?.id && (
         <WrappLayout ref={menuLayoutRef} isCartOnProductsList={isCartOnProductsList}>
@@ -345,7 +347,7 @@ export const RenderProductsLayout = (props) => {
             <NearBusiness>
               <BusinessesListing
                 logosLayout
-                propsToFetch={['id', 'logo', 'location', 'timezone', 'schedule', 'open', 'slug']}
+                propsToFetch={['id', 'logo', 'logo_dark', 'location', 'timezone', 'schedule', 'open', 'slug']}
                 cityId={businessState?.business?.city_id}
                 onBusinessClick={onBusinessClick}
                 actualSlug={businessState?.business?.slug}
@@ -389,6 +391,7 @@ export const RenderProductsLayout = (props) => {
                 <PageBanner
                   title={t('OFFERS', 'Offers')}
                   position='web_business_page'
+                  hideLoading={!!variant}
                   businessId={businessState?.business?.id}
                   isCustomerMode={isCustomerMode}
                   handleCustomProductBannerClick={handleCustomProductBannerClick}
@@ -439,13 +442,15 @@ export const RenderProductsLayout = (props) => {
                 </ProductListWrapper>
               </WrapAllCategories>
               ),
-              reviews: () => business?.reviews?.reviews.length > 0 && (
+              // in the store page's designs the header carries the rating and opens the reviews (BusinessInfoComponent): the block of
+              // reviews over the menu is painted only where the header does not show the rating (`business.header.reviews` off)
+              reviews: () => !brandMenu && business?.reviews?.reviews.length > 0 && !(variant && themeVisible(theme, 'business.header.reviews') && business?.reviews?.total > 0) && (
               <BusinessReviews
                 businessId={business?.id}
                 reviews={business?.reviews?.reviews}
                 businessName={business?.name}
                 stars={business?.reviews?.total}
-                totalReviews={business?.reviews?.total}
+                reviewsCount={business?.reviews?.reviews_count}
               />
               )
             }, { group: 'main' })}
@@ -466,6 +471,7 @@ export const RenderProductsLayout = (props) => {
                 onClickCategory={onClickCategory}
                 onProductClick={onProductClick}
                 onProductAdd={onProductAdd || onProductClick}
+                onViewCart={onViewCart}
                 handleUpdateProducts={handleUpdateProducts}
                 handleSearchRedirect={handleSearchRedirect}
                 before={professionalFilters}
@@ -601,7 +607,7 @@ export const RenderProductsLayout = (props) => {
             />
           )}
           {variant && (
-            <StoreMenu isSkeleton variant={variant} categories={[]} />
+            <StoreMenuSkeleton variant={variant} cart={storeCartColumn(theme)} />
           )}
           {!variant && (
           <BusinessContent isCustomLayout={isCustomLayout || useKioskApp} id='wrapper-categories'>

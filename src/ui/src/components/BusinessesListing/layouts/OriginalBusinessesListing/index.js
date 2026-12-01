@@ -1,4 +1,70 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react'
+/*
+ * The store list (the page's results) in one of three designs, by `components.business_listing_page.base.layout`
+ * (`businessListingLayout`, `listingLayout.js`): `list` (the default, `ListLayout/`), `grid` (`GridLayout/`) and
+ * `showcase` (`ShowcaseLayout/`). The call center (`isCustomerMode`) is always the grid. This file keeps what the
+ * three share (the page's sections, the search and filters, the preorder dialog, the empty and error states) and
+ * gives each design the same props:
+ *
+ *   Stores
+ *     businesses        every store loaded so far, in the API's order, without nulls
+ *     openBusinesses    `groupShowcase` of `businesses`: the open ones (`open` and not `enabled: false`)...
+ *     laterBusinesses   ...and the closed or disabled ones
+ *     total             the API's count of stores for this address (`paginationProps.totalItems`), null while unknown
+ *   State
+ *     isLoading         the first load, or a new fetch (a type or a city changed): there is nothing to show yet
+ *     isLoadingMore     the next page is loading and `businesses` already has stores
+ *     hasError          the request failed; `problem` is then the error, with Retry
+ *     problem           node: what takes the place of the list when there is nothing to list (error, or no stores
+ *                       here, with a way out to Pickup); null otherwise. Draw it where the list would be.
+ *   Paging
+ *     hasMore           there is another page
+ *     onLoadMore()      asks for it (the controller's `getBusinesses()`); draw `LoadMore` (`./LoadMore.js`)
+ *   Headings
+ *     headingLevel      'h1' | 'h2': the level of the title of the list ("All Businesses"), whichever the page has
+ *     nameLevel         the level of the store names under it
+ *     underLevel(level) the level under any other heading level (h1 to h2, h2 to h3, never past h4)
+ *   Order and theme
+ *     orderType         the order's type (1 delivery, 2 pickup...); `isDeliveryOrder` in `listModel.js`
+ *     moment            the order's scheduled moment ('YYYY-MM-DD HH:mm:ss' UTC), or null: the dishes of the
+ *                       showcase's cards are those of the menu at that moment
+ *     closedLast        `closed_stores: last`: the closed stores after the open ones; false is `mixed`
+ *     isCustomerMode    the call center (only the grid is drawn then; it keeps the infinite scroll)
+ *   Search and filters
+ *     searchValue       what the user typed in the page's search box
+ *     dishSearch        `useDishSearch` (`useDishSearch.js`): `{ status, term, matches, found, total }`, `matches`
+ *                       the dish that matched by store id (`{ name, price, image, slug, categorySlug... }`) and
+ *                       `found` the stores `/search` found by a dish (`mergeDishBusinesses` adds the missing ones to
+ *                       the list). The three designs of the customer's page use it (the call center does not).
+ *     showControls      false for a list of three stores or fewer (nobody searching or filtering): no controls
+ *     typeFilter        the store types of the page's own section (`BusinessTypes`) as the design's chips, or null when the
+ *                       design draws none (the call center, a list too short for controls, a theme that hides the section):
+ *                       `{ types: [{ id, name }], selected, onSelect(id | null), loading }`. The types are the API's for this
+ *                       address (`ListingTypes`), not those of the stores loaded; `selected` is the controller's
+ *                       `businessTypeSelected` and `onSelect` its `handleChangeBusinessType`, which asks the API for that type
+ *                       (so it covers every page and `businesses` is empty while it loads). While a type is selected the
+ *                       design keeps its controls on screen when there are no stores (loading or none of that type).
+ *     onListStateActive(active)   the design says whether its own order, shortcuts or type are chosen (a design keeps them
+ *                       in its own state): the page keeps the controls on screen while they are (`useListState`)
+ *     extraFilters      `[{ key, label, onPick }]` the page's own filter shortcuts (price, brands...), which open
+ *                       the search page; the page draws them itself unless a design takes them
+ *     chipFilters       the same shortcuts when the design draws them as the last chips of its row of chips (below
+ *                       1200px, with the filters inline; the page then draws none of them); `[]` otherwise
+ *   Actions
+ *     onBusinessClick(business)   opens the store (the `handleCustomClick` of a `BusinessController`)
+ *     onPreorder(business)        opens the schedule flow (`BusinessPreorder`) of a closed store
+ *     businessUrlTemplate         the store's address (`/store/:business_slug`)
+ *     handleUpdateBusinessList, favoriteIds, setFavoriteIds
+ *                                 what the favorite heart of a store needs to reach the list (the controller's): pass them
+ *                                 to every card, as the call center's card gets them
+ *   The legacy card
+ *     renderBusinessCard(business, nameAs)   the `BusinessController` card; `skeletonCards()` its placeholders
+ *
+ * The page size of each design (`listingPageSize`, `listModel.js`): list 20, grid 12, showcase 12 (the call center 25);
+ * the showcase shows 8 of its 12 on a phone and the rest after "Show more". None of the designs draws the page's
+ * featured carousel (`featured` section) on the customer's page: the featured stores are in the list, first in `list`
+ * and `grid`, as cards with their dishes in `showcase`.
+ */
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { useTheme } from 'styled-components'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
@@ -7,7 +73,6 @@ import { resolveSearchQuery } from '../../../../../../utils/searchQueryLocation'
 
 import {
   BusinessContainer,
-  BusinessList,
   WrapperSearch,
   CityAction,
   BusinessesTitle,
@@ -28,13 +93,17 @@ import {
   SheetFilterCell,
   SearchRedirectArea,
   EmptyStateWrapper,
-  AllBusinessesSection,
-  ShowcaseGroups,
-  ShowcaseHero,
-  HiddenTitle,
-  GroupDescription
+  FilterAction,
+  AllBusinessesSection
 } from './styles'
-import { businessListingLayout, groupShowcase } from './listingLayout'
+import { businessListingLayout, groupShowcase, LISTING_LAYOUT_LIST, LISTING_LAYOUT_SHOWCASE } from './listingLayout'
+import { hasFewStores, headingUnder, listingPageSize } from './listModel'
+import { mergeDishBusinesses, useDishSearch } from './useDishSearch'
+import { ListingTypes, typeChoices, useListingTypes } from './ListingTypes'
+import { ListLayout } from './ListLayout'
+import { COLUMNS_MIN_WIDTH } from './ListLayout/styles'
+import { GridLayout } from './GridLayout'
+import { ShowcaseLayout } from './ShowcaseLayout'
 
 import { useOrder } from '~components/contexts/OrderContext'
 import { useSession } from '~components/contexts/SessionContext'
@@ -51,7 +120,7 @@ import { createSheetHandle, Sheet, SheetContent, SheetHeader, SheetTitle, SheetT
 import { NotFoundSource } from '~ui/src/components/NotFoundSource'
 import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { Alert } from '~ui/src/components/Confirm'
-import { SearchBar } from '~ui/src/components/SearchBar'
+import { StoreSearchField } from './StoreSearchField'
 import { getCateringValues } from '~ui/utils'
 import { AutoScroll } from '~ui/src/components/AutoScroll'
 import { BusinessTypes } from '~ui/src/components/BusinessTypes'
@@ -73,8 +142,20 @@ import { TabsAction, TabsNavigation } from '~ui/src/design-system/components/Tab
 import { Button as PieceButton } from '~ui/src/design-system/components/Button'
 import { businessLogoPlaceholder, themeMedia, themeSpace, themeValue } from '~/utils/themeTokens'
 import { themeVisible } from '~/utils/themeVisibility'
+import { entityLogo } from '~/utils/siteBranding'
+import {
+  ORDER_TYPES,
+  filterAllowedOrderTypes,
+  isDeliveryOrderType,
+  isPickupOrderType,
+  orderTypeDefinitions,
+  orderTypesAllowedFromConfigs
+} from '~/utils/orderTypes'
+import { isPreorderAvailable } from '~/utils/preorder'
 
 const PIXELS_TO_SCROLL = 300
+// every order type but the reservation (it is booked at a store, not listed by store)
+const listingOrderTypeIds = Object.values(ORDER_TYPES).filter(type => type !== ORDER_TYPES.RESERVATION)
 const DESKTOP_FILTER_SHEET_WIDTH = 1024
 
 const listingFilters = (configs, orderType, t) => {
@@ -90,6 +171,20 @@ const listingFilters = (configs, orderType, t) => {
     { key: 'max_distance', label: t('MAX_DISTANCE', 'Max distance') },
     { key: 'business_categories', target: 'business_types', label: t('CATEGORIES', 'Categories') }
   ].filter((filter) => filter && enabled.includes(filter.key))
+}
+
+// The page's own section of types (a list too short for controls, whose designs draw no chips of types): the types the page
+// loaded once for its designs, when it did
+const PageTypes = (props) => <BusinessTypes {...props} typesState={useListingTypes() || undefined} />
+
+// A design of the results with the page's types as its chips (`typeFilter`, see the contract above), when it draws them
+const DesignWithTypes = ({ Design, design, enabled, selected, onSelect }) => {
+  const [, t] = useLanguage()
+  const typesState = useListingTypes()
+  const typeFilter = enabled && typesState
+    ? { types: typeChoices(typesState, t), selected, onSelect, loading: !!typesState.loading }
+    : null
+  return <Design {...design} typeFilter={typeFilter} />
 }
 
 const InlineFilters = ({ filters, onPick }) => {
@@ -130,8 +225,6 @@ const BusinessesListingUI = (props) => {
     businessTypeSelected,
     customLocation
   } = props
-  const allOrderTypes = [1, 2, 3, 4, 5]
-  const pickupTypes = [2, 3, 4, 5]
   const [, t] = useLanguage()
   const [orderState, { changeCityFilter, changeType }] = useOrder()
   const [{ auth }] = useSession()
@@ -145,9 +238,11 @@ const BusinessesListingUI = (props) => {
   const [mapErrors, setMapErrors] = useState('')
   const [isPreorder, setIsPreorder] = useState(false)
   const [preorderBusiness, setPreorderBusiness] = useState(null)
-  const [isPickupSelected, setIsPickupSelected] = useState(pickupTypes.includes(orderState?.options?.type))
+  const [isPickupSelected, setIsPickupSelected] = useState(isPickupOrderType(orderState?.options?.type))
   const userCustomer = JSON.parse(window.localStorage.getItem('user-customer'))
   const [favoriteIds, setFavoriteIds] = useState([])
+  // the design's own order, shortcuts or type are active (the design says so): its controls stay while they are
+  const [designControlsActive, setDesignControlsActive] = useState(false)
   const [showCustomOrder, setShowCustomOrder] = useState(false)
   const customOrderEnabled = auth && configs?.custom_order_enabled?.value === '1'
   // a place to list from: the address, or the location of the query (`?lat=&lng=`) and
@@ -160,12 +255,32 @@ const BusinessesListingUI = (props) => {
   // The page's sections (pages.business_listing): their order and which ones
   // show
   const { sections, isVisible, render } = usePageSections('business_listing')
-  const hideSearch = !isVisible('search')
+  const businesses = useMemo(() => (businessesList.businesses || []).filter(Boolean), [businessesList.businesses, businessesList.businesses?.length])
+  // A list this short (three stores or fewer in all) has no use for a search box or filters, unless someone is
+  // searching or filtering: they keep the box. The call center keeps both.
+  const fewStores = !isCustomerMode && hasFewStores({
+    total: paginationProps?.totalItems,
+    loaded: businesses.length,
+    searching: !!searchValue,
+    filtering: !!businessTypeSelected || !!orderState?.options?.city_id || designControlsActive
+  })
+  const hideSearch = !isVisible('search') || fewStores
+  // The three designs of the customer's page have the store types as chips of their own controls: the API's types, which
+  // filter against the API as the page's section does (`typeFilter`), so the section is not drawn above them: the types
+  // come once. A list too short for controls has none of its own, a theme that hides the section hides them, and the call
+  // center keeps its section.
+  const typesInDesign = !isCustomerMode && isVisible('categories')
+  const designHasTypes = typesInDesign && !fewStores
   // the filter chips
-  const showFilters = isVisible('filters')
+  const showFilters = isVisible('filters') && !fewStores
   // the featured carousel is its own section
   const showFeatured = isVisible('featured')
-  const showcase = !isCustomerMode && businessListingLayout(theme) === 'showcase'
+  // The design of the results. The call center is always the grid: it keeps what it has today.
+  const layout = isCustomerMode ? 'grid' : businessListingLayout(theme)
+  const showcase = layout === LISTING_LAYOUT_SHOWCASE
+  const listDesign = layout === LISTING_LAYOUT_LIST
+  // From this width the list design has its figures in columns and its filters in a column beside it
+  const columnsMode = listDesign && windowSize.width >= COLUMNS_MIN_WIDTH
   const closedLast = !isCustomerMode && themeValue(theme, 'business_listing_page', 'base.closed_stores') === 'last'
   const filtersInSheet = !isCustomerMode && themeValue(theme, 'business_listing_page', 'base.filters') === 'sheet'
   const filterOptions = listingFilters(configs, orderState?.options?.type, t)
@@ -176,14 +291,14 @@ const BusinessesListingUI = (props) => {
   useEffect(() => {
     if (!hasFilterSheet) setFilterSheetOpen(false)
   }, [hasFilterSheet])
-  const showFeaturedBadge = showcase ? themeValue(theme, 'business_listing_page', 'base.showcase_featured_badge') : undefined
-  const businesses = (businessesList.businesses || []).filter(Boolean)
-  const { hero, open: openBusinesses, later: laterBusinesses } = groupShowcase(
-    businesses,
-    { withHero: showcase && !props.franchiseId && !businessTypeSelected && showFeatured }
-  )
+  const { open: openBusinesses, later: laterBusinesses } = groupShowcase(businesses)
   const hideSearchSection = hideCities && hideSearch
   const isWideSearch = windowSize.width > 1200
+  // Where the search is not beside the page's filters (from 1200px it is), the controls of the customer's designs are
+  // gathered: the page's own filters (price, brands...) are chips at the end of the design's row of chips, or, with the
+  // filters in a sheet, the sheet's button sits beside the search. The list design's desktop has them in its column.
+  const compactControls = !isCustomerMode && !isWideSearch && !columnsMode
+  const filterButtonBesideSearch = compactControls && hasFilterSheet && !hideSearchSection
   // Above 1200px the search sits beside the filter chips: the row shows in
   // the place of the first of the two in the theme's order
   const firstSearchOrFilters = sections.find((section) => section.visible && ['search', 'filters'].includes(section.key))?.key
@@ -191,20 +306,23 @@ const BusinessesListingUI = (props) => {
   const handleCarouselShown = (key) => (shown) => setCarouselsShown((prev) => (prev[key] === shown ? prev : { ...prev, [key]: shown }))
   // The page h1: the first carousel the theme paints with businesses
   // (highest rated or featured), otherwise All Businesses
-  // (in showcase the hero is the featured section, so it owns the h1 when it shows: it paints
-  // above the groups and the page's headings read in order)
-  const h1Owner = sections.find((section) => section.visible && (carouselsShown[section.key] || (section.key === 'featured' && showcase && hero)))?.key || 'all_businesses'
+  const h1Owner = sections.find((section) => section.visible && carouselsShown[section.key])?.key || 'all_businesses'
   const headingOf = (key) => (h1Owner === key ? 'h1' : 'h2')
   const businessesIds = businessesList.businesses &&
     businessesList.businesses?.filter(Boolean).map(business => business.id)
+  // Schedule is offered only where the site lets the customer schedule (the same rule as the store page's closed card)
+  const canSchedule = isPreorderAvailable({ configs, orderType: orderState?.options?.type })
   const cateringTypeString = orderState?.options?.type === 7
     ? 'catering_delivery'
     : orderState?.options?.type === 8
       ? 'catering_pickup'
       : null
-  const configTypes = configs?.order_types_allowed?.value.split('|').filter(value => (allOrderTypes.includes(Number(value)))).map(value => Number(value)) || []
+  // the order types the site allows that a listing can show (a reservation is not listed by store)
+  const configTypes = orderTypesAllowedFromConfigs(configs).filter(type => listingOrderTypeIds.includes(type))
+  // the same two groups as the header's tabs: delivery (and catering delivery) and every other type
+  const deliveryTypes = configTypes.filter(isDeliveryOrderType)
+  const pickupTypes = configTypes.filter(type => !isDeliveryOrderType(type))
   const cateringValues = preorderBusiness?.configs && getCateringValues(cateringTypeString, preorderBusiness?.configs)
-  const advancedSearchDisabled = false
   const handleScroll = useCallback(() => {
     const innerHeightScrolltop = window.innerHeight + document.documentElement?.scrollTop + PIXELS_TO_SCROLL
     const badScrollPosition = innerHeightScrolltop < document.documentElement?.offsetHeight
@@ -213,10 +331,34 @@ const BusinessesListingUI = (props) => {
     getBusinesses()
   }, [businessesList, paginationProps])
 
+  // The customer's page asks for the next page with "Show more"; the call center keeps the infinite scroll
   useEffect(() => {
+    if (!isCustomerMode) return undefined
     window.addEventListener('scroll', handleScroll)
     return () => window.removeEventListener('scroll', handleScroll)
-  }, [handleScroll])
+  }, [handleScroll, isCustomerMode])
+
+  // The dishes of the stores: from three letters, the stores that have a dish with the typed term (the `/search`
+  // endpoint); the three designs say which dish matched. When the list controller already searches `/search`
+  // (advanced search) its stores bring their dishes.
+  const advancedSearch = configs?.advanced_business_search_enabled?.value === '1' || !!props.showSearchBar
+  const dishSearch = useDishSearch({
+    term: searchValue,
+    orderType: orderState?.options?.type,
+    location: customLocation || orderState?.options?.address?.location,
+    moment: orderState?.options?.moment,
+    cityId: orderState?.options?.city_id,
+    enabled: !isCustomerMode && !advancedSearch,
+    loaded: isCustomerMode ? undefined : businesses
+  })
+
+  // The design's bar of controls is on screen when it has stores to list, or a type chosen (it keeps the bar to undo it), and
+  // while the first stores load (its skeleton has the bar, and the chips do not move from the page's row into it when the
+  // stores arrive: implementation notes). While it has none (no stores, an error with no type chosen) the page draws its own row of
+  // filter chips: the design has nowhere to put them. (A value of this render: no effect reports it, so there is no loop.)
+  const firstLoad = !!businessesList.loading || !businessesList?.fetched
+  const designHasBar = !fewStores && (firstLoad || mergeDishBusinesses(businesses, dishSearch?.found).length > 0 || (designHasTypes && !!businessTypeSelected))
+  const filterChipsInDesign = compactControls && designHasBar && showFilters && !filtersInSheet && filterOptions.length > 0
 
   const handleClickAddress = (e) => {
     if (auth) {
@@ -273,22 +415,28 @@ const BusinessesListingUI = (props) => {
   const handleChangeType = async (value) => {
     if (!orderState?.loading) {
       await changeType(value)
-      if (value === 1) {
+      if (isDeliveryOrderType(value)) {
         setIsPickupSelected(false)
       }
     }
   }
 
-  const handleChangeToPickup = () => {
-    const firstEnabledPickupType = orderTypes.find(type => configTypes?.includes(type.value) && type.value !== 1)?.value
-    handleChangeType(firstEnabledPickupType)
-    setIsPickupSelected(true)
+  // The tab of a group: its type already chosen, else the group's first allowed type
+  const groupTypeToChoose = (groupTypes) => {
+    const current = orderState?.options?.type
+    if (groupTypes.includes(current)) return current
+    return filterAllowedOrderTypes(orderTypes, groupTypes)[0]?.value
   }
 
-  const handleAdvancedSearchRedirect = (event) => {
-    event?.preventDefault?.()
-    if (advancedSearchDisabled) return
-    redirectToBusinessSearch()
+  const handleChangeToDelivery = () => {
+    const type = groupTypeToChoose(deliveryTypes)
+    if (type != null) handleChangeType(type)
+  }
+
+  const handleChangeToPickup = () => {
+    const type = groupTypeToChoose(pickupTypes)
+    if (type != null) handleChangeType(type)
+    setIsPickupSelected(true)
   }
 
   const redirectToBusinessSearch = (search = '') => {
@@ -302,6 +450,11 @@ const BusinessesListingUI = (props) => {
   useEffect(() => {
     if (preorderBusiness) setIsPreorder(true)
   }, [preorderBusiness])
+
+  // a type chosen on the home (`?business_type=` of the page, as defaultBusinessType) filters the list from the start
+  useEffect(() => {
+    if (props.defaultBusinessType != null) handleChangeBusinessType?.(props.defaultBusinessType)
+  }, [])
 
   useEffect(() => {
     setActiveMap(false)
@@ -340,28 +493,24 @@ const BusinessesListingUI = (props) => {
   }, [citiesState, orderState?.options?.city_id])
 
   useEffect(() => {
-    if (pickupTypes.includes(orderState?.options?.type) && isCustomerMode) {
-      setIsPickupSelected(true)
+    if (isCustomerMode && orderState?.options?.type != null) {
+      setIsPickupSelected(isPickupOrderType(orderState.options.type))
     }
   }, [orderState?.options?.type])
 
-  const OrderTypesComponent = () => {
-    return (
-      <>
-        {orderTypes && (configTypes ? orderTypes.filter(type => configTypes?.includes(type.value) && type.value !== 1) : orderTypes).map((item, i) => (
-          <Chip
-            key={item.value}
-            onClick={() => handleChangeType(item.value)}
-            selected={orderState?.options?.type === item?.value}
-            disabled={orderState?.loading}
-            className={orderState?.options?.type !== item?.value ? 'activated' : ''}
-          >
-            {item.text}
-          </Chip>
-        ))}
-      </>
-    )
-  }
+  // The chips of a group's allowed types (name, and what it means as its title)
+  const orderTypeChips = (groupTypes) => filterAllowedOrderTypes(orderTypes, groupTypes).map((item) => (
+    <Chip
+      key={item.value}
+      title={item.description}
+      onClick={() => handleChangeType(item.value)}
+      selected={orderState?.options?.type === item?.value}
+      disabled={orderState?.loading}
+      className={orderState?.options?.type !== item?.value ? 'activated' : ''}
+    >
+      {item.text}
+    </Chip>
+  ))
 
   if (logosLayout) {
     // the same box as the logo tile: its skeleton keeps the final size
@@ -385,7 +534,8 @@ const BusinessesListingUI = (props) => {
                 {businessesList.businesses
                   ?.filter(business => business?.open)
                   ?.map(business => {
-                    const logo = business?.logo || businessLogoPlaceholder(theme)
+                    const own = entityLogo(theme, business)
+                    const logo = own.src || businessLogoPlaceholder(theme)
                     return (
                       <BusinessLogo
                         key={business?.id}
@@ -393,6 +543,7 @@ const BusinessesListingUI = (props) => {
                         aria-current={actualSlug === business?.slug ? 'page' : undefined}
                         isActive={actualSlug === business?.slug}
                         bgimage={logo}
+                        plate={own.src ? own.plate : null}
                         onClick={() => onBusinessClick(business)}
                       >
                         {!logo && business?.name}
@@ -406,17 +557,14 @@ const BusinessesListingUI = (props) => {
     )
   }
 
+  // The search opens the full-screen search; the term it applies filters this list (stores by name and, from three letters, their dishes)
   const searchBar = (
-    <SearchBar
-      lazyLoad
+    <StoreSearchField
+      businesses={businessesList?.businesses}
+      hasMore={paginationProps?.currentPage < paginationProps?.totalPages}
       search={searchValue}
-      isCustomLayout={isCustomLayout}
-      starbucksStyle
       placeholder={t('SEARCH_TITLE', 'Search')}
       onSearch={handleChangeSearch}
-      handleCustomEnter={!advancedSearchDisabled
-        ? handleAdvancedSearchRedirect
-        : null}
     />
   )
 
@@ -424,20 +572,23 @@ const BusinessesListingUI = (props) => {
   const filterLabel = t('FILTERS', 'Filters')
 
   // The filter chips and, above 1200px, the search beside them
+  // (the list design's desktop has them in its column of filters)
+  const showFilterChips = showFilters && !columnsMode && !filterChipsInDesign && !filterButtonBesideSearch
+  const sheetTrigger = (
+    <SheetTrigger handle={filterSheetHandle} render={<PieceButton ref={filterTrigger} appearance='outline' color='neutral' />}>
+      <Icon name='filter' aria-hidden='true' />
+      {filterLabel}
+    </SheetTrigger>
+  )
   const filtersRow = () => {
     const withSearch = !isCustomerMode && !hideSearch && isWideSearch
-    if (!showFilters && !withSearch) return null
+    if (!showFilterChips && !withSearch) return null
     return (
       <FiltersContainer data-doc-section='business-list-filters'>
-        {showFilters && (
+        {showFilterChips && (
           <div className='filters-scroll'>
             {filtersInSheet
-              ? hasFilterSheet && (
-                <SheetTrigger handle={filterSheetHandle} render={<PieceButton ref={filterTrigger} appearance='outline' color='neutral' />}>
-                  <Icon name='filter' aria-hidden='true' />
-                  {filterLabel}
-                </SheetTrigger>
-              )
+              ? hasFilterSheet && sheetTrigger
               : <InlineFilters filters={filterOptions} onPick={openFilter} />}
           </div>
         )}
@@ -458,14 +609,14 @@ const BusinessesListingUI = (props) => {
     <>
       {(userCustomer && orderState?.options?.address?.address && isCustomerMode) && (
         <>
-          {(configTypes.includes(1) || configTypes.some(type => pickupTypes.includes(type))) && (
+          {configTypes.length > 0 && (
             <Title>{t('DELIVERY_TYPE', 'Delivery Type')}</Title>
           )}
           <TypesContainer>
             <TabsNavigation tone='primary' width='content'>
-              {configTypes.includes(1) && (
+              {deliveryTypes.length > 0 && (
                 <TabsAction
-                  onClick={() => handleChangeType(1)}
+                  onClick={handleChangeToDelivery}
                   disabled={orderState?.loading}
                   active={!isPickupSelected}
                   icon={<Icon name='truckDelivery' />}
@@ -473,11 +624,11 @@ const BusinessesListingUI = (props) => {
                   {t('DELIVERY', 'Delivery')}
                 </TabsAction>
               )}
-              {configTypes.some(type => pickupTypes.includes(type)) && (
+              {pickupTypes.length > 0 && (
                 <TabsAction
                   disabled={orderState?.loading}
                   active={isPickupSelected}
-                  onClick={() => handleChangeToPickup()}
+                  onClick={handleChangeToPickup}
                   icon={<Icon name='shoppingBag' />}
                 >
                   {t('PICKUP', 'Pickup')}
@@ -489,7 +640,15 @@ const BusinessesListingUI = (props) => {
             <TypesWrapper>
               <p>{t('WHAT_PICKUP_YOU_NEED', 'What kind of pickup do you need?')}</p>
               <AdditionalTypesContainer>
-                <OrderTypesComponent />
+                {orderTypeChips(pickupTypes)}
+              </AdditionalTypesContainer>
+            </TypesWrapper>
+          )}
+          {!isPickupSelected && deliveryTypes.length > 1 && (
+            <TypesWrapper>
+              <p>{t('WHAT_DELIVERY_YOU_NEED', 'What kind of delivery do you need?')}</p>
+              <AdditionalTypesContainer>
+                {orderTypeChips(deliveryTypes)}
               </AdditionalTypesContainer>
             </TypesWrapper>
           )}
@@ -510,7 +669,7 @@ const BusinessesListingUI = (props) => {
     </>
   )
 
-  // A store's card, the same in the grid, in the groups of the showcase and in its hero
+  // A store's card of the call center's grid (the customer's designs draw their own cards)
   const renderBusiness = (business, nameAs) => (
     <BusinessController
       key={business.id}
@@ -525,7 +684,6 @@ const BusinessesListingUI = (props) => {
       onPreorderBusiness={setPreorderBusiness}
       businessHeader={business?.header}
       businessFeatured={business?.featured}
-      showFeaturedBadge={showFeaturedBadge}
       businessOffers={business?.offers}
       businessLogo={business?.logo}
       businessReviews={business?.reviews?.total}
@@ -542,8 +700,12 @@ const BusinessesListingUI = (props) => {
   )
 
   // The cards' name one level under the title of their list
-  const underLevel = (level) => (level === 'h1' ? 'h2' : 'h3')
+  const underLevel = headingUnder
   const isListLoading = businessesList.loading || !businessesList?.fetched
+
+  // the way out goes to the pickup group (the same types as the Pickup tab), so it only shows when one is allowed
+  const pickupExit = !isCustomerMode && hasAddress && orderState?.options?.type === 1 &&
+    filterAllowedOrderTypes(orderTypes, pickupTypes).length > 0
 
   // What takes the place of the list when there is nothing to list: no stores here, or the
   // request failed (`error` is the API's, or `true` when it did not answer)
@@ -579,6 +741,12 @@ const BusinessesListingUI = (props) => {
               ? t('NO_BUSINESSES_AVAILABLE_DESC', 'Try changing your address or filters.')
               : t('ADD_ADDRESS_TO_SEE_BUSINESSES_DESC', "We'll show you the places that deliver to you.")}
           >
+            {/* a way out of a delivery with no stores: the same address, to pick the order up */}
+            {pickupExit && (
+              <PieceButton appearance='outline' onClick={() => handleChangeToPickup()}>
+                {t('LISTING_SEE_PICKUP', 'See stores for pickup')}
+              </PieceButton>
+            )}
             <PieceButton appearance='outline' onClick={() => handleClickAddress()}>
               {hasAddress
                 ? t('CHANGE_ADDRESS', 'Change address')
@@ -601,22 +769,6 @@ const BusinessesListingUI = (props) => {
     />
   ))
 
-  // The showcase's groups, in the order they paint: "Open now" while there is something to
-  // show or more to load (the next pages may bring open stores), "Order for later" after it,
-  // and "All Businesses" alone when there is nothing yet (empty list or error)
-  const showcaseGroups = !closedLast
-    ? [{ key: 'all', title: t('ALL_BUSINESSES', 'All Businesses'), items: businesses.filter((business) => business !== hero) }]
-    : [
-        (openBusinesses.length > 0 || (isListLoading && !businessesList.businesses?.length)) && { key: 'open', title: t('OPEN_NOW', 'Open now'), items: openBusinesses },
-        laterBusinesses.length > 0 && {
-          key: 'later',
-          title: t('ORDER_FOR_LATER', 'Order for later'),
-          description: t('ORDER_FOR_LATER_DESC', 'Closed right now. Schedule your order for when they open.'),
-          items: laterBusinesses
-        }
-      ].filter(Boolean)
-  if (showcaseGroups.length === 0) showcaseGroups.push({ key: 'all', title: t('ALL_BUSINESSES', 'All Businesses'), items: [] })
-
   // The sections of the main group, each one with its own conditions
   const mainSections = {
     order_progress: () => !isCustomerMode && (
@@ -630,8 +782,9 @@ const BusinessesListingUI = (props) => {
     custom_order_banner: () => customOrderEnabled && !businessTypeSelected && (
       <CustomOrderBanner onCustomOrderClick={() => setShowCustomOrder(true)} maxHeight={themeMedia(theme, '3xl')} />
     ),
-    categories: () => (
-      <BusinessTypes
+    categories: () => !designHasTypes && (
+      <PageTypes
+        currentTypeSelected={businessTypeSelected ?? null}
         defaultLayout={showcase ? 'tiles' : undefined}
         images={props.images}
         businessTypes={props.businessTypes}
@@ -649,6 +802,7 @@ const BusinessesListingUI = (props) => {
                   {searchBar}
                 </SearchRedirectArea>
               )}
+              {filterButtonBesideSearch && <FilterAction>{sheetTrigger}</FilterAction>}
               {!hideCities && citiesState?.cities?.length > 0 && (
                 <CityAction>
                   <PieceButton color='primary' fullWidth onClick={handleOpenCities}>
@@ -711,17 +865,9 @@ const BusinessesListingUI = (props) => {
       </HightestRatedWrapper>
     ),
     featured: () => {
-      if (props.franchiseId || businessTypeSelected || !showFeatured) return false
-      // showcase: the first featured store that is open, across the page (nothing without one)
-      // its title, the featured carousel's, is for assistive technology only: the hero has no title in sight
-      if (showcase) {
-        return hero && (
-          <ShowcaseHero>
-            <HiddenTitle as={headingOf('featured')}>{t('TOP_BUSINESSES', 'Top Businesses')}</HiddenTitle>
-            {renderBusiness(hero, underLevel(headingOf('featured')))}
-          </ShowcaseHero>
-        )
-      }
+      // the designs of the customer's page put the featured stores in the list (first, with their mark, or as cards with
+      // their dishes): no second row of them. The call center keeps the carousel.
+      if (props.franchiseId || businessTypeSelected || !showFeatured || !isCustomerMode) return false
       return (
         <HightestRatedWrapper>
           <HighestRated
@@ -745,6 +891,44 @@ const BusinessesListingUI = (props) => {
     }
   }
 
+  // What every design of the results gets, the contract documented at the top of this file
+  const hasMore = Number.isFinite(paginationProps?.totalPages) && Number.isFinite(paginationProps?.currentPage) &&
+    paginationProps.currentPage < paginationProps.totalPages
+  const design = {
+    businesses,
+    openBusinesses,
+    laterBusinesses,
+    total: paginationProps?.totalItems ?? null,
+    isLoading: isListLoading,
+    isLoadingMore: !!businessesList.loading && businesses.length > 0,
+    hasError: !!businessesList.error,
+    problem: listProblem(headingOf('all_businesses')),
+    hasMore,
+    onLoadMore: () => getBusinesses(),
+    headingLevel: headingOf('all_businesses'),
+    nameLevel: underLevel(headingOf('all_businesses')),
+    underLevel,
+    orderType: orderState?.options?.type,
+    moment: orderState?.options?.moment ?? null,
+    closedLast,
+    isCustomerMode,
+    searchValue,
+    dishSearch,
+    showControls: !fewStores,
+    extraFilters: showFilters ? filterOptions.map(({ key, target = key, label }) => ({ key, label, onPick: () => openFilter(target) })) : [],
+    // the same filters when the design has them as chips of its own row (the page then does not draw them)
+    chipFilters: filterChipsInDesign ? filterOptions.map(({ key, target = key, label }) => ({ key, label, onPick: () => openFilter(target) })) : [],
+    onBusinessClick: handleBusinessClick,
+    onPreorder: canSchedule ? setPreorderBusiness : undefined,
+    businessUrlTemplate,
+    handleUpdateBusinessList,
+    favoriteIds,
+    setFavoriteIds,
+    onListStateActive: setDesignControlsActive,
+    renderBusinessCard: renderBusiness,
+    skeletonCards
+  }
+
   const listing = (
     <BusinessContainer
       data-doc-section='businesses-list'
@@ -766,13 +950,7 @@ const BusinessesListingUI = (props) => {
             </BusinessesTitle>
           )}
           <WrapperSearch data-doc-control='business-list-search' isCustomLayout={isCustomLayout} isCustomerMode={isCustomerMode}>
-            <SearchBar
-              lazyLoad
-              search={searchValue}
-              isCustomLayout={isCustomLayout}
-              placeholder={t('SEARCH_TITLE', 'Search')}
-              onSearch={handleChangeSearch}
-            />
+            {searchBar}
             {configs?.advanced_business_search_enabled?.value === '1' && (
               <PieceButton
                 type='button'
@@ -825,40 +1003,13 @@ const BusinessesListingUI = (props) => {
             {t('BUSINESSES', 'Businesses')}
           </BusinessesTitle>
         )}
-        {showcase
-          ? (
-            <ShowcaseGroups data-doc-section='business-list-results'>
-              {showcaseGroups.map((group, index) => {
-                // the first group takes the page's h1 when All Businesses has it
-                const level = index === 0 ? headingOf('all_businesses') : 'h2'
-                return (
-                  <div key={group.key}>
-                    <BusinessesTitle as={level} $level={level}>
-                      {group.title}
-                    </BusinessesTitle>
-                    {group.description && <GroupDescription>{group.description}</GroupDescription>}
-                    <BusinessList>
-                      {group.items.map((business) => renderBusiness(business, underLevel(level)))}
-                      {index === showcaseGroups.length - 1 && isListLoading && skeletonCards()}
-                      {index === showcaseGroups.length - 1 && listProblem(level)}
-                    </BusinessList>
-                  </div>
-                )
-              })}
-            </ShowcaseGroups>
-            )
-          : (
-            <>
-              <BusinessesTitle as={headingOf('all_businesses')} $level={headingOf('all_businesses')}>
-                {t('ALL_BUSINESSES', 'All Businesses')}
-              </BusinessesTitle>
-              <BusinessList data-doc-section='business-list-results'>
-                {(closedLast ? [...openBusinesses, ...laterBusinesses] : businesses).map((business) => renderBusiness(business, underLevel(headingOf('all_businesses'))))}
-                {listProblem(headingOf('all_businesses'))}
-                {isListLoading && skeletonCards()}
-              </BusinessList>
-            </>
-            )}
+        <DesignWithTypes
+          Design={listDesign ? ListLayout : showcase ? ShowcaseLayout : GridLayout}
+          design={design}
+          enabled={designHasTypes}
+          selected={businessTypeSelected ?? null}
+          onSelect={handleChangeBusinessType}
+        />
       </AllBusinessesSection>
       {isPreorder && (
         <DialogOverlay
@@ -949,7 +1100,7 @@ const BusinessesListingUI = (props) => {
   // beside the listing so other dialogs and cards retain their own lifecycles.
   return (
     <>
-      {listing}
+      {typesInDesign ? <ListingTypes businessTypes={props.businessTypes} selectedType={businessTypeSelected ?? null} onInvalidType={() => handleChangeBusinessType(null)}>{listing}</ListingTypes> : listing}
       <Sheet handle={filterSheetHandle} open={hasFilterSheet && filterSheetOpen} onOpenChange={setFilterSheetOpen}>
         <SheetContent side={sheetSide} finalFocus={filterTrigger} dir={theme.rtl ? 'rtl' : 'ltr'} aria-describedby={undefined}>
           <SheetHeader><SheetTitle>{filterLabel}</SheetTitle></SheetHeader>
@@ -968,37 +1119,13 @@ const BusinessesListingUI = (props) => {
 
 export const OriginalBusinessesListing = (props) => {
   const [, t] = useLanguage()
+  const theme = useTheme()
   const businessListingProps = {
     ...props,
     UIComponent: BusinessesListingUI,
-    paginationSettings: { initialPage: 1, pageSize: 25, controlType: 'infinity' },
-    orderTypes: props.orderTypes || [
-      {
-        value: 1,
-        text: t('DELIVERY', 'Delivery'),
-        description: t('ORDERTYPE_DESCRIPTION_DELIVERY', 'We bring your order to your door')
-      },
-      {
-        value: 2,
-        text: t('PICKUP', 'Pickup'),
-        description: t('ORDERTYPE_DESCRIPTION_PICKUP', 'Order ahead and pick it up at the store')
-      },
-      {
-        value: 3,
-        text: t('EAT_IN', 'Eat in'),
-        description: t('ORDERTYPE_DESCRIPTION_EATIN', 'Order ahead and enjoy it at the restaurant')
-      },
-      {
-        value: 4,
-        text: t('CURBSIDE', 'Curbside'),
-        description: t('ORDERTYPE_DESCRIPTION_CURBSIDE', 'We bring your order out to your car')
-      },
-      {
-        value: 5,
-        text: t('DRIVE_THRU', 'Drive thru'),
-        description: t('ORDERTYPE_DESCRIPTION_DRIVETHRU', 'Pick up your order without leaving your car')
-      }
-    ]
+    // the page size of the design (the call center keeps its own)
+    paginationSettings: { initialPage: 1, pageSize: listingPageSize(businessListingLayout(theme), { isCustomerMode: props.isCustomerMode }), controlType: 'infinity' },
+    orderTypes: props.orderTypes || orderTypeDefinitions(t).filter(type => listingOrderTypeIds.includes(type.value))
   }
   return <BusinessListController {...businessListingProps} />
 }

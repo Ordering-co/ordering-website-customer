@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { businessFixture } from '../../__tests__/helpers/menuTestMocks'
 import { BusinessProductsListing } from '../index'
-import { classicStoreTheme, noCartColumnStoreTheme, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
+import { classicStoreTheme, directMenuStoreTheme, noCartColumnStoreTheme, showcaseStoreTheme, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { useSite } from '~components/contexts/SiteContext'
 import { useEvent } from '~components/contexts/EventContext'
 import { storeCartInPage } from '~/utils/storeCartInPage'
@@ -116,7 +116,7 @@ describe('BusinessProductsListing', () => {
       expect(getByRole('link', { name: 'Choose an address' })).toHaveAttribute('href', '/')
     })
 
-    it('sends an unlocated shopper to the menu at /order on a full website', () => {
+    it('sends an unlocated shopper to the menu at /order on a full website ', () => {
       const theme = themeWithValues((values) => { values.site.experience = 'full_website'; return values })
       const { getByRole } = renderMissingStore('/store/missing', theme)
       expect(getByRole('link', { name: 'Choose an address' })).toHaveAttribute('href', '/order')
@@ -375,7 +375,7 @@ describe('BusinessProductsListing', () => {
     fireEvent.click(viewCart)
 
     expect(screen.getByTestId('cart')).toHaveAttribute('data-progress-status', 'progress')
-    // the base dialog, named by the title its content hands it; its close closes it
+    // the base dialog , named by the title its content hands it; its close closes it
     const dialog = await screen.findByRole('dialog', { name: 'Your cart' })
     expect(dialog.getAttribute('data-slot')).toBe('dialog-content')
     expect(document.querySelector('#app-modals .popup-component')).toBeNull()
@@ -427,7 +427,7 @@ describe('BusinessProductsListing: the back arrow to the list', () => {
   })
 })
 
-// implementation notesin the direct menu the cart is always on the page, so an add does not open the header's drawer; the
+// in the direct menu the cart is always on the page, so an add does not open the header's drawer; the
 // page tells the header where the cart is, and the bar (no panel) answers an add with a short animation
 describe('BusinessProductsListing: where the cart is kept in sight', () => {
   const bar = () => document.querySelector('[data-doc-section="business-cart-bar"]')
@@ -436,7 +436,6 @@ describe('BusinessProductsListing: where the cart is kept in sight', () => {
   const emit = (name, ...args) => act(() => {
     events.on.mock.calls.filter(([event]) => event === name).forEach(([, handler]) => handler(...args))
   })
-  const themeNoBar = () => themeWithValues((values) => { values.visibility['business.cart_bar'] = false; return values })
 
   beforeEach(() => {
     events.on.mockClear()
@@ -445,15 +444,22 @@ describe('BusinessProductsListing: where the cart is kept in sight', () => {
   })
 
   it.each([
-    ['the direct menu on a phone: the bar', 375, undefined, 'bar'],
-    ['the direct menu from the desktop cut: the panel beside the menu', 1280, undefined, 'aside'],
-    ['the direct menu at an intermediate width: the bar', 900, undefined, 'bar'],
-    ['the direct menu with the bar hidden by the theme and no panel: none (the drawer opens as ever)', 375, themeNoBar, null],
+    ['the direct menu (B) on a phone: the bar', 375, directMenuStoreTheme, 'bar'],
+    ['the direct menu (B) from the desktop cut: the panel beside the menu', 1280, directMenuStoreTheme, 'aside'],
+    ['the direct menu (B) at an intermediate width: the bar', 900, directMenuStoreTheme, 'bar'],
+    ['the direct menu (B) with the bar hidden by the theme and no panel: none (the drawer opens as ever)', 375, () => themeWithValues((values) => { values.components.store_page.base.template = 'menu_index'; values.visibility['business.cart_bar'] = false; return values }), null],
+    // a theme without a template is the direct menu without the cart column
+    ['a theme without a template from the desktop cut: the header\'s drawer', 1280, undefined, 'header'],
+    ['a theme without a template on a phone: the header\'s drawer (none is mounted there)', 375, undefined, 'header'],
     ['the classic design (A): none', 1280, classicStoreTheme, null],
-    // implementation notes
+    ['the classic design (A) on a tablet: none', 900, classicStoreTheme, null],
+    ['the visual showcase (C): none', 1280, showcaseStoreTheme, null],
+    ['the visual showcase (C) on a tablet: none', 900, showcaseStoreTheme, null],
+    // implementation notes, the direct menu without the cart column keeps its cart in the header's drawer, which an
+    // add opens wherever the header has it (from 769px); a phone has no drawer and keeps the bar (and its animation)
     ['the direct menu without the cart column from the desktop cut: the header\'s drawer', 1280, noCartColumnStoreTheme, 'header'],
-    ['the direct menu without the cart column on a phone: the bar', 375, noCartColumnStoreTheme, 'bar'],
-    ['the direct menu without the cart column at an intermediate width: the bar', 900, noCartColumnStoreTheme, 'bar'],
+    ['the direct menu without the cart column at an intermediate width: the header\'s drawer', 900, noCartColumnStoreTheme, 'header'],
+    ['the direct menu without the cart column on a phone: the header\'s drawer, which a phone does not mount', 375, noCartColumnStoreTheme, 'header'],
     ['the direct menu without the cart column, bar hidden by the theme, on a phone: none', 375, () => themeWithValues((values) => { values.components.store_page.base.template = 'menu_index_no_cart'; values.visibility['business.cart_bar'] = false; return values }), null],
     ['the direct menu without the cart column when the theme hides the header\'s cart: it keeps the panel', 1280, () => themeWithValues((values) => { values.components.store_page.base.template = 'menu_index_no_cart'; values.visibility['header.cart'] = false; return values }), 'aside']
   ])('%s', (_name, width, theme, expected) => {
@@ -464,7 +470,7 @@ describe('BusinessProductsListing: where the cart is kept in sight', () => {
 
   it('clears it when the store page unmounts', () => {
     viewport.width = 1280
-    const { unmount } = renderWithProviders(<BusinessProductsListing />)
+    const { unmount } = renderWithProviders(<BusinessProductsListing />, { theme: directMenuStoreTheme() })
     expect(storeCartInPage()).toBe('aside')
     unmount()
     expect(storeCartInPage()).toBeNull()
@@ -485,7 +491,7 @@ describe('BusinessProductsListing: where the cart is kept in sight', () => {
     expect(screen.getByTestId('cart')).toBeInTheDocument()
   })
 
-  // implementation notesthe bar is the phone's; from the desktop cut the direct menu has the panel or the header's drawer
+  // the bar is the phone's; from the desktop cut the direct menu has the panel or the header's drawer
   it.each([
     ['the direct menu', undefined, 1280, false],
     ['the direct menu without the cart column', noCartColumnStoreTheme, 1280, false],

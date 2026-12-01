@@ -1,9 +1,10 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { DialogOverlay } from '../../Overlay/overlays'
 import { AddressList } from '../index'
+import { whenLoaded } from './loadableNow'
 
 // The headings of the address list where it is not the saved places page
 // (see UserProfileForm's savedPlacesHeadings test for that page)
@@ -37,17 +38,22 @@ vi.mock('~components/components/AddressList', () => ({
 
 const headings = (getAllByRole) => getAllByRole('heading').map((h) => `${h.tagName}:${h.textContent}`)
 
+// the designs load on demand (loadable): the first test waits for them
+vi.mock('@loadable/component', async () => ({ default: (await import('./loadableNow')).loadableNow }))
+beforeAll(() => whenLoaded())
+
 describe('address list headings', () => {
   it('by default its title is an h2 (a picker)', () => {
     const { getAllByRole } = renderWithProviders(<AddressList isModal />, { theme: themeWithValues() })
     expect(headings(getAllByRole)).toEqual(['H2:Saved addresses'])
   })
 
-  it('in a page that has its own h1 (/profile/addresses): the title h2, its sections h3, no h1', () => {
-    // one section, over its single choice list
-    const { getAllByRole, queryAllByRole } = renderWithProviders(<AddressList isModal isProfile />, { theme: themeWithValues() })
+  it('in a page that has its own h1 (/profile/addresses): the title h2, no h1 and no section title of its own', async () => {
+    // the refined list is one list under its title: it has no section heading over it
+    const { findByRole, getAllByRole, queryAllByRole } = renderWithProviders(<AddressList isModal isProfile />, { theme: themeWithValues() })
+    await findByRole('radiogroup')
     expect(queryAllByRole('heading', { level: 1 })).toHaveLength(0)
-    expect(headings(getAllByRole)).toEqual(['H2:Saved addresses', 'H3:Saved addresses'])
+    expect(headings(getAllByRole)).toEqual(['H2:Saved addresses'])
   })
 
   it('the h2 title has the theme\'s h2 typography', () => {

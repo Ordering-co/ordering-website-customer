@@ -1,5 +1,6 @@
+import React from 'react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { renderHook, waitFor, act } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 
 import { mockFetch, mockFetchError } from '../../../__tests__/helpers/testUtils'
 import { CheckoutFieldsProvider, useProfileCompletion } from '../index'
@@ -8,13 +9,15 @@ const mocks = vi.hoisted(() => ({
   useSession: vi.fn(),
   useConfig: vi.fn(),
   useApi: vi.fn(),
-  useLanguage: vi.fn()
+  useLanguage: vi.fn(),
+  useOrder: vi.fn()
 }))
 
 vi.mock('~components/contexts/SessionContext', () => ({ useSession: mocks.useSession }))
 vi.mock('~components/contexts/ConfigContext', () => ({ useConfig: mocks.useConfig }))
 vi.mock('~components/contexts/ApiContext', () => ({ useApi: mocks.useApi }))
 vi.mock('~components/contexts/LanguageContext', () => ({ useLanguage: mocks.useLanguage }))
+vi.mock('~components/contexts/OrderContext', () => ({ useOrder: mocks.useOrder }))
 
 const field = (code, overrides = {}) => ({
   order_type_id: 1,
@@ -27,6 +30,8 @@ const field = (code, overrides = {}) => ({
 const setSession = (session) => mocks.useSession.mockReturnValue([session, { login: vi.fn(), logout: vi.fn() }])
 const setConfigs = (configs, loading = false) => mocks.useConfig.mockReturnValue([{ configs, loading }])
 
+const setOrderType = (type) => mocks.useOrder.mockReturnValue([{ options: type === undefined ? {} : { type } }])
+
 const wrapper = ({ children }) => <CheckoutFieldsProvider>{children}</CheckoutFieldsProvider>
 
 describe('useProfileCompletion (web)', () => {
@@ -36,6 +41,7 @@ describe('useProfileCompletion (web)', () => {
     // No language context: nothing to wait for.
     mocks.useLanguage.mockReturnValue([{}])
     setConfigs({ default_order_type: { value: 'delivery' } })
+    setOrderType(undefined)
     mockFetch({ error: false, result: [] })
   })
 
@@ -120,25 +126,88 @@ describe('useProfileCompletion (web)', () => {
     expect(result.current.isRequired).toBe(false)
   })
 
-  it('skip() desactiva el gate en la sesión actual', async () => {
-    setSession({ auth: true, user: { id: 7 }, token: 'tok' })
-    mockFetch({ error: false, result: [field('name')] })
+  describe('order type en uso', () => {
+    // El teléfono solo es obligatorio en delivery (1); en pickup (2) es opcional.
+    const deliveryOnlyPhone = [
+      field('mobile_phone', { order_type_id: 1, required: true }),
+      field('mobile_phone', { order_type_id: 2, required: false })
+    ]
 
-    const { result } = renderHook(() => useProfileCompletion(), { wrapper })
+    it('una cuenta en pickup a la que le falta un campo solo requerido en delivery no se gatea', async () => {
+      setSession({ auth: true, user: { id: 7 }, token: 'tok' })
+      setOrderType(2)
+      mockFetch({ error: false, result: deliveryOnlyPhone })
 
-    await waitFor(() => expect(result.current.isRequired).toBe(true))
-    act(() => { result.current.skip() })
-    await waitFor(() => expect(result.current.isRequired).toBe(false))
+      const { result } = renderHook(() => useProfileCompletion(), { wrapper })
+
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      expect(result.current.missingFields).toEqual([])
+      expect(result.current.isRequired).toBe(false)
+    })
+
+    it('una cuenta en delivery al que le falta ese campo se gatea', async () => {
+      setSession({ auth: true, user: { id: 7 }, token: 'tok' })
+      setOrderType(1)
+      // el default es pickup: no debe mandar sobre el tipo en uso
+      setConfigs({ default_order_type: { value: 'pickup' } })
+      mockFetch({ error: false, result: deliveryOnlyPhone })
+
+      const { result } = renderHook(() => useProfileCompletion(), { wrapper })
+
+      await waitFor(() => expect(result.current.isRequired).toBe(true))
+      expect(result.current.missingFields).toEqual(['cellphone'])
+      expect(result.current.checkoutFields.every((f) => f.order_type_id === 1)).toBe(true)
+    })
+
+    it('cambiar de tipo en la sesión cambia el resultado sin volver a pedir los campos', async () => {
+      setSession({ auth: true, user: { id: 7 }, token: 'tok' })
+      setOrderType(1)
+      mockFetch({ error: false, result: deliveryOnlyPhone })
+
+      const { result, rerender } = renderHook(() => useProfileCompletion(), { wrapper })
+      await waitFor(() => expect(result.current.isRequired).toBe(true))
+
+      setOrderType(2)
+      rerender()
+      expect(result.current.isRequired).toBe(false)
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('sin tipo en uso usa default_order_type', async () => {
+      setSession({ auth: true, user: { id: 7 }, token: 'tok' })
+      setOrderType(undefined)
+      setConfigs({ default_order_type: { value: 'pickup' } })
+      mockFetch({ error: false, result: [field('name', { order_type_id: 1 }), field('lastname', { order_type_id: 2 })] })
+
+      const { result } = renderHook(() => useProfileCompletion(), { wrapper })
+
+      await waitFor(() => expect(result.current.isRequired).toBe(true))
+      expect(result.current.missingFields).toEqual(['lastname'])
+    })
+
+    it('un invitado no se gatea en ningún tipo', async () => {
+      setSession({ auth: true, user: { id: 1, guest_id: 'g1' }, token: 'tok' })
+      setOrderType(1)
+      mockFetch({ error: false, result: deliveryOnlyPhone })
+
+      const { result } = renderHook(() => useProfileCompletion(), { wrapper })
+
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      expect(result.current.isRequired).toBe(false)
+      expect(result.current.missingFields).toEqual([])
+    })
   })
 
-  it('canSkip refleja el flag profile_completion_skip_enabled', async () => {
+  it('no hay opción de saltar el gate, aunque profile_completion_skip_enabled sea 1', async () => {
     setSession({ auth: true, user: { id: 7 }, token: 'tok' })
     setConfigs({ default_order_type: { value: 'delivery' }, profile_completion_skip_enabled: { value: '1' } })
     mockFetch({ error: false, result: [field('name')] })
 
     const { result } = renderHook(() => useProfileCompletion(), { wrapper })
 
-    await waitFor(() => expect(result.current.canSkip).toBe(true))
+    await waitFor(() => expect(result.current.isRequired).toBe(true))
+    expect(result.current).not.toHaveProperty('canSkip')
+    expect(result.current).not.toHaveProperty('skip')
   })
 
   describe('el idioma de la API', () => {

@@ -22,7 +22,7 @@ export const POPULAR_STORES_MAX = 8
 // what a card shows (time, rating, fee, distance, offer, ribbon, closed state)
 // and links with (slug); no more than the page needs
 export const POPULAR_STORES_PARAMS = [
-  'id', 'name', 'slug', 'header', 'logo', 'location', 'schedule', 'timezone', 'open', 'today', 'enabled', 'disabled_reason',
+  'id', 'name', 'slug', 'header', 'logo', 'logo_dark', 'location', 'schedule', 'timezone', 'open', 'today', 'enabled', 'disabled_reason',
   'delivery_time', 'pickup_time', 'delivery_price', 'distance', 'reviews', 'featured', 'types', 'ribbon', 'offers'
 ]
 

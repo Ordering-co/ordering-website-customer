@@ -89,16 +89,34 @@ const BUSINESS_FAVICON_TOUCH_TRANSFORM = 'w_180,h_180,c_fill,f_png'
  * The favicon of a single-store site's own business (implementation notes, level b/c
  * of the favicon ladder): the business's logo, else its header, cropped to a
  * square (c_fill) on the CDN when it can be. `{ icon, touchIcon }` (both the
- * same source, two sizes), or null without a usable logo/header. Callers
+ * same source, two sizes), or null without a usable logo/header. With a `logoDark`
+ * (the logo for dark backgrounds, used only when the chosen image is the logo) it
+ * adds `darkIcon`, the square icon for dark browser tabs. Callers
  * must pass already-presence-checked values (worker: presentImage/seo.js;
  * absent/placeholder images do not reach here).
  */
-export const businessFaviconLinks = ({ logo, header } = {}) => {
+export const businessFaviconLinks = ({ logo, header, logoDark } = {}) => {
   const chosen = trimmed(logo) || trimmed(header)
   if (!chosen) return null
+  const dark = trimmed(logo) && trimmed(logoDark)
   return {
     icon: transformedImageUrl(chosen, BUSINESS_FAVICON_ICON_TRANSFORM) || chosen,
-    touchIcon: transformedImageUrl(chosen, BUSINESS_FAVICON_TOUCH_TRANSFORM) || chosen
+    touchIcon: transformedImageUrl(chosen, BUSINESS_FAVICON_TOUCH_TRANSFORM) || chosen,
+    ...(dark ? { darkIcon: transformedImageUrl(dark, BUSINESS_FAVICON_ICON_TRANSFORM) || dark } : {})
+  }
+}
+
+/**
+ * The favicon of the site's brand (implementation notes, after the single-store business and before the generic icon): the
+ * brand's logo (`site.brand.logo`, a franchise's) else the theme's logotype, fitted whole in the square (c_fit: a
+ * wide logotype is not cropped). Same shape as businessFaviconLinks; null without one. Callers pass presence-checked values.
+ */
+export const brandFaviconLinks = ({ logo, logotype } = {}) => {
+  const chosen = trimmed(logo) || trimmed(logotype)
+  if (!chosen) return null
+  return {
+    icon: transformedImageUrl(chosen, FAVICON_TRANSFORM) || chosen,
+    touchIcon: transformedImageUrl(chosen, 'w_180,h_180,c_pad,f_png') || chosen
   }
 }
 

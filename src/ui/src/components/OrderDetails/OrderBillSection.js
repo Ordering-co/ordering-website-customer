@@ -12,9 +12,11 @@ import { useLanguage } from '~components/contexts/LanguageContext'
 import { useUtils } from '~components/contexts/UtilsContext'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { verifyDecimals, capitalize, generalUtilities } from '~ui/utils'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 import { TaxBillRows } from '~ui/src/components/TaxBillRows'
 import { FeeBillRows } from '~ui/src/components/FeeBillRows'
 
+import { orderDiscountRowLabel } from '../Cart/referralDiscountRow'
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { primaryText } from '~/utils/themeColors'
 
@@ -38,6 +40,7 @@ export const OrderBillSection = (props) => {
   const [{ parsePrice, parseNumber }] = useUtils()
   const [{ configs }] = useConfig()
   const { walletName } = generalUtilities()
+  const discountLabel = orderDiscountRowLabel(order, t)
   const isPickup = order?.delivery_type === 2
   const deliveryPartnerTooltipId = useId()
 
@@ -107,12 +110,12 @@ export const OrderBillSection = (props) => {
                   {order?.offer_type === 1
                     ? (
                       <td>
-                        {t('DISCOUNT', 'Discount')}{' '}
+                        {discountLabel}{' '}
                         <span>{`(${verifyDecimals(order?.offer_rate, parseNumber)}%)`}</span>
                       </td>
                       )
                     : (
-                      <td>{t('DISCOUNT', 'Discount')}</td>
+                      <td>{discountLabel}</td>
                       )}
                   <td>- {parsePrice(order?.summary?.discount ?? order?.discount)}</td>
                 </tr>
@@ -121,7 +124,7 @@ export const OrderBillSection = (props) => {
                 order?.offers?.length > 0 && order?.offers?.filter(offer => offer?.target === 1)?.map(offer => (
                   <tr key={offer.id}>
                     <td>
-                      {t(offer.name?.toUpperCase()?.replace(/ /g, '_'), offer.name)}
+                      {labelFromApi(t, offer.name)}
                       {offer.rate_type === 1 && (
                         <span>{`(${verifyDecimals(offer?.rate, parseNumber)}%)`}</span>
                       )}
@@ -196,7 +199,7 @@ export const OrderBillSection = (props) => {
                 order?.offers?.length > 0 && order?.offers?.filter(offer => offer?.target === 3)?.map(offer => (
                   <tr key={offer.id}>
                     <td>
-                      {t(offer?.name?.toUpperCase()?.replace(/ /g, '_'), offer?.name)}
+                      {labelFromApi(t, offer.name)}
                       {offer.rate_type === 1 && (
                         <span>{`(${verifyDecimals(offer?.rate, parseNumber)}%)`}</span>
                       )}
@@ -275,7 +278,7 @@ export const OrderBillSection = (props) => {
                 order?.offers?.length > 0 && order?.offers?.filter(offer => offer?.target === 2)?.map(offer => (
                   <tr key={offer.id}>
                     <td>
-                      {t(offer.name?.toUpperCase()?.replace(/ /g, '_'), offer.name)}
+                      {labelFromApi(t, offer.name)}
                       {offer.rate_type === 1 && (
                         <span>{`(${verifyDecimals(offer?.rate, parseNumber)}%)`}</span>
                       )}
@@ -312,7 +315,7 @@ export const OrderBillSection = (props) => {
                 return (
                   <tr key={meta?.key}>
                     <td>
-                      {t(langKey, fallback)}{' '}
+                      {labelFromApi(t, fallback, langKey)}{' '}
                     </td>
                     <td>{parseFloat(meta?.value) > 0 ? parsePrice(parseFloat(meta?.value)) : `- ${parsePrice(parseFloat(meta?.value) * -1)}`}</td>
                   </tr>

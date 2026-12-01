@@ -39,11 +39,8 @@ vi.mock('~ui/src/components/Overlay/overlays', () => ({
     open ? <div data-testid={authModal ? 'auth-modal' : 'modal'} data-title={title}>{children}</div> : null
   )
 }))
-vi.mock('~ui/src/components/AddressForm', () => ({
-  AddressForm: () => <div data-testid='address-form' />
-}))
-vi.mock('~ui/src/components/AddressList', () => ({
-  AddressList: () => <div data-testid='address-list' />
+vi.mock('~ui/src/components/AddressSheet/LazyAddressSheet', () => ({
+  LazyAddressSheet: () => null
 }))
 vi.mock('~ui/src/components/LoginForm', () => ({
   LoginForm: ({ elementLinkToSignup, elementLinkToForgotPassword }) => (
@@ -84,15 +81,23 @@ describe('HomeHero with the theme (home_hero, pages.home)', () => {
     orderState.current = { options: { address: {} }, loading: false, carts: {} }
   })
 
-  it('the "Use your account" block is the login_account section of the home', () => {
+  it('Delivery / Pickup sit on the field\'s card (home_hero.base.card_*), so the inactive tab reads over the photo', () => {
+    const view = renderHero(heroTheme((values) => setHero(withHeroImages(values), { card_background: '#112233', card_radius: 14 })))
+    const css = flat(cssFor(view.container.querySelector('[class*="OrderTypeSlot"]')))
+    expect(css).toMatch(/background:#112233/)
+    expect(css).toMatch(/border-radius:14px/)
+    expect(css).toMatch(/width:fit-content/)
+  })
+
+  it('the account row is the login_account section of the home', () => {
     const shown = renderHero(heroTheme())
-    expect(shown.getByText('Use your account')).toBeInTheDocument()
+    expect(shown.getByText('Do you have an account?')).toBeInTheDocument()
     shown.unmount()
     const hidden = renderHero(heroTheme((values) => {
       values.pages.home = { footer: null, sections: [{ key: 'login_account', visible: false }] }
       return values
     }))
-    expect(hidden.queryByText('Use your account')).toBeNull()
+    expect(hidden.queryByText('Do you have an account?')).toBeNull()
   })
 
   it('the title\'s shadow (title_shadow, as a text-shadow; null none), alignment and highlight weight', () => {
@@ -114,17 +119,19 @@ describe('HomeHero with the theme (home_hero, pages.home)', () => {
     expect(flat(cssFor(hero))).toContain('min-height:500px;')
     const title = view.getByRole('heading', { level: 1 })
     const content = title.parentElement
-    expect(flat(cssFor(content.parentElement))).toContain('padding:024px;')
-    expect(flat(cssFor(content))).toMatch(/@media\(min-width:768px\)\{[^{]*\.input-wrapper\{[^}]*[^-]justify-content:center;/)
+    // the sides of the banner are padding_x; its rows follow content_align
+    expect(flat(cssFor(content.parentElement))).toMatch(/padding:[^;]*24px;/)
+    expect(flat(cssFor(content))).toContain('align-items:center;')
   })
 
   it('the address field (field_max_width, field_icon_color, field_text with its mobile_web, field_text_color)', () => {
     const theme = heroTheme((values) => setHero(values, { field_max_width: 600, field_icon_color: '#AA0000', field_text_color: '#00AA00', field_text: { size: 19, line: 1.42, weight: 400 } }))
     const view = renderHero(theme)
     const button = view.container.querySelector('[data-doc-control="website-location-open"]')
-    const lane = flat(cssFor(button.parentElement))
-    const label = flat(cssFor(button.querySelector('span')))
-    expect(lane).toMatch(/@media\(min-width:1024px\)\{[^}]*max-width:600px;/)
+    // the block of the content is as wide as the field may be
+    const block = flat(cssFor(view.getByRole('heading', { level: 1 }).parentElement))
+    const label = flat(cssFor(button.querySelector('[title]')))
+    expect(block).toContain('max-width:600px;')
     expect(button.style.getPropertyValue('--ui-home-hero-field-icon-color')).toBe('#AA0000')
     expect(label).toContain('color:#00AA00;')
     const mobile = theme.values.platforms.mobile_web.components.home_hero.base.field_text
@@ -151,7 +158,7 @@ describe('HomeHero with the theme (home_hero, pages.home)', () => {
     expect(flat(cssFor(search.parentElement))).toMatch(/@media\(min-width:768px\)\{[^}]*[^-]flex:00auto;min-width:254px;/)
     expect(content).not.toMatch(/button/)
     const field = flat(cssFor(view.container.querySelector('[data-doc-control="website-location-open"]').parentElement))
-    expect(field).toContain('width:100%;min-width:0;')
+    expect(field).toContain('flex:1;min-width:0;')
   })
 
   it('the search button\'s minimum width is the theme\'s (search_min_width)', () => {
@@ -168,38 +175,30 @@ describe('HomeHero with the theme (home_hero, pages.home)', () => {
     })
     const view = renderHero(theme)
     const button = view.container.querySelector('[data-doc-control="website-find-businesses"]')
-    // the base Button: the side space of the slot's size
+    // the base Button : the side space of the slot's size
     expect(button).toHaveAttribute('data-slot', 'button')
     expect(button).toHaveAttribute('name', 'find-business')
     expect(button.style.getPropertyValue('--ui-button-padding-x')).toBe(`${theme.values.components.button.sizes.md.padding_x}px`)
   })
 
-  it('the account buttons take their slots (login, signup)', () => {
+  it('the account button takes its slot (login)', () => {
     const theme = heroTheme((values) => {
-      values.components.home_hero.slots.signup = { ...values.components.home_hero.slots.signup, color: 'secondary', appearance: 'solid' }
+      values.components.home_hero.slots.login = { ...values.components.home_hero.slots.login, color: 'secondary', appearance: 'solid' }
       return values
     })
     const view = renderHero(theme)
-    const signup = view.getByText('Sign up').closest('button')
-    const login = view.getByText('login').closest('button')
-    // the base Button: signup of its slot (secondary solid), login of the default one (primary solid)
-    expect(signup).toHaveAttribute('data-slot', 'button')
+    const login = view.getByText('Log in').closest('button')
+    // the base Button : the login of its slot (secondary solid)
     expect(login).toHaveAttribute('data-slot', 'button')
     const look = (options) => componentVars(theme, 'button', { size: 'md', ...options })['--ui-button-background']
-    expect(signup.style.getPropertyValue('--ui-button-background')).toBe(look({ color: 'secondary', appearance: 'solid' }))
-    expect(login.style.getPropertyValue('--ui-button-background')).toBe(look({ color: 'primary', appearance: 'solid' }))
+    expect(login.style.getPropertyValue('--ui-button-background')).toBe(look({ color: 'secondary', appearance: 'solid' }))
   })
 
-  it('the account title (a section title, section_header) and the logo height (logo_height)', () => {
-    const view = renderHero(heroTheme((values) => {
-      values.components.section_header.base = { ...values.components.section_header.base, title: { size: 30, line: 1.27, weight: 700 }, title_color: '#334455' }
-      return setHero(values, { logo_height: 44 })
-    }))
-    expect(view.getByText('Use your account')).toHaveStyle({ fontSize: '30px', color: '#334455' })
-    // one xl over its buttons (not the fixed 27px)
-    expect(flat(cssFor(view.getByText('Use your account')))).toMatch(/margin-bottom:24px;/)
+  it('the logo height (logo_height) and the account row\'s sides (padding_x)', () => {
+    const view = renderHero(heroTheme((values) => setHero(values, { logo_height: 44, padding_x: 20 })))
     const logo = flat(cssFor(view.getByAltText('Logo').parentElement))
     expect(logo).toMatch(/img\{[^}]*max-height:44px;/)
+    expect(flat(cssFor(view.getByText('Do you have an account?').parentElement))).toMatch(/padding:[^;]*20px;/)
   })
 
   it('the theme hides the logo (home.hero.logo) and the title (home.hero.title, still the h1)', () => {
@@ -230,8 +229,8 @@ describe('HomeHero with the theme (home_hero, pages.home)', () => {
         return values
       }))
       expect(shown.getByAltText('Logo')).toBeInTheDocument()
-      // it heads the content from 576px, on the title's side
-      expect(flat(cssFor(shown.getByAltText('Logo').parentElement))).toMatch(/@media\(min-width:576px\)\{[^}]*justify-content:flex-start;/)
+      // it heads the content from 576px, on the title's side (title_align is `center` by default)
+      expect(flat(cssFor(shown.getByAltText('Logo').parentElement))).toMatch(/@media\(min-width:576px\)\{[^}]*justify-content:center;/)
     } finally {
       setInnerWidth(400)
     }

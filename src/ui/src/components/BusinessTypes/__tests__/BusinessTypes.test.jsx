@@ -48,6 +48,21 @@ describe('BusinessTypes', () => {
     expect(getByText('Groceries')).toBeInTheDocument()
   })
 
+  it('the state of the types of the page (typesState) is drawn without asking for them again; the chosen type is the page\'s', () => {
+    const onChange = vi.fn()
+    const shared = { loading: false, error: null, types: [{ id: null, name: 'All', enabled: true }, { id: 3, name: 'Vegan', enabled: true }] }
+    const { getByText, queryByText } = renderWithProviders(
+      <BusinessTypes typesState={shared} currentTypeSelected={3} handleChangeBusinessType={onChange} />,
+      { theme: buttonTheme }
+    )
+    // (the controller above answers with Groceries: it was not used)
+    expect(queryByText('Groceries')).toBeNull()
+    expect(getByText('Vegan').getAttribute('aria-pressed')).toBe('true')
+    expect(getByText('All').getAttribute('aria-pressed')).toBe('false')
+    getByText('All').click()
+    expect(onChange).toHaveBeenCalledWith(null)
+  })
+
   it('T9: a tile\'s image is cropped square with cover, never stretched', () => {
     typesState.current = {
       loading: false,

@@ -120,8 +120,8 @@ describe('pages in product.schema.json', () => {
   it('landing (Full Website): a theme without it gets the contract\'s sections and order, the hero fixed', () => {
     const sections = pageSections({}, 'landing')
     expect(keys(sections)).toEqual([
-      'hero', 'featured', 'locations', 'about', 'services', 'gallery', 'reviews', 'visit',
-      'categories', 'popular_stores', 'how_it_works', 'app', 'partner'
+      'hero', 'featured', 'menu', 'deals', 'locations', 'about', 'services', 'gallery', 'reviews', 'visit',
+      'categories', 'popular_stores', 'how_it_works', 'faq', 'app', 'partner'
     ])
     expect(visibleKeys(sections)).toEqual(keys(sections))
     const hideable = schemaEntry(['pages', 'landing', 'sections']).value.filter((section) => section.hideable).map((section) => section.key)

@@ -3,7 +3,9 @@ import { useLanguage } from '~components/contexts/LanguageContext'
 import { createDayjsWithTimezone } from '~components/constants/timezones'
 import { businessCalendarDate, businessSlotForUser } from '~/utils/businessTime'
 import { BUNDLED_IMAGES } from '~/utils/bundledImages'
+import { getPreorderValues } from '~/utils/preorder'
 import { CURRENCY } from '../config/currency.js'
+import { labelFromApi } from './labelFromApi'
 
 export const getIconCard = (brand = '') => {
   const value = brand.toLowerCase()
@@ -115,9 +117,16 @@ export const flatArray = arr => [].concat(...arr)
  * Function to return the traduction depending of a key 't'
  * @param {string} key for traduction
  */
-export const getTraduction = key => {
-  const [, t] = useLanguage()
-  // shortcut: aliases only the add-to-cart API's literal English text;
+export const getTraduction = key => translateKey(useLanguage()[1], key)
+
+/**
+ * `getTraduction` without the hook: the text of a key with the `t` of `useLanguage()` the caller already has. A render that
+ * translates a variable number of texts (a list of messages) calls this one: a hook is not called in a loop or a condition.
+ * @param {Function} t the `t` of `const [, t] = useLanguage()`
+ * @param {string} key for traduction
+ */
+export const translateKey = (t, key) => {
+  // shortcut: aliases only the add-to-cart API's literal English text ;
   // a literal t() call (not the dynamic keyList below) so i18n:generate catalogs it
   if (key === 'Error adding product, no menus' || key === 'ERROR_ADD_PRODUCT_NOT_MENUS') {
     return t('ERROR_ADD_PRODUCT_NOT_MENUS', 'There is no menu available for the selected time. Please choose another time and try again.')
@@ -147,11 +156,7 @@ export const getTraduction = key => {
   }
   return keyList[key]
     ? t(key, keyList[key])
-    : (typeof key === 'string')
-        ? (/^[^\s]*_[^\s]*$/.test(key))
-            ? t(key, capitalize(key.replace(/_/g, ' ').toLowerCase()))
-            : t(key.replace(/ /g, '_').toUpperCase(), key)
-        : null
+    : (typeof key === 'string') ? labelFromApi(t, key) : null
 }
 /**
  * Function to transform bytes to kb
@@ -691,32 +696,12 @@ export const calendarLanguages = {
   }
 }
 
-export const getCateringValues = (cateringTypeString, configs) => {
-  let splitCateringValue
-  if (configs?.preorder_slot_interval) {
-    splitCateringValue = (configName) => configs[configName]
-      ?.value?.split('|')
-      ?.find(val => val.includes(cateringTypeString))?.split(',')[1]
-  } else {
-    splitCateringValue = (configName) => Object.values(configs || {})
-      ?.find(config => config?.key === configName)
-      ?.value?.split('|')
-      ?.find(val => val.includes(cateringTypeString))?.split(',')[1]
-  }
-  const preorderSlotInterval = parseInt(splitCateringValue('preorder_slot_interval'))
-  const preorderLeadTime = parseInt(splitCateringValue('preorder_lead_time'))
-  const preorderTimeRange = parseInt(splitCateringValue('preorder_time_range'))
-  const preorderMaximumDays = parseInt(splitCateringValue('preorder_maximum_days'))
-  const preorderMinimumDays = parseInt(splitCateringValue('preorder_minimum_days'))
-
-  return {
-    preorderSlotInterval,
-    preorderLeadTime,
-    preorderTimeRange,
-    preorderMaximumDays,
-    preorderMinimumDays
-  }
-}
+// The preorder values of an order type: `cateringTypeString` is its name in the
+// settings (`catering_delivery`, ...). Each value is a number or undefined,
+// never NaN ; see getPreorderValues.
+export const getCateringValues = (cateringTypeString, configs) => (
+  getPreorderValues({ configs, orderType: cateringTypeString })
+)
 
 export const getCurrenySymbol = (code) => {
   return CURRENCY?.[code]?.symbol ?? code

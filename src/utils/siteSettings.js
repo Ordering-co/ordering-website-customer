@@ -21,10 +21,10 @@
 export const siteSetting = (theme, key) => key.split('.').reduce((acc, part) => acc[part], theme.values.site)
 
 /** A text of `site`, trimmed. */
-const siteText = (theme, key) => siteSetting(theme, key).trim()
+export const siteText = (theme, key) => siteSetting(theme, key).trim()
 
 /** An HTML of `site` as it is; '' when blank. */
-const siteHtml = (theme, key) => {
+export const siteHtml = (theme, key) => {
   const value = siteSetting(theme, key)
   return value.trim() ? value : ''
 }
@@ -76,33 +76,48 @@ export const isFranchise = (theme, settings) => !!franchiseSlug(theme, settings)
  */
 export const franchiseId = (theme) => siteId(theme, 'franchise_id')
 
+/** When customers choose the franchise store: menu first only when explicitly selected. */
+export const franchiseStoreChoice = (theme) => siteSetting(theme, 'franchise_store_choice') === 'menu_first' ? 'menu_first' : 'store_first'
+
+/** Franchise brand overrides. An empty field lets the screen use the main store’s value. */
+export const brandContent = (theme) => ({
+  logo: siteText(theme, 'brand.logo'),
+  logo_dark: siteText(theme, 'brand.logo_dark'),
+  cover: siteText(theme, 'brand.cover'),
+  headline: siteText(theme, 'brand.headline'),
+  story: siteText(theme, 'brand.story')
+})
+
 /** The site's name ('' when it has none). */
 export const siteName = (theme) => siteText(theme, 'name')
 
 /** The site's description ('' when it has none). */
 export const siteDescription = (theme) => siteText(theme, 'description')
 
+/** The owner's templates for the home page's title and description on a full website ('' when not set). */
+export const seoTemplates = (theme) => ({
+  title: siteText(theme, 'seo.title_template'),
+  description: siteText(theme, 'seo.description_template')
+})
+
 /** HTML of the home page's content ('' when none). */
 export const homeHtml = (theme) => siteHtml(theme, 'home_html')
 
+/** The optional heading above the home content ('' shows none). */
+export const homeTitle = (theme) => siteText(theme, 'home_title')
+
 /** HTML of the footer's content ('' when none). */
 export const footerHtml = (theme) => siteHtml(theme, 'footer_html')
-
-/**
- * Third-party code of the site (analytics, chats…), shown only with the
- * user's cookie consent: `head` goes into the document head, `body` at the
- * end of the body. '' when none.
- */
-export const thirdPartyCode = (theme) => ({
-  head: siteHtml(theme, 'third_party_code.head'),
-  body: siteHtml(theme, 'third_party_code.body')
-})
 
 /**
  * Whether the site only tracks orders (docs/TRACKING_ONLY_MODE.md): no menu,
  * cart, login nor store pages.
  */
 export const isTrackingOnly = (theme) => siteSetting(theme, 'tracking_only')
+
+/** Enables the franchise cart flow only on a storefront that offers the brand menu. */
+export const isMenuFirstFranchise = (theme, settings) =>
+  !isTrackingOnly(theme) && isFranchise(theme, settings) && franchiseStoreChoice(theme) === 'menu_first'
 
 /**
  * Whether the site opens on its own home page (`pages.landing`) with ordering
@@ -127,7 +142,7 @@ const SMART_BANNER_APPLE_ID_PATTERN = /^\d{6,12}$/
 const SMART_BANNER_ANDROID_ID_PATTERN = /^[a-zA-Z][\w]*(\.[a-zA-Z][\w]*)+$/
 
 /** `value` trimmed when it matches `pattern`, else ''. */
-const validId = (value, pattern) => {
+export const validId = (value, pattern) => {
   const text = String(value ?? '').trim()
   return pattern.test(text) ? text : ''
 }
@@ -141,8 +156,52 @@ const validId = (value, pattern) => {
  * @param {object} settings src/config.js
  */
 export const smartBanner = (theme, settings) => ({
-  appleId: validId(siteText(theme, 'smart_banner.apple_id'), SMART_BANNER_APPLE_ID_PATTERN) ||
+  appleId: validId(theme?.values?.site?.smart_banner?.apple_id, SMART_BANNER_APPLE_ID_PATTERN) ||
     validId(settings?.store_apple_id, SMART_BANNER_APPLE_ID_PATTERN),
-  androidId: validId(siteText(theme, 'smart_banner.android_id'), SMART_BANNER_ANDROID_ID_PATTERN) ||
+  androidId: validId(theme?.values?.site?.smart_banner?.android_id, SMART_BANNER_ANDROID_ID_PATTERN) ||
     validId(settings?.store_android_id, SMART_BANNER_ANDROID_ID_PATTERN)
 })
+
+export const appStoreUrl = (appleId) => `https://apps.apple.com/app/id${appleId}`
+export const playStoreUrl = (androidId) => `https://play.google.com/store/apps/details?id=${androidId}`
+
+// The designs of the marketing home page (`components.landing.base.template`), `menu` the schema's default
+export const LANDING_TEMPLATES = ['classic', 'menu', 'magazine']
+export const DEFAULT_LANDING_TEMPLATE = 'menu'
+
+/**
+ * The design of the marketing home page of a full website: `classic`, `menu` or `magazine`
+ * (`components.landing.base.template`, "Screen designs" in the editor). A site that never chose one, or
+ * whose value is not one of these, gets `menu`, the schema's default. Only the one-store and franchise
+ * pages have designs; the marketplace's is its own.
+ * @param {object} theme app theme
+ */
+export const landingTemplate = (theme) => {
+  const template = theme?.values?.components?.landing?.base?.template
+  return LANDING_TEMPLATES.includes(template) ? template : DEFAULT_LANDING_TEMPLATE
+}
+
+const FRANCHISE_HOMES = ['brand', 'my_store', 'editorial', 'party_shoppe', 'deals', 'hospitality', 'mosaic', 'neighborhood', 'daypart']
+
+/** The franchise Full Website home design: `brand` (the store finder, also for a value the code does not know), `my_store`, `editorial`, `party_shoppe`, `deals`, `hospitality`, `mosaic`, `neighborhood` or `daypart`. */
+export const franchiseHome = (theme) => {
+  const home = theme?.values?.components?.landing?.base?.franchise_home
+  return FRANCHISE_HOMES.includes(home) ? home : 'brand'
+}
+
+const STORE_SELECTOR_LAYOUTS = ['cards', 'nearest', 'steps', 'list_map']
+
+/** The franchise store selector layout saved in the theme. The default is store cards. */
+export const storeSelectorLayout = (theme) => {
+  const layout = theme?.values?.components?.store_selector?.base?.layout
+  return STORE_SELECTOR_LAYOUTS.includes(layout) ? layout : 'cards'
+}
+
+/**
+ * Whether the marketing home page paints its order bar on phones (`components.landing.base.order_bar`; a missing
+ * value is on, the schema's default). Only the bar reads it (`PhoneOrderBar`). The app's shell does not: while the
+ * bar is on screen it hides the bottom navigation by CSS, with the bar's `data-bottom-nav-cover` attribute
+ * (`html:has([data-bottom-nav-cover])` in `NavigationBar/styles`), so with the bar off the navigation stays.
+ * @param {object} theme app theme
+ */
+export const landingOrderBar = (theme) => theme?.values?.components?.landing?.base?.order_bar !== false

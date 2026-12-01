@@ -257,11 +257,11 @@ const OD_LOGO = 'https://brand.ordering.co/assets/logos/ordering-lockup-color.sv
 // first_load, so the app's theme system (--ot-* tokens) is not available.
 // The store's own values (--store, --btn-bg, fonts, radius) come from a :root block built in renderInactivePage.
 const CSS = `
-:root{--ink:#22221f;--ink-2:#5c5a54;--ink-3:#6b685f;--surface:#f4f4f2;--ov:42px}
+:root{--ink:#22221f;--ink-2:#5c5a54;--ink-3:#6b685f;--surface:#f4f4f2;--bg:#fff;--pill-bg:#fdf1dc;--pill-fg:#7a4b07;--ok-bg:#effaf2;--ok-fg:#14532d;--bad-bg:#fdf2f2;--bad-fg:#7f1d1d;--ghost-bg:#ecebe7;--dish-bg:#ddd;--ov:42px}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 [hidden]{display:none!important}
-body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:#fff;color:var(--ink);font:400 16px/1.5 var(--font-b)}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--font-b)}
 h1,h2,p,ul{margin:0}
 h1,h2,.name,.logo,.owner li b{font-family:var(--font-h)}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
@@ -284,24 +284,24 @@ img.logo,.v-b .logo{background:#fff}
 .sub{margin-top:6px;font-size:12.5px;opacity:.9}
 .shell{position:relative;z-index:2;margin-top:calc(var(--ov) * -1);display:grid;grid-template-columns:minmax(0,1fr);gap:22px;grid-template-areas:"card" "menu" "owner"}
 .shell.nomenu{grid-template-areas:"card" "owner"}
-.card{grid-area:card;min-width:0;background:#fff;border-radius:18px;padding:22px 20px;box-shadow:0 18px 40px -26px rgba(0,0,0,.4)}
-.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 10px;border-radius:999px;background:#fdf1dc;color:#7a4b07;font-size:12.5px;font-weight:700}
+.card{grid-area:card;min-width:0;background:var(--bg);border-radius:18px;padding:22px 20px;box-shadow:0 18px 40px -26px rgba(0,0,0,.4)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 10px;border-radius:999px;background:var(--pill-bg);color:var(--pill-fg);font-size:12.5px;font-weight:700}
 .pill i{width:8px;height:8px;border-radius:50%;background:#c97a10;box-shadow:0 0 0 3px rgba(201,122,16,.22)}
 h1{margin:14px 0 10px;font-size:26px;line-height:1.1;font-weight:700;letter-spacing:-.015em;text-wrap:balance;overflow-wrap:anywhere}
 .lede{margin-bottom:16px;font-size:14px;line-height:1.55;color:var(--ink-2);text-wrap:pretty}
 .live{margin-bottom:16px}
 .live:empty{display:none}
-.done{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:#effaf2;color:#14532d;font-size:14px}
+.done{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--ok-bg);color:var(--ok-fg);font-size:14px}
 .done svg{flex:0 0 18px;margin-top:1px}
 .done b{display:block}
 .done.taken{background:var(--surface);color:var(--ink)}
-.done.failed{background:#fdf2f2;color:#7f1d1d}
+.done.failed{background:var(--bad-bg);color:var(--bad-fg)}
 .done a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:10px 22px;border:1.5px solid transparent;border-radius:var(--r);font-family:inherit;font-size:15px;font-weight:700;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}
 .btn svg{width:18px;height:18px;flex:0 0 auto}
 .btn.primary{background:var(--btn-bg);color:var(--btn-fg)}
-.btn.ghost{background:#ecebe7;color:var(--ink-2);cursor:default}
-.btn.dark{background:var(--ink);color:#fff}
+.btn.ghost{background:var(--ghost-bg);color:var(--ink-2);cursor:default}
+.btn.dark{background:var(--ink);color:var(--bg)}
 .btn[aria-busy=true]{opacity:.7;cursor:progress}
 .lg{display:none}
 .quiet{margin-top:12px;font-size:13px;color:var(--ink-3);text-align:center}
@@ -320,12 +320,12 @@ h1{margin:14px 0 10px;font-size:26px;line-height:1.1;font-weight:700;letter-spac
 .grid::-webkit-scrollbar{display:none}
 .grid:focus-visible{outline-offset:-3px}
 .dish{flex:0 0 132px;scroll-snap-align:start;min-width:0}
-.dish img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:#ddd;filter:grayscale(.75) contrast(.95);opacity:.9}
+.dish img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:var(--dish-bg);filter:grayscale(.75) contrast(.95);opacity:.9}
 .dish b{display:block;margin-top:10px;font:700 14px/1.25 var(--font-h);overflow-wrap:anywhere}
 .dish span{font-size:13px;color:var(--ink-3)}
 .foot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 12px;padding-top:22px;padding-bottom:26px;font-size:12px;color:var(--ink-3);text-align:center}
 .foot a{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;color:var(--ink-2);font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.v-c{--od-bg:#FFFFFF;--od-surface-subtle:#F6F7F7;--od-text:#0B0C0D;--od-text-muted:#3F4145;--od-border:#DEE0E3;--od-action:#266DF0;--od-action-content:#1F5FD1;--od-action-soft:#EDF3FF;--od-warning:#F5A300;--btn-bg:var(--od-action);--btn-fg:#fff;--r:6px;--ink:var(--od-text);--ink-2:var(--od-text-muted);--ink-3:var(--od-text-muted);--surface:var(--od-surface-subtle);background:var(--od-bg)}
+.v-c{--od-bg:#FFFFFF;--od-surface-subtle:#F6F7F7;--od-text:#0B0C0D;--od-text-muted:#3F4145;--od-border:#DEE0E3;--od-action:#266DF0;--od-action-content:#1F5FD1;--od-action-soft:#EDF3FF;--od-warning:#F5A300;--btn-bg:var(--od-action);--btn-fg:#fff;--r:6px;--ink:var(--od-text);--ink-2:var(--od-text-muted);--ink-3:var(--od-text-muted);--surface:var(--od-surface-subtle);--bg:var(--od-bg);background:var(--od-bg)}
 .v-c :focus-visible{outline-color:var(--od-action)}
 .oc{width:100%;max-width:560px;margin:0 auto;padding-left:20px;padding-right:20px}
 .odtop{padding-top:26px}
@@ -375,6 +375,10 @@ h1{max-width:20ch;font-size:34px}
 }
 @media (prefers-reduced-motion:no-preference){.btn{transition:background-color .15s,color .15s,opacity .15s}.done{animation:in .25s ease-out}@keyframes in{from{opacity:0}}.grid{scroll-behavior:smooth}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+:root[data-appearance=dark]{--ink:#f1f0ec;--ink-2:#c4c2bb;--ink-3:#aeaba2;--surface:#242422;--bg:#161615;--pill-bg:#3a2a0c;--pill-fg:#f6d59a;--ok-bg:#10291a;--ok-fg:#bbf7d0;--bad-bg:#3a1717;--bad-fg:#fecaca;--ghost-bg:#2e2e2b;--dish-bg:#333330}
+:root[data-appearance=dark] .v-c{--od-bg:#121314;--od-surface-subtle:#1c1d20;--od-text:#f2f3f4;--od-text-muted:#c3c6cc;--od-border:#33363b;--od-action-content:#8fb4ff}
+:root[data-appearance=dark] :is(.v-a,.v-b) .btn.primary{background:var(--btn-dark-bg);color:var(--btn-dark-fg);border-color:rgba(255,255,255,.32)}
+:root[data-appearance=dark] .odtop img{box-sizing:content-box;padding:8px 12px;border-radius:8px;background:#fff;color:#161615}
 `
 
 const SCRIPT = `
@@ -409,6 +413,12 @@ else end('error-tpl',false);
 });
 })();
 `
+
+// The mode before the first paint. The store's appearance is not shared with this page, so it counts as `both`:
+// the visitor's saved choice (the key of index.html's boot script), else the system.
+const MODE_SCRIPT = `(function(){var m=null;try{m=window.localStorage.getItem('ordering-appearance')}catch(_){}
+if(m!=='light'&&m!=='dark')m=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+var r=document.documentElement;r.setAttribute('data-appearance',m);r.style.colorScheme=m})()`
 
 // without `weights` no axis is asked: a static family (one weight) would make Google answer 400 to a range
 const fontLink = (family, weights) => `<link href="https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, '+')}${weights ? `:wght@${weights}` : ''}&display=swap" rel="stylesheet">`
@@ -470,6 +480,7 @@ ${stats ? `<ul>${stats}</ul>` : ''}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light">
+<script id="mode">${MODE_SCRIPT}</script>
 <title>${title}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -503,6 +514,9 @@ ${owner}
     `--store:${storeColor}`,
     `--btn-bg:${ok ? storeColor : '#22221f'}`,
     '--btn-fg:#fff',
+    // the neutral button would vanish on the dark page: there it is light
+    `--btn-dark-bg:${color && ok ? color : '#f1f0ec'}`,
+    `--btn-dark-fg:${color && ok ? '#fff' : '#161615'}`,
     // black reads >= 4.5:1 on every color where white does not, the dark gray does not
     `--band-ink:${ok ? '#fff' : '#000'}`,
     `--r:${store.theme?.button_radius || '12px'}`,

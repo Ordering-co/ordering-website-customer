@@ -10,7 +10,6 @@ import { PopoverBody as CartPopoverBody } from '../../components/CartPopover/sty
 import { PopoverPanel } from '../../design-system/components/Popover'
 import { SidebarContent as CartSidebarContent } from '../../components/CartSidebar/styles'
 import { SidebarContent as SidebarMenuContent } from '../../components/SidebarMenu/styles'
-import { Container as SearchProductsLayer, SearchContainer, BusinessProductsListContainer } from '../../components/SearchProducts/styles'
 import { ButtonWrapper as MomentButtons, TimeItem } from '../../components/MomentControl/styles'
 import { Send as ReviewOrderSend } from '../../components/ReviewOrder/styles'
 import { Send as ReviewDriverSend } from '../../components/ReviewDriver/styles'
@@ -122,23 +121,9 @@ describe('a bar shown on a page and in a floating layer', () => {
     ['the cart popover', CartPopoverBody],
     ['the categories popover', (props) => <PopoverPanel variant='arrow' {...props} />],
     ['the cart side panel', CartSidebarContent],
-    ['the side menu', SidebarMenuContent],
-    ['the product search', SearchProductsLayer]
+    ['the side menu', SidebarMenuContent]
   ])('in %s, of the surface', (_, Layer) => {
     const { getByTestId } = renderWith(theme, <Layer><MomentButtons data-testid='bar' /></Layer>)
     expect(layerOf(getByTestId('bar'))).toBe(SURFACE)
-  })
-})
-
-describe('the product search', () => {
-  it('opens over the page: its bar and its results are of the surface', () => {
-    const { getByTestId } = renderWith(theme, (
-      <SearchProductsLayer>
-        <SearchContainer data-testid='bar' />
-        <BusinessProductsListContainer data-testid='results' />
-      </SearchProductsLayer>
-    ))
-    expect(layerOf(getByTestId('bar'))).toBe(SURFACE)
-    expect(layerOf(getByTestId('results'))).toBe(SURFACE)
   })
 })

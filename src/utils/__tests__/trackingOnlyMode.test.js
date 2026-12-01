@@ -8,7 +8,7 @@ describe('isCourierTrackingProject', () => {
   })
 
   it('ignores other projects and missing values', () => {
-    expect(isCourierTrackingProject('luisv4plus')).toBe(false)
+    expect(isCourierTrackingProject('test-project')).toBe(false)
     expect(isCourierTrackingProject('')).toBe(false)
     expect(isCourierTrackingProject(null)).toBe(false)
     expect(isCourierTrackingProject()).toBe(false)

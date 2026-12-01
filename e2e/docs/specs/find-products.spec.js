@@ -22,10 +22,11 @@ const matchingRequests = (requestLog, method, pattern) => requestLog.matched.fil
 )
 
 const waitForMenu = async (page) => {
-  const root = page.locator("[data-doc-section='business-menu']")
+  const root = page.locator("[data-doc-section='business-menu'][data-doc-state]")
   await expect(root).toHaveAttribute('data-doc-state', 'results')
   await expect(root.getByText('Synthetic Market Kitchen')).toBeVisible()
-  await expect(root.locator("[data-doc-section='business-menu-categories']")).toBeVisible()
+  // the categories: tabs under the header on a phone, a list beside the menu from the desktop cut
+  await expect(root.locator("[data-doc-section='business-menu-categories'], [data-doc-section='business-menu-index-list']").first()).toBeVisible()
   await expect(root.locator("[data-doc-section='business-menu-products']")).toHaveAttribute('data-doc-product-count', '3')
   return root
 }
@@ -34,29 +35,22 @@ const categoryTab = (page, id) => page.locator(
   `[data-doc-control='business-category-tab'][data-doc-category-id='${id}']`
 )
 
-const openProductSearch = async (page) => {
-  await page.locator("[data-doc-control='business-product-search-open']:visible").click()
-  const search = page.locator("[data-doc-section='business-product-search']")
-  await expect(search).toBeVisible()
-  await expect(search).toHaveAttribute('data-doc-state', 'ready')
-  return search
-}
+// The store page's own search narrows the menu in place (the search window belongs to the kiosk)
+const searchInput = (root) => root.locator("[data-doc-control='business-product-search-term'] input")
 
-const searchFor = async (search, term) => {
-  const input = search.locator("[data-doc-control='business-product-search-term'] input")
+const searchFor = async (root, term) => {
+  const input = searchInput(root)
   await input.pressSequentially(term, { delay: 25 })
   await expect(input).toHaveValue(term)
-  await expect(search).toHaveAttribute('data-doc-state', 'results')
   return input
 }
 
-const replaceSearchTerm = async (search, term) => {
-  const input = search.locator("[data-doc-control='business-product-search-term'] input")
+const replaceSearchTerm = async (root, term) => {
+  const input = searchInput(root)
   await input.click()
   await input.press('ControlOrMeta+A')
   await input.pressSequentially(term, { delay: 10 })
   await expect(input).toHaveValue(term)
-  await expect(search).toHaveAttribute('data-doc-state', term ? 'results' : 'ready')
   return input
 }
 
@@ -113,57 +107,20 @@ const prepareCapture = async ({ page, capture }) => {
     return
   }
 
-  if (capture.id === 'find-products-category-popover-desktop' || capture.id === 'find-products-category-slide-bar-mobile') {
-    const opener = page.locator("[data-doc-control='business-category-popover-open']")
-    await opener.scrollIntoViewIfNeeded()
-    await opener.click()
-    const variant = capture.id.includes('slide-bar') ? 'bottom-sheet' : 'popover'
-    const panel = page.locator(`[data-doc-section='business-category-popover'][data-doc-variant='${variant}']`)
-    await expect(panel).toBeVisible()
-    await expect(panel.getByText('Bowls', { exact: true })).toBeVisible()
-    await expect(panel.getByText('Drinks', { exact: true })).toBeVisible()
-    if (variant === 'bottom-sheet') {
-      // The close control belongs to the bottom sheet, outside the category list.
-      await expect(page.locator("[data-slot='sheet-content'] [data-slot='dialog-close-button']")).toBeVisible()
-    }
-    return
-  }
-
-  if (capture.id === 'find-products-subcategory-desktop') {
-    await page.locator('#category8311').scrollIntoViewIfNeeded()
-    const filters = root.locator("[data-doc-section='business-subcategory-filters'][data-doc-parent-category-id='8311']")
-    await expect(filters).toBeVisible()
-    const warmBowls = filters.locator("[data-doc-control='business-subcategory-filter'][data-doc-subcategory-id='8313']")
-    const freshBowls = filters.locator("[data-doc-control='business-subcategory-filter'][data-doc-subcategory-id='8314']")
-    await warmBowls.click()
-    await expect(warmBowls).toHaveAttribute('data-doc-active', 'true')
-    await expect(freshBowls).toHaveAttribute('data-doc-active', 'false')
-    const bowls = root.locator('#category8311')
-    await expect(bowls.getByText('Synthetic Market Bowl').first()).toBeVisible()
-    await expect(bowls.getByText('Fixture Jardín Bowl')).toHaveCount(0)
-    return
-  }
-
-  const search = await openProductSearch(page)
+  // (the category popover, its bottom sheet and the subcategory filters belong to the kiosk's menu: the store page's three
+  // designs have the categories as tabs or a list and the search in place)
   if (capture.id.includes('search-results')) {
-    await searchFor(search, 'sparkler')
-    const resultCards = search.locator('.product-card')
-    expect(await resultCards.count()).toBeGreaterThanOrEqual(1)
-    for (let index = 0; index < await resultCards.count(); index += 1) {
-      await resultCards.nth(index).scrollIntoViewIfNeeded()
-    }
-    await expect(search.getByText('Synthetic Citrus Sparkler').first()).toBeVisible()
-    await expect(search.getByText('Synthetic Market Bowl')).toHaveCount(0)
-    await expect(search.getByText('Fixture Grain Bowl')).toHaveCount(0)
+    await searchFor(root, 'sparkler')
+    await expect(root.getByText('Synthetic Citrus Sparkler').first()).toBeVisible()
+    await expect(root.getByText('Synthetic Market Bowl')).toHaveCount(0)
+    await expect(root.getByText('Fixture Grain Bowl')).toHaveCount(0)
     return
   }
 
-  await searchFor(search, 'notfound')
-  const message = 'No products match your filters'
-  await expect(search.getByRole('heading', { name: message, exact: true })).toBeVisible()
-  await expect(search.getByRole('status').filter({ hasText: message })).toHaveText(message)
-  await expect(search.getByText('Try clearing your filters or search.')).toBeVisible()
-  await expect(search.getByRole('button', { name: 'Clear filters' })).toBeVisible()
+  await searchFor(root, 'notfound')
+  await expect(root.getByText('No products match your filters', { exact: true })).toBeVisible()
+  await expect(root.getByText('Try clearing your filters or search.')).toBeVisible()
+  await expect(root.getByRole('button', { name: 'Clear filters' })).toBeVisible()
 }
 
 test.describe('Find products in a business menu documentation', () => {
@@ -191,23 +148,10 @@ test.describe('Find products in a business menu documentation', () => {
       expect(await page.evaluate(() => JSON.stringify({ ...window.localStorage }))).toBe(storageBeforeInteraction)
 
       if (capture.id === 'find-products-search-empty-desktop') {
-        const search = page.locator("[data-doc-section='business-product-search']")
-        await search.getByRole('button', { name: 'Clear filters' }).click()
-        await expect(search).toHaveAttribute('data-doc-state', 'ready')
-        await expect(search.locator("[data-doc-section='business-product-search-results']")).toHaveCount(0)
-        await expect(search.locator("[data-doc-control='business-product-search-term'] input")).toHaveValue('')
-      }
-
-      if (capture.id === 'find-products-category-popover-desktop') {
-        const panel = page.locator("[data-doc-section='business-category-popover'][data-doc-variant='popover']")
-        await panel.getByText('Drinks', { exact: true }).click()
-        await expect(panel).toBeHidden()
-      }
-
-      if (capture.id === 'find-products-category-slide-bar-mobile') {
-        const panel = page.locator("[data-doc-section='business-category-popover'][data-doc-variant='bottom-sheet']")
-        await page.locator("[data-slot='sheet-content'] [data-slot='dialog-close-button']").click()
-        await expect(panel).toHaveCount(0)
+        const root = page.locator("[data-doc-section='business-menu'][data-doc-state]")
+        await root.getByRole('button', { name: 'Clear filters' }).click()
+        await expect(searchInput(root)).toHaveValue('')
+        await expect(root.locator("[data-doc-section='business-menu-products']")).toHaveAttribute('data-doc-product-count', '3')
       }
     })
   }
@@ -257,22 +201,20 @@ test.describe('Find products in a business menu documentation', () => {
     await installNetworkGuard(page, fixture, requestLog)
     await page.goto(manifest.route, { waitUntil: 'domcontentloaded' })
     await disableMotion(page)
-    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu']")
-    await waitForMenu(page)
+    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu'][data-doc-state]")
+    const root = await waitForMenu(page)
     expect(matchingRequests(requestLog, 'GET', catalogPattern)).toHaveLength(1)
 
-    const search = await openProductSearch(page)
+    await replaceSearchTerm(root, 'dressing')
+    await expect(root.getByText('Synthetic Market Bowl').first()).toBeVisible()
+    await expect(root.getByText('Synthetic Citrus Sparkler')).toHaveCount(0)
 
-    await replaceSearchTerm(search, 'dressing')
-    await expect(search.getByText('Synthetic Market Bowl').first()).toBeVisible()
-    await expect(search.getByText('Synthetic Citrus Sparkler')).toHaveCount(0)
+    await replaceSearchTerm(root, 'jardin')
+    await expect(root.getByText('Fixture Jardín Bowl').first()).toBeVisible()
+    await expect(root.getByText('Synthetic Market Bowl')).toHaveCount(0)
 
-    await replaceSearchTerm(search, 'jardin')
-    await expect(search.getByText('Fixture Jardín Bowl').first()).toBeVisible()
-    await expect(search.getByText('Synthetic Market Bowl')).toHaveCount(0)
-
-    await replaceSearchTerm(search, 's')
-    await expect(search.locator('.product-card').first()).toBeVisible()
+    await replaceSearchTerm(root, 's')
+    await expect(root.locator("[data-doc-section='business-menu-products']")).not.toHaveAttribute('data-doc-product-count', '0')
     expect(matchingRequests(requestLog, 'GET', catalogPattern)).toHaveLength(1)
     expect(requestLog.matched.filter((request) => request.url.includes('/business/8301/'))).toHaveLength(0)
     expect(requestLog.matched.filter((request) => request.method !== 'GET')).toHaveLength(0)
@@ -302,12 +244,11 @@ test.describe('Find products in a business menu documentation', () => {
 
     await page.goto(manifest.route, { waitUntil: 'domcontentloaded' })
     await disableMotion(page)
-    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu']")
+    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu'][data-doc-state]")
     const root = await waitForMenu(page)
     await expect.poll(() => matchingRequests(requestLog, 'GET', lazyCategoriesPattern).length).toBe(1)
 
-    const search = await openProductSearch(page)
-    const input = search.locator("[data-doc-control='business-product-search-term'] input")
+    const input = searchInput(root)
     await input.pressSequentially('market', { delay: 10 })
     await expect(input).toHaveValue('market')
     expect(matchingRequests(requestLog, 'GET', lazyProductsPattern)).toHaveLength(0)
@@ -316,7 +257,7 @@ test.describe('Find products in a business menu documentation', () => {
     const requestStartedAt = Date.now()
     await page.clock.fastForward(1)
     await expect.poll(() => matchingRequests(requestLog, 'GET', lazyProductsPattern).length, { timeout: 5000 }).toBe(1)
-    await expect(search.getByText('Synthetic Market Bowl').first()).toBeVisible()
+    await expect(root.getByText('Synthetic Market Bowl').first()).toBeVisible()
     expect(Date.now() - requestStartedAt).toBeGreaterThanOrEqual(180)
     expect(delayedProductRequests).toBe(1)
 
@@ -332,17 +273,13 @@ test.describe('Find products in a business menu documentation', () => {
     expect(JSON.stringify(where)).toContain('name')
     expect(JSON.stringify(where)).toContain('description')
 
-    await search.locator("[data-doc-control='business-product-search-cancel']").click()
-    await expect(search).toHaveCount(0)
     await expect(categoryTab(page, '8312')).toBeVisible()
     await categoryTab(page, '8312').click()
     await expect.poll(() => matchingRequests(requestLog, 'GET', lazyDrinksPattern).length).toBe(1)
     await expect(categoryTab(page, '8312')).toHaveCount(0)
     await expect(root.getByText('Go to all categories')).toBeVisible()
-    const drink = root.locator("[data-doc-section='business-menu-products'] .product-card")
-    await expect(drink).toHaveCount(1)
-    await drink.scrollIntoViewIfNeeded()
-    await expect(drink.getByText('Synthetic Citrus Sparkler')).toBeVisible()
+    await expect(root.locator("[data-doc-section='business-menu-products']")).toHaveAttribute('data-doc-product-count', '1')
+    await expect(root.getByText('Synthetic Citrus Sparkler').first()).toBeVisible()
 
     const categoryRequest = matchingRequests(requestLog, 'GET', lazyDrinksPattern)[0]
     const categoryUrl = new URL(categoryRequest.url, 'https://api.docs.invalid')
@@ -367,11 +304,14 @@ test.describe('Find products in a business menu documentation', () => {
     await installNetworkGuard(page, fixture, requestLog)
     await page.goto('/synthetic-market/bowls?lat=30.2672&lng=-97.7431&order_type=2', { waitUntil: 'domcontentloaded' })
     await disableMotion(page)
-    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu']")
+    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu'][data-doc-state]")
     const root = await waitForMenu(page)
 
     await expect(categoryTab(page, 'all')).toHaveCount(0)
-    await expect(categoryTab(page, '8311')).toHaveAttribute('data-doc-active', 'false')
+    // nothing is filtered or scrolled to: every product is listed and the first tab is the one that is active
+    await expect(root.locator("[data-doc-section='business-menu-products']")).toHaveAttribute('data-doc-product-count', '3')
+    await expect(categoryTab(page, '8312')).toHaveAttribute('data-doc-active', 'false')
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
     await expect(root.getByRole('heading', { name: 'Bowls', level: 2 })).toBeVisible()
     await expect(root.getByRole('heading', { name: 'Drinks', level: 2 })).toBeVisible()
     await expect(page.locator("[data-doc-section='product-customization']")).toHaveCount(0)

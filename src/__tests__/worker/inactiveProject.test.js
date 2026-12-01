@@ -21,12 +21,12 @@ class FakeHTMLRewriter {
 }
 
 const env = {
-  PROJECT: 'chasha',
+  PROJECT: 'example-store',
   INACTIVE_SITE_VISITS_KEY: 'test-visits-key',
   ASSETS: {
     fetch: async (request) => {
       if (new URL(request.url).pathname === '/config.json') {
-        return json(200, { project: 'chasha', app_id: 'a', api: { url: 'https://api.test/', version: 'v400', language: 'en' }, use_project_domain: true })
+        return json(200, { project: 'example-store', app_id: 'a', api: { url: 'https://api.test/', version: 'v400', language: 'en' }, use_project_domain: true })
       }
       return new Response(APP_HTML, { headers: { 'content-type': 'text/html; charset=UTF-8' } })
     }
@@ -34,7 +34,7 @@ const env = {
 }
 
 beforeEach(() => {
-  scenario.current = () => json(200, { error: false, result: { code: 'chasha' } })
+  scenario.current = () => json(200, { error: false, result: { code: 'example-store' } })
   scenario.firstLoad = () => json(200, { error: false, result: { site: { code: 'a' } } })
   scenario.notify = () => json(200, { error: false })
   scenario.storefront = () => json(404, { error: true, result: 'not found' })
@@ -140,14 +140,16 @@ describe('worker with a project blocked for its subscription', () => {
     expect(response.status).toBe(200)
     expect(body).toBe(APP_HTML)
     expect(response.headers.get('retry-after')).toBeNull()
-    // recorded from the worker before implementation notes (dcc7e527) with this same scenario
+    // recorded from the worker before implementation notes (dcc7e527) with this same scenario, plus the referral conditions
+    // the boot i18n now asks for
     // sorted: first_load and the boot i18n requests run at once, their order is not part of the contract
     expect(calledUrls().map((url) => url.replace('https://api.test/v400/en/', '').split('?')[0]).sort()).toEqual([
       '_/current',
-      'chasha/frontends/first_load',
-      'chasha/languages',
-      'chasha/seo/general',
-      'chasha/translations'
+      'example-store/frontends/first_load',
+      'example-store/languages',
+      'example-store/referral_program/conditions',
+      'example-store/seo/general',
+      'example-store/translations'
     ])
     expect(cache.put.mock.calls.map(([request]) => request.url)).toEqual([
       'https://website-marketplace-v26.internal/v6/current?project=_&origin=https%3A%2F%2Fshop.example.com',
@@ -239,7 +241,7 @@ describe('worker with a project blocked for its subscription', () => {
 
     expect(response.status).toBe(503)
     expect(body).toContain('Your free trial has ended')
-    expect(body).toContain('data-endpoint="https://api.test/v400/en/chasha/inactive_site/notify_owner"')
+    expect(body).toContain('data-endpoint="https://api.test/v400/en/example-store/inactive_site/notify_owner"')
     expect(calledUrls().some((url) => url.endsWith('/current'))).toBe(false)
     expect(pageCachePuts()).toEqual([MARK_KEY('https://localhost')])
   })
@@ -310,7 +312,7 @@ describe('worker with a project blocked for its subscription', () => {
     expect(button.hasAttribute('disabled')).toBe(false)
     // the page's own inline script, run against the page's markup
     // eslint-disable-next-line no-new-func
-    new Function(page.querySelector('script').textContent)()
+    new Function(page.querySelector('script:not(#mode)').textContent)()
 
     button.focus()
     button.click()
@@ -338,7 +340,7 @@ describe('a confirmed inactive project outranks the cached active entries', () =
   beforeEach(() => {
     // an in-memory edge cache: presence of keys only (no TTL expiry; the tests drop the mark by hand)
     store = new Map([
-      [CURRENT_KEY, jsonEntry({ __swr: true, storedAt: 0, data: { code: 'chasha' } })], // stale: revalidates in the background
+      [CURRENT_KEY, jsonEntry({ __swr: true, storedAt: 0, data: { code: 'example-store' } })], // stale: revalidates in the background
       [FIRST_LOAD_KEY, jsonEntry({ error: false, result: { site: { code: 'a' } } })]
     ])
     cache.match.mockImplementation(async (request) => store.get(request.url)?.clone())
@@ -371,7 +373,7 @@ describe('a confirmed inactive project outranks the cached active entries', () =
   it('once the mark expires and the API is active again, the app is back', async () => {
     await call('/menu')
     store.delete(MARK_KEY('https://shop.example.com')) // 60 s later
-    scenario.current = () => json(200, { error: false, result: { code: 'chasha' } })
+    scenario.current = () => json(200, { error: false, result: { code: 'example-store' } })
     fetchSpy.mockClear()
 
     const { response, body } = await call('/menu')
@@ -394,7 +396,7 @@ describe('the notify button waits for notify_owner', () => {
     const page = new DOMParser().parseFromString(html, 'text/html')
     document.body.innerHTML = page.body.innerHTML
     // eslint-disable-next-line no-new-func
-    new Function(page.querySelector('script').textContent)()
+    new Function(page.querySelector('script:not(#mode)').textContent)()
     return { button: document.getElementById('notify'), done: document.getElementById('done'), lede: document.getElementById('lede') }
   }
   const notifies = () => fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/inactive_site/notify_owner'))
@@ -820,7 +822,7 @@ describe('the page takes the look of the store', () => {
     const page = new DOMParser().parseFromString(html, 'text/html')
     document.body.innerHTML = page.body.innerHTML
     // eslint-disable-next-line no-new-func
-    new Function(page.querySelector('script').textContent)()
+    new Function(page.querySelector('script:not(#mode)').textContent)()
     const button = document.getElementById('notify')
 
     button.click()

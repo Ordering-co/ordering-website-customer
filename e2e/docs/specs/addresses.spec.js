@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('addresses.manifest')
@@ -169,7 +170,7 @@ const actForCapture = async (page, capture) => {
   }
   if (capture.id === 'addresses-delete-confirm-desktop') {
     await list.locator(`${rowActions('false')} [data-doc-control='address-delete']`).click()
-    await expect(page.locator("[data-doc-section='address-delete-confirmation']")).toContainText('Are you sure')
+    await expect(page.locator("[data-doc-section='address-delete-confirmation']")).toContainText('Delete “Office”?')
   }
 }
 
@@ -179,6 +180,7 @@ const setup = async (page, capture, options = {}) => {
   const browserEvents = { pageErrors: [], failedRequests: [], attachedFrames: [], extraPages: [], orderOptionCountries: [] }
   page.on('pageerror', error => browserEvents.pageErrors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browserEvents.failedRequests.push({ origin: target.origin, pathname: target.pathname })
   })
@@ -282,7 +284,7 @@ test.describe('Saved addresses documentation', () => {
   test('selecting the synthetic Office address persists default and order context exactly once @desktop-chromium', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Private selection assertion runs on desktop only.')
     const runtime = await setup(page, manifest.captures[0], { mutation: 'select-office' })
-    await runtime.list.locator("[data-doc-control='address-item'][data-doc-default='false']").click()
+    await runtime.list.locator("[data-doc-control='address-item'][data-doc-default='false'] [data-doc-control='address-use']").click()
     await expect.poll(() => runtime.requestLog.matched.filter(request => request.method === 'PUT').length).toBe(2)
     const writes = runtime.requestLog.matched.filter(request => request.method === 'PUT')
     expect(writes.map(({ pattern, body }) => ({ pattern, body }))).toEqual([
@@ -333,7 +335,7 @@ test.describe('Saved addresses documentation', () => {
     await runtime.list.locator(`${rowActions('false')} [data-doc-control='address-delete']`).click()
     const confirmation = page.locator("[data-doc-section='address-delete-confirmation']")
     await expect(confirmation).toBeVisible()
-    await confirmation.getByRole('button', { name: 'Accept' }).click()
+    await confirmation.locator("[data-doc-control='address-delete-confirm']").click()
     await expect(runtime.list.locator("[data-doc-control='address-item']")).toHaveCount(1)
     const remove = runtime.requestLog.matched.filter(request => request.method === 'DELETE' && request.pattern === officePattern)
     expect(remove).toHaveLength(1)

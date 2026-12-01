@@ -13,7 +13,7 @@ const glyphOf = (name) => renderToStaticMarkup(<Icon name={name} />).match(/clas
 
 const configState = vi.hoisted(() => ({ configs: { google_maps_api_key: { value: 'maps-key' }, dates_general_format: { value: 'YYYY-MM-DD HH:mm' } } }))
 const interpolation = vi.hoisted(() => vi.fn())
-const apiState = vi.hoisted(() => ({ project: 'luisv4plus' }))
+const apiState = vi.hoisted(() => ({ project: 'test-project' }))
 
 vi.mock('~components/contexts/LanguageContext', () => ({
   useLanguage: () => [{}, (_key, fallback) => fallback]
@@ -91,7 +91,7 @@ const renderLayout = (overrides = {}, extraProps = {}) => renderWithProviders(
 
 describe('OrderTrackingLayout', () => {
   beforeEach(() => {
-    apiState.project = 'luisv4plus'
+    apiState.project = 'test-project'
     interpolation.mockClear()
     window.scrollTo = vi.fn()
   })

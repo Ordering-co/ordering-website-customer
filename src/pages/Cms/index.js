@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useParams, useHistory } from 'react-router-dom'
 import { HelmetTags } from '../../components/HelmetTags'
 
@@ -9,13 +9,17 @@ export const Cms = (props) => {
   const history = useHistory()
   const [helmetMetaTags, setHelmetMetaTags] = useState(null)
 
+  // the tab of the page before does not stay on the next one
+  useEffect(() => setHelmetMetaTags(null), [pageSlug])
+
   const cmsProps = {
     ...props,
     pageSlug,
-    /* the page's SEO title: its h1 when its HTML has none */
+    /* the page's title when the API sent no name */
     pageTitle: helmetMetaTags?.title,
-    onChangeMetaTag: (title, description) => {
-      setHelmetMetaTags({ title, description })
+    /* the tab says the page's SEO title or, without one, its name; the description is its SEO description */
+    onChangeMetaTag: (title, description, page) => {
+      setHelmetMetaTags({ title: title || page?.name || undefined, description })
     },
     handleCmsRedirect: () => {
       history.push('/pages')
@@ -25,7 +29,8 @@ export const Cms = (props) => {
   return (
     <>
       <HelmetTags page='pages' helmetMetaTags={helmetMetaTags} />
-      <CmsController {...cmsProps} />
+      {/* one page at a time: another slug starts its own state (a missing page does not stay on the next one) */}
+      <CmsController key={pageSlug} {...cmsProps} />
     </>
   )
 }

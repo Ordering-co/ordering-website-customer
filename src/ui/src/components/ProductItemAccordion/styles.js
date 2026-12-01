@@ -127,7 +127,10 @@ const AccordionStyled = styled.div`
   .product-info {
     font-family: ${props => themeFontFamily(props.theme, 'body')};
     width: 100%;
+    /* a flex item never shrinks under its content's min-content: a name with a long word kept the column at the whole row's width and pushed the line (and the cart) past the screen */
+    min-width: 0;
     .item-name {
+      overflow-wrap: anywhere;
       ${props => themeText(props.theme, 'body_lg', { props: ['size', 'weight'], weight: 400 })}
       margin: 0;
       display: -webkit-box;
@@ -518,6 +521,8 @@ export const ProductNotAvailable = styled.span`
 
 export const ProductOptionsListUl = styled.ul`
   list-style-type: none;
+  /* an option or topping named with one long word breaks inside the line instead of widening it */
+  overflow-wrap: anywhere;
 
   .suboption {
     margin-left: calc(-1 * ${props => themeSpace(props.theme, 'xl')});

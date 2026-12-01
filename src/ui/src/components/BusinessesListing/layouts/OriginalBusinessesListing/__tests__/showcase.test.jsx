@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { fireEvent, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../../../__tests__/helpers/testUtils'
 import { OriginalBusinessesListing } from '../index'
-import { cssFor, themeWithValues } from '../../../../../styles/__tests__/themeTestUtils'
+import { themeWithValues } from '../../../../../styles/__tests__/themeTestUtils'
 
 vi.mock('react-loading-skeleton/dist/skeleton.css', () => ({}))
 vi.mock('../../../../../../../utils/searchQueryLocation', () => ({
@@ -18,12 +18,9 @@ vi.mock('~ui/utils', () => ({
 vi.mock('../OrdersSection', () => ({
   OrdersSection: () => <div data-testid='orders-section' />
 }))
-vi.mock('~ui/src/components/SearchBar', () => ({
-  SearchBar: ({ placeholder, onSearch, handleCustomEnter }) => (
-    <div>
-      <input data-testid='search' placeholder={placeholder} onChange={(e) => onSearch?.(e.target.value)} />
-      <button type='button' data-testid='search-enter' onClick={() => handleCustomEnter?.()}>enter</button>
-    </div>
+vi.mock('~ui/src/components/SearchScreen', () => ({
+  SearchField: ({ placeholder, onSearch }) => (
+    <input data-testid='search' placeholder={placeholder} onChange={(e) => onSearch?.(e.target.value)} />
   )
 }))
 vi.mock('~ui/src/components/BusinessTypes', () => ({
@@ -184,16 +181,23 @@ const themeOf = (layout, hidden = [], base = {}) => themeWithValues((values) => 
   Object.assign(values.components.business_listing_page.base, { layout, ...base })
   values.pages.business_listing = { footer: null, sections: DEFAULT_ORDER.map((key) => ({ key, visible: !hidden.includes(key) })) }
 })
-const store = (id, extra = {}) => ({ id, name: `Store ${id}`, open: true, featured: false, ...extra })
+const store = (id, extra = {}) => ({ id, name: `Store ${id}`, slug: `store-${id}`, open: true, featured: false, ...extra })
 const setList = (businesses, extra = {}) => {
   listingFixture.current.businessesList = { loading: false, error: null, businesses, fetched: true, ...extra }
 }
 const renderListing = (theme, props = {}) => renderWithProviders(<OriginalBusinessesListing onRedirectPage={vi.fn()} {...props} />, { theme })
-const cardIds = (root) => Array.from(root.querySelectorAll('[data-testid="business-card"]')).map((el) => el.getAttribute('data-id'))
+// the stores of the results in the order they are painted (a name is a heading of the card or the row)
+const storeNames = (root = document) => Array.from(root.querySelectorAll('[data-doc-section="business-list-results"] article h2, [data-doc-section="business-list-results"] article h3, [data-doc-section="business-list-results"] article h4')).map((el) => el.textContent)
+const cardNames = () => Array.from(document.querySelectorAll('[data-featured-card] h2, [data-featured-card] h3, [data-featured-card] h4')).map((el) => el.textContent)
 const heading = (view, name) => view.getByRole('heading', { name })
 const h1s = () => document.querySelectorAll('h1')
 
 const MIXED = [store(1), store(2, { open: false }), store(3, { featured: true }), store(4, { featured: true }), store(5, { enabled: false })]
+
+beforeEach(() => {
+  // the dishes of the cards are asked of the API
+  global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: async () => ({ error: false, result: [] }) }))
+})
 
 describe('store list: showcase', () => {
   beforeEach(() => {
@@ -202,40 +206,30 @@ describe('store list: showcase', () => {
     window.localStorage.setItem('user-customer', JSON.stringify({ id: 99 }))
     listingFixture.current.getBusinesses.mockClear()
     listingFixture.current.businessTypeSelected = null
+    // one page of five: nothing more to load, so the closed stores are shown
+    listingFixture.current.paginationProps = { currentPage: 1, totalPages: 1, pageSize: 12, totalItems: 5 }
     setList(MIXED)
   })
 
-  it('splits the stores: the hero first (once), "Open now", then "Order for later" with its line', () => {
+  it('the featured stores are cards at the top, the rest rows, the closed ones last in "Opens later"; the featured section paints no hero', () => {
     const view = renderListing(themeOf('showcase', ['highest_rated']))
     expect(view.queryByTestId('featured')).toBeNull()
-    const listed = view.container.querySelector('[data-doc-section="business-list-results"]')
-    // the hero is store 3 (the first featured one that is open), a card of the listing, one level under the h1
-    const hero = view.getAllByTestId('business-card').find((el) => el.getAttribute('data-id') === '3')
-    expect(hero).toHaveAttribute('data-from-listing', 'true')
-    expect(hero.firstChild.tagName).toBe('H2')
-    expect(listed.contains(hero)).toBe(false)
-    expect(cardIds(view.container).filter((id) => id === '3')).toHaveLength(1)
-    const groups = Array.from(listed.children)
-    expect(groups.map((group) => group.querySelector('h1, h2').textContent)).toEqual(['Open now', 'Order for later'])
-    expect(cardIds(groups[0])).toEqual(['1', '4'])
-    expect(cardIds(groups[1])).toEqual(['2', '5'])
-    expect(groups[1]).toHaveTextContent('Closed right now. Schedule your order for when they open.')
-    expect(groups[0]).not.toHaveTextContent('Closed right now')
-    // the hero's section has the page's only h1 (its title, for assistive technology), above the
-    // hero's h2; both groups an h2 and h3 cards
-    expect(h1s()).toHaveLength(1)
-    expect(heading(view, 'Top Businesses').tagName).toBe('H1')
-    expect(heading(view, 'Top Businesses').nextSibling).toBe(hero)
-    expect(heading(view, 'Open now').tagName).toBe('H2')
-    expect(groups[0].querySelector('[data-id="1"]').firstChild.tagName).toBe('H3')
-    expect(groups[1].querySelector('[data-id="2"]').firstChild.tagName).toBe('H3')
+    expect(view.queryByText('Top Businesses')).toBeNull()
+    expect(cardNames()).toEqual(['Store 3', 'Store 4'])
+    // the cards, then the rest in the API's order; a store shows once
+    expect(storeNames()).toEqual(['Store 3', 'Store 4', 'Store 1', 'Store 2', 'Store 5'])
+    expect(heading(view, 'Featured').tagName).toBe('H2')
+    expect(heading(view, 'Opens later').tagName).toBe('H2')
+    // the disabled store is closed: not a link, no way to schedule it
+    expect(view.queryByRole('link', { name: 'Store 5' })).toBeNull()
+    expect(heading(view, 'Store 5').closest('article')).toHaveTextContent('Closed (Disabled)')
   })
 
   // the page's headings in document order: the h1 first, and never a level skipped going down
   it.each([
-    ['with a hero', MIXED],
-    ['a hero and one more store', [store(1, { featured: true }), store(2)]],
-    ['without a hero', [store(1), store(2, { open: false })]]
+    ['with cards and rows', MIXED],
+    ['one card and one more store', [store(1, { featured: true }), store(2)]],
+    ['without featured stores', [store(1), store(2, { open: false })]]
   ])('the headings read in order, the h1 first: %s', (_label, businesses) => {
     setList(businesses)
     renderListing(themeOf('showcase', ['highest_rated']))
@@ -245,27 +239,20 @@ describe('store list: showcase', () => {
     levels.forEach((level, index) => index > 0 && expect(level - levels[index - 1]).toBeLessThanOrEqual(1))
   })
 
-  it('a disabled store is closed for the card too', () => {
-    const view = renderListing(themeOf('showcase'))
-    expect(view.container.querySelector('[data-id="5"]')).toHaveAttribute('data-open', 'false')
-    expect(view.container.querySelector('[data-id="4"]')).toHaveAttribute('data-open', 'true')
-  })
-
   it.each([
     ['with the carousel owning the h1', []],
     ['with All Businesses owning the h1', ['highest_rated']]
   ])('exactly one h1 %s', (_label, hidden) => {
-    const view = renderListing(themeOf('showcase', hidden))
+    renderListing(themeOf('showcase', hidden))
     expect(h1s()).toHaveLength(1)
-    view.unmount()
   })
 
   it.each([
-    ['with a hero', MIXED, {}],
+    ['cards and rows', MIXED, {}],
     ['without a featured store', [store(1), store(2, { open: false })], {}],
     ['a featured store that is closed', [store(1), store(2, { open: false, featured: true })], {}],
     ['all closed', [store(1, { open: false }), store(2, { open: false })], {}],
-    ['only the hero', [store(1, { featured: true })], {}],
+    ['only a card', [store(1, { featured: true })], {}],
     ['empty', [], {}],
     ['an error', [], { error: ['boom'] }],
     ['an error with the first page shown', [store(1)], { error: true }],
@@ -276,86 +263,58 @@ describe('store list: showcase', () => {
     expect(h1s()).toHaveLength(1)
   })
 
-  it('all closed: "Order for later" heads the list with the h1', () => {
+  it('all closed: they are in "Opens later" and the page keeps its h1', () => {
     setList([store(1, { open: false }), store(2, { open: false })])
     const view = renderListing(themeOf('showcase', ['highest_rated']))
-    expect(view.queryByRole('heading', { name: 'Open now' })).toBeNull()
-    expect(heading(view, 'Order for later').tagName).toBe('H1')
-    expect(view.container.querySelector('[data-id="1"]').firstChild.tagName).toBe('H2')
+    expect(heading(view, 'Opens later').tagName).toBe('H2')
+    expect(h1s()).toHaveLength(1)
+    expect(storeNames()).toEqual(['Store 1', 'Store 2'])
   })
 
-  it('no featured store open: no hero, the featured section paints nothing', () => {
-    setList([store(1), store(2, { featured: true, open: false })])
+  it('no featured store: a clean list, no block and no request for dishes', () => {
+    setList([store(1), store(2, { open: false })])
     const view = renderListing(themeOf('showcase', ['highest_rated']))
     expect(view.queryByTestId('featured')).toBeNull()
-    expect(cardIds(view.container)).toEqual(['1', '2'])
+    expect(cardNames()).toEqual([])
+    expect(view.queryByRole('heading', { name: 'Featured' })).toBeNull()
+    expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/products'))).toHaveLength(0)
   })
 
-  it('with a category chosen or the featured section hidden there is no hero: the featured store stays in "Open now"', () => {
+  it('with a category chosen or the featured section hidden the featured stores are still the cards of the list', () => {
     listingFixture.current.businessTypeSelected = 7
     const chosen = renderListing(themeOf('showcase', ['highest_rated']))
-    expect(cardIds(chosen.container)).toContain('3')
-    expect(chosen.container.querySelector('[data-id="3"]').closest('[data-doc-section="business-list-results"]')).not.toBeNull()
+    expect(cardNames()).toEqual(['Store 3', 'Store 4'])
     chosen.unmount()
     listingFixture.current.businessTypeSelected = null
-    const hidden = renderListing(themeOf('showcase', ['highest_rated', 'featured']))
-    expect(hidden.container.querySelector('[data-id="3"]').closest('[data-doc-section="business-list-results"]')).not.toBeNull()
+    renderListing(themeOf('showcase', ['highest_rated', 'featured']))
+    expect(cardNames()).toEqual(['Store 3', 'Store 4'])
   })
 
-  it('the first load: skeletons in the "Open now" grid; more pages: skeletons at the end of the last group, where the customer is', () => {
+  it('the first load shows the shape of the page; more pages keep the stores and their dishes', () => {
     setList([], { loading: true, fetched: false })
     const first = renderListing(themeOf('showcase', ['highest_rated']))
-    expect(heading(first, 'Open now').tagName).toBe('H1')
-    expect(first.getAllByTestId('business-skeleton').length).toBeGreaterThan(0)
+    expect(first.container.querySelector('[data-layout="showcase"][aria-busy="true"]')).not.toBeNull()
     first.unmount()
-    setList([store(1), store(2, { open: false })], { loading: true })
-    const more = renderListing(themeOf('showcase', ['highest_rated']))
-    expect(heading(more, 'Open now').parentElement.querySelector('[data-testid="business-skeleton"]')).toBeNull()
-    const later = heading(more, 'Order for later').parentElement
-    expect(Array.from(later.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid')).slice(0, 2)).toEqual(['business-card', 'business-skeleton'])
-    more.unmount()
-    // all closed while more pages load: no empty "Open now" taking the h1
-    setList([store(3, { open: false })], { loading: true })
-    const closed = renderListing(themeOf('showcase', ['highest_rated']))
-    expect(closed.queryByRole('heading', { name: 'Open now' })).toBeNull()
-    expect(heading(closed, 'Order for later').tagName).toBe('H1')
+    setList([store(1), store(2, { featured: true })], { loading: true })
+    renderListing(themeOf('showcase', ['highest_rated']))
+    expect(storeNames()).toEqual(['Store 2', 'Store 1'])
   })
 
-  // computed from the theme: the hero's card spans the content (its side space out), the
-  // line under a group's title is the theme's muted text; two themes
-  it.each([
-    ['lg 24px / muted red', { lg: 24, muted: '#aa0000' }],
-    ['lg 16px / muted green', { lg: 16, muted: '#00aa00' }]
-  ])('hero width and group line follow the theme: %s', (_label, { lg, muted }) => {
-    const theme = themeWithValues((values) => {
-      values.components.business_listing_page.base.layout = 'showcase'
-      values.tokens.color.text_muted = muted
-      values.tokens.space.lg = lg
-    })
-    const view = renderListing(theme)
-    const side = theme.css.tokens.space.lg
-    const hero = view.container.querySelector('[data-id="3"]').parentElement
-    expect(cssFor(hero)).toContain(`margin:0 -${side}`)
-    expect(cssFor(hero)).toContain(`width:calc(100% - 2 * ${side})`)
-    const line = view.getByText('Closed right now. Schedule your order for when they open.')
-    expect(cssFor(line)).toContain(`color:${theme.values.tokens.color.text_muted}`)
-    expect(theme.values.tokens.color.text_muted).toBe(muted)
+  it('mixed keeps the API\'s order outside the cards, with no closed group', () => {
+    const view = renderListing(themeOf('showcase', ['highest_rated'], { closed_stores: 'mixed' }))
+    expect(view.queryByRole('heading', { name: 'Opens later' })).toBeNull()
+    expect(storeNames()).toEqual(['Store 3', 'Store 4', 'Store 1', 'Store 2', 'Store 5'])
   })
 
-  it.each(['grid', 'showcase'])('mixed preserves API order in %s with no closed group', (layout) => {
-    const theme = themeOf(layout, ['highest_rated'], { closed_stores: 'mixed' })
-    const view = renderListing(theme)
-    expect(view.queryByRole('heading', { name: 'Order for later' })).toBeNull()
-    const listed = view.container.querySelector('[data-doc-section="business-list-results"]')
-    expect(cardIds(listed)).toEqual(layout === 'grid' ? ['1', '2', '3', '4', '5'] : ['1', '2', '4', '5'])
-  })
-
-  it('shows the featured badge by default on the hero and featured results, and can turn it off', () => {
+  it('shows the featured badge of the block by default, on the cards and the featured rows, and can turn it off', () => {
+    setList([...[1, 2, 3, 4, 5].map((id) => store(id, { featured: true })), store(6)])
+    const marks = () => within(document.body).queryAllByText('Featured').filter((el) => !/^H\d$/.test(el.tagName))
     const view = renderListing(themeOf('showcase'))
-    expect(view.getAllByText('Featured crown')).toHaveLength(2)
+    // four cards on a desktop width and the fifth featured store as a row
+    expect(marks()).toHaveLength(5)
     view.unmount()
-    const hidden = renderListing(themeOf('showcase', [], { showcase_featured_badge: false }))
-    expect(hidden.queryByText('Featured crown')).toBeNull()
+    renderListing(themeOf('showcase', [], { showcase_featured_badge: false }))
+    expect(marks()).toHaveLength(0)
   })
 
   it('opens the same configured filter shortcuts inside the Sheet only when requested', async () => {
@@ -372,16 +331,17 @@ describe('store list: showcase', () => {
 
   it('the call center keeps the grid', () => {
     const view = renderListing(themeOf('showcase'), { isCustomerMode: true })
-    expect(view.queryByRole('heading', { name: 'Open now' })).toBeNull()
-    expect(view.queryByRole('heading', { name: 'Order for later' })).toBeNull()
+    expect(view.queryByRole('heading', { name: 'Featured' })).toBeNull()
+    expect(view.queryByRole('heading', { name: 'Opens later' })).toBeNull()
     expect(view.getByRole('heading', { name: 'All Businesses' })).toBeInTheDocument()
+    expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/products'))).toHaveLength(0)
   })
 
-  it('the grid theme keeps the carousel and one grid of all the stores', () => {
+  it('the grid theme has no carousel of the featured stores either: they are the first cards, once each', () => {
     const view = renderListing(themeOf('grid'))
-    expect(view.getByTestId('featured')).toBeInTheDocument()
-    expect(view.queryByRole('heading', { name: 'Open now' })).toBeNull()
-    expect(cardIds(view.container)).toEqual(['1', '3', '4', '2', '5'])
+    expect(view.queryByTestId('featured')).toBeNull()
+    expect(view.queryByRole('heading', { name: 'Opens later' })).not.toBeNull()
+    expect(storeNames()).toEqual(['Store 3', 'Store 4', 'Store 1', 'Store 2', 'Store 5'])
   })
 })
 
@@ -411,7 +371,7 @@ describe.each(['grid', 'showcase'])('store list, %s: error and empty states', (l
   it('a later page that fails keeps the stores shown and offers the retry', () => {
     setList([store(1)], { error: true })
     const view = renderListing(themeOf(layout, ['highest_rated']))
-    expect(cardIds(view.container)).toEqual(['1'])
+    expect(storeNames()).toEqual(['Store 1'])
     expect(view.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     // it asks for the next page again, keeping the stores already shown
     fireEvent.click(view.getByRole('button', { name: 'Retry' }))

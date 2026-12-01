@@ -73,6 +73,12 @@ describe('ProductForm with the real OrderContext (implementation notes regressio
     vi.doMock('~components/contexts/SessionContext', () => ({
       useSession: () => React.useContext(SessionCtx)
     }))
+    // a guest adds straight to cart only where the project allows guest checkout
+    vi.doMock('~components/contexts/ConfigContext', async (importOriginal) => {
+      // one value across renders: a new object each time re-runs the provider's effects
+      const value = [{ configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'delivery|pickup' } } }]
+      return { ...(await importOriginal()), useConfig: () => value }
+    })
     vi.doMock('~components/contexts/ApiContext', () => ({
       useApi: () => [{
         project: 'demo',
@@ -108,7 +114,7 @@ describe('ProductForm with the real OrderContext (implementation notes regressio
         return (
           <UIComponent
             productObject={{ product, loading: false, error: null }}
-            business={{ id: 1, name: 'Store', slug: 'mcbonalds' }}
+            business={{ id: 1, name: 'Store', slug: 'demo-store' }}
             handleSave={handleSave}
             handleCreateGuestUser={handleCreateGuestUser}
             actionStatus={actionStatus}
@@ -142,7 +148,7 @@ describe('ProductForm with the real OrderContext (implementation notes regressio
       removeItem: vi.fn()
     }
 
-    const theme = themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'mcbonalds' } })
+    const theme = themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'demo-store' } })
     const { getByRole } = renderWithProviders(
       <SessionProviderMock>
         <OrderProvider strategy={strategy}>

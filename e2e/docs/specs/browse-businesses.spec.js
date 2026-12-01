@@ -18,8 +18,23 @@ const syntheticCategoryImage = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#2563eb"/></svg>'
 )}`
 
+// The listing draws its search and filters from four stores up (a list of three or fewer has no use for
+// them), so the tests that exercise those controls add synthetic stores to the fixture's list.
+const withEnoughStores = (fixture) => {
+  const listing = fixture.routes.find(route => route.pattern === businessesPattern)
+  const kitchen = listing.response.result.find(business => business.slug === 'synthetic-kitchen')
+  listing.response.result.push(...[8104, 8105].map((id, index) => ({
+    ...kitchen,
+    id,
+    name: `Synthetic Market ${index + 1}`,
+    slug: `synthetic-market-${index + 1}`
+  })))
+  listing.response.pagination.total = listing.response.result.length
+}
+
 const loadListingWithSheet = async (page, configure = () => {}) => {
   const fixture = await loadFixture(manifest.fixture)
+  withEnoughStores(fixture)
   fixture.firstLoad.theme.values.components.business_listing_page.base.filters = 'sheet'
   configure(fixture)
   await installFixtureGlobals(page, fixture)
@@ -100,7 +115,7 @@ test('preorder keeps its themed backdrop while filter shortcuts are in a sheet',
   })
   await expect(trigger).toBeVisible()
   const results = page.locator('[data-doc-section=business-list-results]')
-  await results.getByRole('button', { name: 'Fixture Bakery' }).click()
+  await results.getByRole('button', { name: 'Schedule · Fixture Bakery' }).click()
   const preorder = page.locator('[data-doc-section=business-preorder-dialog]')
   await expect(preorder).toBeVisible()
   const backdrop = page.locator('[data-slot=dialog-overlay]')
@@ -179,8 +194,10 @@ test('compact filter chips keep the themed row spacing with a mouse', async ({ p
   expect(row).toEqual({ oneRow: true, height: 24, heights: [24, 24], gap: 8 })
 })
 
-test.describe('Category search spacing', () => {
-  for (const variant of ['images', 'pills', 'hidden-search']) {
+// The page's own section of types is drawn only where the design has no chips of its own: a list of three stores or fewer
+// has no search or filters either , so the fixture's own two stores are the case, and its spacing is to the list.
+test.describe('Category section spacing', () => {
+  for (const variant of ['images', 'pills']) {
     test(`${variant} @mobile-chromium`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'mobile-chromium')
       const fixture = await loadFixture(manifest.fixture)
@@ -196,9 +213,6 @@ test.describe('Category search spacing', () => {
       const sectionGap = variant === 'pills' ? 36 : 24
       if (variant === 'pills') theme.tokens = { space: { xl: sectionGap } }
       theme.components.business_types = { base: { layout } }
-      if (variant === 'hidden-search') {
-        theme.pages.business_listing.sections.push({ key: 'search', visible: false })
-      }
       const requestLog = createRequestLog()
       await installFixtureGlobals(page, fixture)
       await installNetworkGuard(page, fixture, requestLog)
@@ -207,42 +221,54 @@ test.describe('Category search spacing', () => {
       const listing = page.locator("[data-doc-section='businesses-list']")
       const categories = listing.locator('#container')
       const category = categories.getByRole('button', { name: 'Groceries' })
-      const search = listing.getByRole('textbox', { name: 'Search' })
-      const filters = listing.locator("[data-doc-section='business-list-filters']")
       await expect(category).toBeVisible()
       await expect(categories).toHaveAttribute('data-layout', layout)
       if (variant === 'images') {
         const image = category.locator('img')
         await expect(image).toBeVisible()
         await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBeGreaterThan(0)
-      } else if (variant === 'pills') {
+      } else {
         await expect(category.locator('img')).toHaveCount(0)
       }
+      // nothing to search or filter in a list this short, and the types are asked once for the page and its design
+      await expect(listing.getByRole('textbox', { name: 'Search' })).toHaveCount(0)
+      expect(matchingRequests(requestLog, 'GET', businessTypesPattern)).toHaveLength(1)
 
       for (const width of [390, 580, 581, 1200, 1201, 1440]) {
         await page.setViewportSize({ width, height: 844 })
         await expect(listing).toHaveCSS('row-gap', `${sectionGap}px`)
-        if (variant === 'hidden-search') {
-          await expect(search).toHaveCount(0)
-        } else {
-          await expect(search).toBeVisible()
-          const nextSection = width > 1200 ? filters : listing.locator("[data-doc-control='business-list-search']")
-          if (width > 1200) {
-            await expect(filters.getByRole('textbox', { name: 'Search' })).toBeVisible()
-          }
-          await expect.poll(async () => {
-            const categoryBox = await categories.boundingBox()
-            const nextBox = await nextSection.boundingBox()
-            return nextBox && categoryBox && Math.round(nextBox.y - categoryBox.y - categoryBox.height)
-          }).toBeGreaterThanOrEqual(sectionGap - 8)
-        }
-        if (width === 390 && variant !== 'hidden-search') {
-          await testInfo.attach(`category-search-${variant}`, { body: await page.screenshot(), contentType: 'image/png' })
-        }
+        const results = listing.locator('[data-doc-section=business-list-results]')
+        await expect.poll(async () => {
+          const categoryBox = await categories.boundingBox()
+          const nextBox = await results.boundingBox()
+          return nextBox && categoryBox && Math.round(nextBox.y - categoryBox.y - categoryBox.height)
+        }).toBeGreaterThanOrEqual(sectionGap - 8)
       }
+      if (variant === 'images') await testInfo.attach(`category-section-${variant}`, { body: await page.screenshot(), contentType: 'image/png' })
       assertNoUnknownRequests(requestLog)
     })
   }
+
+  // With the controls (four stores or more) the types are chips of the design's own row, the page's section is not drawn
+  // above them
+  test('four stores or more: the types are chips of the listing\'s controls, once @mobile-chromium', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile-chromium')
+    const fixture = await loadFixture(manifest.fixture)
+    withEnoughStores(fixture)
+    const categoriesRoute = fixture.routes.find(route => route.pattern === businessTypesPattern)
+    categoriesRoute.response.result = [{ id: 2, name: 'Groceries', enabled: true, image: null }]
+    const requestLog = createRequestLog()
+    await installFixtureGlobals(page, fixture)
+    await installNetworkGuard(page, fixture, requestLog)
+    await page.goto(manifest.route)
+    await disableMotion(page)
+    const listing = page.locator("[data-doc-section='businesses-list']")
+    const chip = listing.locator('[data-doc-section=business-list-results]').getByRole('button', { name: 'Groceries', exact: true })
+    await expect(chip).toBeVisible()
+    await expect(listing.locator('#container')).toHaveCount(0)
+    await expect(listing.getByRole('button', { name: 'Groceries', exact: true })).toHaveCount(1)
+    expect(matchingRequests(requestLog, 'GET', businessTypesPattern)).toHaveLength(1)
+  })
 })
 
 const matchingRequests = (requestLog, method, pattern) => requestLog.matched.filter(
@@ -253,7 +279,8 @@ const verifyListingQuery = (request, orderType) => {
   const url = new URL(request.url, 'https://api.docs.invalid')
   expect(url.searchParams.get('order_type_id')).toBe(String(orderType))
   expect(url.searchParams.get('page')).toBe('1')
-  expect(url.searchParams.get('page_size')).toBe('25')
+  // the grid asks for 12 stores at a time (`LISTING_PAGE_SIZE`, the list asks 20)
+  expect(url.searchParams.get('page_size')).toBe('12')
   expect(url.searchParams.get('orderBy')).toBe('distance')
   expect(url.searchParams.has('disabled_business')).toBe(false)
   expect(JSON.parse(url.searchParams.get('location'))).toEqual({ lat: 30.2672, lng: -97.7431 })
@@ -271,7 +298,8 @@ const hasSupportingQuery = (request, orderType) => {
 
 const prepareEmptyState = async (page) => {
   const orderTypes = page.locator("[data-doc-section='header-order-types']")
-  await orderTypes.getByRole('tab', { name: 'Pickup' }).click()
+  // the order type is a radio group now (the fixture has only the one pickup type, so there is no menu to open)
+  await orderTypes.getByRole('radio', { name: 'Pickup' }).click()
   await expect(page.locator("[data-doc-section='businesses-list']")).toHaveAttribute('data-doc-state', 'empty')
   // the listing has a location (the query's lat and lng), so it is the empty state of an address
   await expect(page.getByText('No businesses available at this address')).toBeVisible()
@@ -283,11 +311,12 @@ const verifyBusinessStates = async (page) => {
   await expect(kitchen).toHaveCount(1)
   await expect(kitchen).toBeVisible()
   await expect(page.getByText('Fixture Bakery')).toBeVisible()
-  await expect(page.getByText('Preorder')).toBeVisible()
+  // a closed store says when it opens and offers to schedule the order
+  await expect(page.getByRole('button', { name: 'Schedule · Fixture Bakery' })).toBeVisible()
 }
 
 const exerciseClosedBusiness = async (page) => {
-  await page.getByText('Fixture Bakery').click()
+  await page.getByRole('button', { name: 'Schedule · Fixture Bakery' }).click()
   const preorder = page.getByRole('dialog').and(page.locator("[data-doc-section='business-preorder-dialog']"))
   await expect(preorder).toBeVisible()
   await expect(preorder.getByText('Order time')).toBeVisible()
@@ -325,7 +354,7 @@ test.describe('Browse businesses documentation', () => {
           } else if (capture.id.includes('preorder')) {
             await expect.poll(() => matchingRequests(requestLog, 'GET', businessesPattern).length, { timeout: 15000 }).toBeGreaterThanOrEqual(1)
             await verifyBusinessStates(page)
-            await page.getByText('Fixture Bakery').click()
+            await page.getByRole('button', { name: 'Schedule · Fixture Bakery' }).click()
             await expect(page.locator("[data-doc-section='business-preorder-dialog']")).toBeVisible()
           } else {
             await expect.poll(() => matchingRequests(requestLog, 'GET', businessesPattern).length, { timeout: 15000 }).toBeGreaterThanOrEqual(1)

@@ -22,6 +22,16 @@ vi.mock('~ui/src/components/Overlay/overlays', () => ({
 
 const onProductClick = vi.hoisted(() => vi.fn())
 
+// what the card reads of the config and of the cart (the defaults are the
+// shared test setup's: no settings, an empty cart)
+const world = vi.hoisted(() => ({ configs: {}, carts: {} }))
+vi.mock('~components/contexts/ConfigContext', () => ({
+  useConfig: () => [{ configs: world.configs }]
+}))
+vi.mock('~components/contexts/OrderContext', () => ({
+  useOrder: () => [{ options: { type: 1 }, carts: world.carts }, { refreshOrderOptions: vi.fn() }]
+}))
+
 vi.mock('~components/components/SingleProductCard', () => ({
   SingleProductCard: ({ UIComponent, ...rest }) => (
     <UIComponent
@@ -57,6 +67,54 @@ describe('SingleProductCard', () => {
     const imgs = Array.from(container.querySelectorAll('img'))
     expect(imgs.filter((img) => img.getAttribute('alt') === 'Spicy')).toHaveLength(0)
     imgs.forEach((img) => expect(img.hasAttribute('alt')).toBe(true))
+  })
+})
+
+// max_product_amount arrives as { key, value }: the card is sold out when the
+// cart already holds the most it accepts . Read as the object, it
+// was NaN and the setting never limited anything.
+describe('SingleProductCard: max_product_amount', () => {
+  const inCart = (quantity) => ({ 1: { products: [{ id: productFixture.id, quantity }] } })
+  const setting = (value) => ({ max_product_amount: { key: 'max_product_amount', value } })
+  afterEach(() => { world.configs = {}; world.carts = {} })
+
+  const soldOut = (product = productFixture) => {
+    const { queryByText, unmount } = renderWithProviders(<SingleProductCard product={product} />)
+    const shown = !!queryByText('Sold out')
+    unmount()
+    return shown
+  }
+
+  it('the setting limits the product: sold out once the cart holds that many', () => {
+    world.configs = setting('5')
+    world.carts = inCart(5)
+    expect(soldOut()).toBe(true)
+  })
+
+  it('and not before: one under the setting is still on sale', () => {
+    world.configs = setting('5')
+    world.carts = inCart(4)
+    expect(soldOut()).toBe(false)
+  })
+
+  it('without the setting the limit is 100', () => {
+    world.carts = inCart(99)
+    expect(soldOut()).toBe(false)
+    world.carts = inCart(100)
+    expect(soldOut()).toBe(true)
+  })
+
+  it('a value that is not a number is the 100 too', () => {
+    world.configs = setting('many')
+    world.carts = inCart(99)
+    expect(soldOut()).toBe(false)
+  })
+
+  it('the lower inventory rules over the setting', () => {
+    world.configs = setting('50')
+    world.carts = inCart(3)
+    expect(soldOut({ ...productFixture, inventoried: true, quantity: 3 })).toBe(true)
+    expect(soldOut({ ...productFixture, inventoried: true, quantity: 4 })).toBe(false)
   })
 })
 

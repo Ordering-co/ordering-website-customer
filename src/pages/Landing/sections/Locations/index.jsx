@@ -1,28 +1,29 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useTheme } from 'styled-components'
 import { useHistory } from 'react-router-dom'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useSite } from '~components/contexts/SiteContext'
+import { useUtils } from '~components/contexts/UtilsContext'
 import { getDateTimeFormats } from '~components/utils/configHelpers'
 import { Button } from '~ui/src/design-system/components/Button'
 import { Dot } from '~ui/src/design-system/components/Dot'
-import { StaticMap } from '~ui/src/components/StaticMap'
+import { Icon } from '~ui/src/design-system/components/Icon'
 import { slotButtonOptions } from '~/utils/themeGroups'
-import { isFullWebsite } from '~/utils/siteSettings'
-import { singleStorePath } from '~/utils/singleStore'
+import { LOCATIONS_PATH } from '../../../Locations/locationsRoutes'
 import { goTo } from '../../chrome/navigate'
 import { useFranchiseStores } from '../../useFranchiseStores'
+import { storeOrderPath } from '../FranchiseHome/storeEntry'
 import { LandingSection, LandingSkeleton } from '../shared/LandingSection'
 import { ErrorBox, Muted } from '../shared/styles'
-import { locationsMapSources } from './map'
-import { statusLine } from './status'
-import { Action, Address, Card, Cards, MapBox, Status, StoreName } from './styles'
+import { acceptsOnlineOrders, callHref } from './orderingMode'
+import { preorderLabel, statusLine } from './status'
+import { Action, Address, Card, Cards, Distance, PhoneOnly, Status, StoreName } from './styles'
 
 // the clock of the statuses moves on without a reload
 const STATUS_REFRESH_MS = 60 * 1000
 
-const useNow = () => {
+export const useNow = () => {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), STATUS_REFRESH_MS)
@@ -31,46 +32,77 @@ const useNow = () => {
   return now
 }
 
-const StoreCard = ({ store, now, timeFormat, path, onNavigate, t }) => {
+// only the nearest stores have a distance: the others do not need the project's units
+const DistanceLine = ({ km }) => {
+  const [{ parseDistance }] = useUtils()
+  return <Distance>{parseDistance(km)}</Distance>
+}
+
+/**
+ * The card of a store: its name, address, whether it is open now (and until/from when, in its own zone) and the way
+ * to order from it. A store that takes phone orders only (`online_ordering === false`, orderingMode.js) has no order
+ * link: its Call button (when it has a phone) and a quiet "Phone orders only". `distance` (km) is the nearest
+ * stores' line; `idPrefix` keeps the ids of two lists of cards on one page apart; `titleAs` is the level of the store's
+ * name (`h3` under a section's h2, `h2` in a hero that has only the h1 above).
+ */
+export const StoreCard = ({ store, now, timeFormat, path, onNavigate, t, distance, idPrefix = 'landing-locations-store', titleAs = 'h3' }) => {
   const theme = useTheme()
   const status = statusLine(store, { now, timeFormat, t })
-  const nameId = `landing-locations-store-${store.id}`
+  const nameId = `${idPrefix}-${store.id}`
   const linkId = `${nameId}-order`
-  // no schedule, nothing to say about it: the store is ordered from as it is
-  const preorder = status ? !status.open : false
+  const online = acceptsOnlineOrders(store)
+  const call = online ? null : callHref(store)
   return (
     <Card>
-      <StoreName id={nameId}>{store.name}</StoreName>
+      <StoreName as={titleAs} id={nameId}>{store.name}</StoreName>
       {store.address && <Address>{store.address}</Address>}
+      {Number.isFinite(distance) && <DistanceLine km={distance} />}
       {status && (
         <Status>
-          <Dot color={status.open ? 'success' : 'muted'} />
+          <Dot color={status.open ? 'success' : 'danger'} />
           {status.text}
         </Status>
       )}
       <Action>
-        {/* components.business_card.slots.cta; the store's name is part of the link's name: three "Order here" would not tell them apart */}
-        <Button
-          {...slotButtonOptions(theme, 'business_card', 'cta', { color: 'secondary' })}
-          nativeButton={false}
-          render={<a id={linkId} href={path} onClick={onNavigate} aria-labelledby={`${linkId} ${nameId}`} />}
-        >
-          {preorder ? t('PREORDER', 'Preorder') : t('LANDING_ORDER_HERE', 'Order here')}
-        </Button>
+        {online
+          ? (
+        // components.business_card.slots.cta; the store's name is part of the link's name: three "Order here" would not tell them apart
+            <Button
+              {...slotButtonOptions(theme, 'business_card', 'cta', { color: 'secondary' })}
+              nativeButton={false}
+              render={<a id={linkId} href={path} onClick={onNavigate} aria-labelledby={`${linkId} ${nameId}`} />}
+            >
+              {preorderLabel(t, status) ?? t('LANDING_ORDER_HERE', 'Order here')}
+            </Button>
+            )
+          : (
+            <>
+              {call && (
+                <Button
+                  {...slotButtonOptions(theme, 'business_card', 'cta', {})}
+                  color='neutral'
+                  appearance='outline'
+                  nativeButton={false}
+                  render={<a id={linkId} href={call} aria-labelledby={`${linkId} ${nameId}`} />}
+                >
+                  <Icon name='phone' />
+                  {t('ORDER_VIEW_CALL', 'Call')}
+                </Button>
+              )}
+              <PhoneOnly><Icon name='phone' />{t('LANDING_PHONE_ORDERS_ONLY', 'Phone orders only')}</PhoneOnly>
+            </>
+            )}
       </Action>
     </Card>
   )
 }
 
 /**
- * "Our locations" of a franchise's marketing page: a card per store (name, address, whether it is open now
- * and until/from when, in its own time zone, and the way to order from it) and, under them, one map with all
- * the stores. The status comes from each store's schedule and zone (status.js); a store without schedule
- * shows only its address. Loading is its skeleton, a failed read of the stores is a message with a retry,
- * and a franchise with no stores draws nothing.
+ * The cards of a franchise's stores for the page's clock, project time format and site: `cardOf(store, extra)` is a
+ * `StoreCard` whose link is the store's own address (`storeOrderPath`); `extra` is the card's own props (`distance`,
+ * `idPrefix`). Both lists of cards of a page (all the locations, the nearest ones) are made with it.
  */
-export const LocationsSection = () => {
-  const { data: stores, loading, error, retry } = useFranchiseStores()
+export const useStoreCards = () => {
   const [, t] = useLanguage()
   const [{ configs }] = useConfig()
   const [{ site }] = useSite()
@@ -78,12 +110,51 @@ export const LocationsSection = () => {
   const theme = useTheme()
   const now = useNow()
   const timeFormat = getDateTimeFormats(configs?.dates_general_format?.value).timeFormat
-  const sources = useMemo(
-    () => locationsMapSources(theme, stores, configs),
-    [theme, stores, configs?.use_alternative_to_google_maps?.value, configs?.google_maps_api_key?.value, configs?.map_box_token?.value]
-  )
+  return (store, extra) => {
+    const path = storeOrderPath(theme, site, store)
+    return <StoreCard key={store.id} store={store} now={now} timeFormat={timeFormat} path={path} onNavigate={goTo(history, path)} t={t} {...extra} />
+  }
+}
 
-  const title = t('LANDING_OUR_LOCATIONS', 'Our locations')
+/** A store's status line (`statusLine`: "Open · until 9:00 pm") for the page's clock and the project's time format. */
+export const useStatusLine = () => {
+  const [, t] = useLanguage()
+  const [{ configs }] = useConfig()
+  const now = useNow()
+  const timeFormat = getDateTimeFormats(configs?.dates_general_format?.value).timeFormat
+  return (store) => statusLine(store, { now, timeFormat, t })
+}
+
+export { Cards }
+
+/**
+ * "See all locations", the link to the `/locations` page (the list with the map: the home paints none, a map costs a request
+ * per visit). `Section` bands take it as their `action`.
+ */
+export const SeeAllLocations = () => {
+  const [, t] = useLanguage()
+  const history = useHistory()
+  return (
+    <Button appearance='link' nativeButton={false} render={<a href={LOCATIONS_PATH} onClick={goTo(history, LOCATIONS_PATH)} />}>
+      {t('LANDING_SEE_ALL_LOCATIONS', 'See all locations')}
+      <Icon name='arrowRight' />
+    </Button>
+  )
+}
+
+/**
+ * "Our locations" of a franchise's marketing page: a card per store (StoreCard), with no map (it would cost a request per
+ * visit: `/locations` has it, "See all locations"). The status comes from each store's schedule and zone (status.js); a store without schedule
+ * shows only its address. Loading is its skeleton, a failed read of the stores is a message with a retry,
+ * and a franchise with no stores draws nothing. `title` and `description` are the brand home's own ("Pick your
+ * …"); the section is `landing-locations` either way, so the header's "Our locations" link finds it.
+ */
+export const LocationsSection = ({ title: customTitle, description: customDescription } = {}) => {
+  const { data: stores, loading, error, retry } = useFranchiseStores()
+  const [, t] = useLanguage()
+  const cardOf = useStoreCards()
+
+  const title = customTitle || t('LANDING_OUR_LOCATIONS', 'Our locations')
   if (!stores) {
     if (loading) return <LandingSkeleton name='locations' tone='alt' items={3} min='30ch' ratio='3 / 2' />
     if (!error) return null
@@ -99,19 +170,10 @@ export const LocationsSection = () => {
   if (!stores.length) return null
 
   return (
-    <LandingSection name='locations' title={title} description={t('LANDING_LOCATIONS_SUBTITLE', 'Pick the one closest to you.')} tone='alt'>
+    <LandingSection name='locations' title={title} description={customDescription || t('LANDING_LOCATIONS_SUBTITLE', 'Pick the one closest to you.')} tone='alt' action={<SeeAllLocations />}>
       <Cards>
-        {stores.map((store) => {
-          const path = singleStorePath(site, store.slug, { fullWebsite: isFullWebsite(theme) })
-          return <StoreCard key={store.id} store={store} now={now} timeFormat={timeFormat} path={path} onNavigate={goTo(history, path)} t={t} />
-        })}
+        {stores.map((store) => cardOf(store))}
       </Cards>
-      <StaticMap
-        sources={sources}
-        alt={t('LANDING_LOCATIONS_MAP', 'Map of our locations')}
-        loading='lazy'
-        wrap={(map) => <MapBox>{map}</MapBox>}
-      />
     </LandingSection>
   )
 }

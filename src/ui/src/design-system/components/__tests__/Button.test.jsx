@@ -389,6 +389,14 @@ describe('Button', () => {
     expect(button.querySelector('svg')).toBeTruthy()
     expect(button.querySelector('.ui\\:truncate').textContent).toBe(' Add to cart')
   })
+
+  it('a multiline button wraps its label instead of ending it in an ellipsis', () => {
+    const { getByRole } = draw(<Button layout='multiline'><Icon name='bag' /> Message the store</Button>)
+    const button = getByRole('button')
+    expect(button).toHaveClass('ui:whitespace-normal')
+    expect(button.querySelector('.ui\\:truncate')).toBeNull()
+    expect(button).toHaveTextContent('Message the store')
+  })
 })
 
 describe('Button: the icon shape', () => {
@@ -908,7 +916,6 @@ describe('R2-A-B2 sending works for every Button appearance', () => {
     expect(button).not.toHaveClass('ui:opacity-50')
   })
 
-
   // a stop of a slider (the distance or the time to choose): the mark of components.slider
   it.each([defaults, grill])('a slider stop is the mark of components.slider, the active one in its color and bold (%#)', (theme) => {
     const slider = componentVars(theme, 'slider')
@@ -947,5 +954,4 @@ describe('R2-A-B2 sending works for every Button appearance', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
     expect(getByRole('button')).toHaveClass('ui:pointer-coarse:after:min-h-[44px]')
   })
-
 })

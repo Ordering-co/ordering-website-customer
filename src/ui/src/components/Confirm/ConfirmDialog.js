@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useLanguage } from '~components/contexts/LanguageContext'
-import { getTraduction } from '~ui/utils'
+import { translateKey } from '~ui/utils'
 import { Button } from '~ui/src/design-system/components/Button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '~ui/src/design-system/components/Dialog'
 import { useModalLayer } from '~ui/src/components/Overlay/useModalLayer'
 import { PopupContent } from './styles'
 
-// A list item is a text or the API's { code, message }; one with no text is not shown
-const itemText = (item) => {
+// A list item is a text or the API's { code, message }; one with no text is not shown. It is translated with the `t` of the
+// dialog's own hook: a hook per item would change the order of the dialog's hooks with the messages it is given.
+const itemText = (t, item) => {
   const raw = typeof item === 'string' ? item : item?.message
-  return typeof raw === 'string' && raw.trim() ? getTraduction(raw) : null
+  return typeof raw === 'string' && raw.trim() ? translateKey(t, raw) : null
 }
 
 /**
@@ -48,8 +49,8 @@ export const ConfirmDialog = (props) => {
   // a text, a list of them, or one { code, message }
   const text = typeof content === 'string' && content.trim() ? content : null
   const items = Array.isArray(content)
-    ? content.map(itemText).filter(Boolean)
-    : content && typeof content === 'object' ? [itemText(content)].filter(Boolean) : null
+    ? content.map((item) => itemText(t, item)).filter(Boolean)
+    : content && typeof content === 'object' ? [itemText(t, content)].filter(Boolean) : null
   const showsList = items?.length > 0 || (items && links?.length > 0)
   // implementation notescontent was given and there is nothing to read in it (nor children): an alert is never only a title
   const isEmpty = content !== undefined && !text && !showsList && React.Children.toArray(children).length === 0
@@ -78,7 +79,8 @@ export const ConfirmDialog = (props) => {
           )}
           {children}
         </PopupContent>
-        {/* no empty row of actions (only a close) under the content */}
+        {/* no empty row of actions (only a close) under the content; the two actions share the width, and a label that
+            does not fit beside the other goes under it, never cut */}
         {(onCancel || onAccept) && (
           <DialogFooter>
             {onCancel && <Button color='neutral' appearance='outline' size='md' onClick={() => onCancel()}>{cancelText || t('CANCEL', 'Cancel')}</Button>}

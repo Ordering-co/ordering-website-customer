@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { defaultTheme, themeWithValues } from '../../../../../styles/__tests__/themeTestUtils'
+import { schemaDefault, schemaOptions } from '~/utils/themeSchema'
 import { businessListingLayout, groupShowcase } from '../listingLayout'
 
 const withLayout = (layout) => themeWithValues((values) => {
@@ -7,15 +8,68 @@ const withLayout = (layout) => themeWithValues((values) => {
 })
 
 describe('businessListingLayout', () => {
-  it('the theme without a choice is the grid, and showcase is the one it can choose', () => {
-    expect(businessListingLayout(defaultTheme)).toBe('grid')
-    expect(businessListingLayout(withLayout('grid'))).toBe('grid')
+  it('the theme without a choice is the featured showcase', () => {
+    expect(businessListingLayout(defaultTheme)).toBe('showcase')
     expect(businessListingLayout(withLayout('showcase'))).toBe('showcase')
   })
 
-  it('a value it does not know is the grid', () => {
-    expect(businessListingLayout(withLayout('carousel'))).toBe('grid')
-    expect(businessListingLayout(withLayout(null))).toBe('grid')
+  it('a list or a grid a store saved is kept', () => {
+    expect(businessListingLayout(withLayout('list'))).toBe('list')
+    expect(businessListingLayout(withLayout('grid'))).toBe('grid')
+  })
+
+  it('a value it does not know, or none, is the showcase', () => {
+    expect(businessListingLayout(withLayout('carousel'))).toBe('showcase')
+    expect(businessListingLayout(withLayout(null))).toBe('showcase')
+    expect(businessListingLayout(withLayout(undefined))).toBe('showcase')
+  })
+
+  // the engine completes a stored theme before the code reads it, so a value the code does not know never gets
+  // here; the fallback is for a theme read as it is (nothing completed it), and is the default all the same
+  const raw = (base) => ({ values: { components: { business_listing_page: { base } } } })
+
+  it('read as it is, a theme without the key or with a value this code does not know is the showcase', () => {
+    expect(businessListingLayout(raw({}))).toBe('showcase')
+    expect(businessListingLayout(raw({ layout: 'carousel' }))).toBe('showcase')
+    expect(businessListingLayout(raw({ layout: null }))).toBe('showcase')
+    expect(businessListingLayout(raw({ layout: '' }))).toBe('showcase')
+  })
+
+  it('read as it is, a saved list or grid is kept', () => {
+    expect(businessListingLayout(raw({ layout: 'list' }))).toBe('list')
+    expect(businessListingLayout(raw({ layout: 'grid' }))).toBe('grid')
+    expect(businessListingLayout(raw({ layout: 'showcase' }))).toBe('showcase')
+  })
+
+  it('the schema default and the fallback are the same design', () => {
+    expect(schemaDefault('components.business_listing_page.base.layout')).toBe('showcase')
+    expect(schemaOptions('components.business_listing_page.base.layout')).toEqual(['list', 'grid', 'showcase'])
+  })
+})
+
+// Development only: `?listing_layout=` forces a design (the condition is `import.meta.env.DEV`, which the build
+// replaces with false).
+describe('the dev query parameter', () => {
+  afterEach(() => window.history.replaceState({}, '', '/'))
+  const at = (search) => window.history.replaceState({}, '', `/${search}`)
+
+  it('forces each design over what the theme says', () => {
+    for (const forced of ['list', 'grid', 'showcase']) {
+      at(`?listing_layout=${forced}`)
+      expect(businessListingLayout(withLayout('grid'))).toBe(forced)
+      expect(businessListingLayout(withLayout('showcase'))).toBe(forced)
+    }
+  })
+
+  it('a value it does not know is ignored: the theme decides', () => {
+    at('?listing_layout=carousel')
+    expect(businessListingLayout(withLayout('showcase'))).toBe('showcase')
+    expect(businessListingLayout(withLayout(null))).toBe('showcase')
+  })
+
+  it('without the parameter the theme decides', () => {
+    at('')
+    expect(businessListingLayout(withLayout('grid'))).toBe('grid')
   })
 })
 

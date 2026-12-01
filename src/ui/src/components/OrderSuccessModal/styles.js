@@ -1,4 +1,5 @@
 import styled, { css } from 'styled-components'
+import { logoPlateCss } from '~ui/src/styles/Logo'
 import { themeDropShadow, themeIconSize, themeRadius, themeShadow, themeSpace } from '~/utils/themeTokens'
 
 export const Container = styled.div`
@@ -74,6 +75,7 @@ export const OrderItem = styled.div`
       width: ${props => themeIconSize(props.theme, 'md')};
       height: ${props => themeIconSize(props.theme, 'md')};
       border-radius: ${props => themeRadius(props.theme, 'xs')};
+      ${props => logoPlateCss(props.theme)}
     }
   }
 `

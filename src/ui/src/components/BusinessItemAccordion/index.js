@@ -61,6 +61,8 @@ export const BusinessItemAccordion = (props) => {
     isInCartGroup,
     isGiftCart,
     forceHideBusiness,
+    defaultOpen,
+    hideBusinessName,
     cartReservation,
     hasNoReservation,
     showUpsellingInBusinessInfo,
@@ -81,7 +83,8 @@ export const BusinessItemAccordion = (props) => {
     const { shape, ...options } = slotButtonOptions(theme, 'cart', slot, defaults)
     return options
   }
-  const [setActive, setActiveState] = useState('')
+  // `defaultOpen`: a store with products and open starts with them on screen
+  const [setActive, setActiveState] = useState(() => (defaultOpen && !isClosed && isProducts ? 'active' : ''))
   const [setHeight] = useState('0px')
   const [cartProductUpdated, setCartProductUpdated] = useState(null)
   const isBusinessChangeEnabled = configs?.cart_change_business_validation?.value === '1'
@@ -131,7 +134,7 @@ export const BusinessItemAccordion = (props) => {
   }
 
   // the pieces of the cart's header the theme hides (visibility.cart.*)
-  const showBusinessName = themeVisible(theme, 'cart.business_name')
+  const showBusinessName = themeVisible(theme, 'cart.business_name') && !hideBusinessName
   const showGoToStore = themeVisible(theme, 'cart.go_to_store')
   const showClearCart = themeVisible(theme, 'cart.clear')
   const showClosedClearCart = showClearCart && !!isProducts && !isCartPending

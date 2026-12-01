@@ -239,6 +239,24 @@ export const nextOpening = (schedule, timezone, now) => {
 }
 
 /**
+ * the next instant (ms) the ASAP open/closed state of the business changes after `now`: the close of the
+ * lapse running now when it is open (`today`), else its next opening (`schedule`). `null` when it cannot tell (no
+ * schedule, no running lapse while open, nothing opens in a week): the page then only revalidates on return.
+ */
+export const nextScheduleChange = (business, now = Date.now()) => {
+  if (!business?.id) return null
+  try {
+    if (business.open) {
+      const lapse = business.today?.enabled && findCurrentLapse(business.today.lapses, business.timezone, now)
+      return lapse ? todayLapseRange(lapse, business.timezone, now).to.valueOf() : null
+    }
+    return nextOpening(business.schedule, business.timezone, now)?.instant.valueOf() ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Whether `moment` (the order's local-storage format, 'YYYY-MM-DD HH:mm:ss'
  * UTC) is a real scheduled instant, not the ASAP placeholder — the same check
  * BusinessAndProductList's own `isValidMoment` uses before sending it as a

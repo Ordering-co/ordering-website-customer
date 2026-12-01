@@ -13,6 +13,8 @@ import { useConfig } from '~components/contexts/ConfigContext'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { useOrder } from '~components/contexts/OrderContext'
 import { OrderTypeControl } from '~components/components/OrderTypeControl'
+import { ORDER_TYPE_GROUPS, filterAllowedOrderTypes, narrowToStoreTypes, orderTypeDefinitions, orderTypesAllowedFromConfigs } from '~/utils/orderTypes'
+import { useStoreOrderTypes } from '~ui/src/hooks/useStoreOrderTypes'
 
 import { OrderIcon } from './OrderIcon'
 import { Spinner } from '~ui/src/styles/Spinner'
@@ -20,10 +22,10 @@ import { Radio, RadioGroup } from '~ui/src/design-system/components/Radio'
 import { SelectContent, SelectItem, SelectRoot, SelectTrigger, SelectValue } from '~ui/src/design-system/components/Select'
 import { slotTabsOptions } from '~ui/src/design-system/components/tabs-bar'
 
-// With more than two order types the tabs are two groups, a dropdown when
-// the group has more than one: delivery (and catering delivery), and the
-// ones picked up (and catering pickup, reservation)
-const ORDER_TYPE_GROUPS = [[1, 7], [2, 3, 4, 5, 8, 9]]
+// With more than two order types the tabs are the groups of ORDER_TYPE_GROUPS,
+// a dropdown when the group has more than one: delivery (and catering
+// delivery), and the ones that need no delivery address (picked up, eat in,
+// curbside, drive thru, seat delivery, catering pickup, reservation).
 
 // The icon of each order type: the tabs, the rich listbox (this component's
 // group dropdown and OrderContextUI's quick switch) all share it. All
@@ -36,6 +38,7 @@ export const ORDER_TYPE_ICONS = {
   3: 'shop',
   4: 'carFront',
   5: 'car',
+  6: 'armchair',
   7: 'truckOutline',
   8: 'bag',
   9: 'calendar'
@@ -44,21 +47,14 @@ export const ORDER_TYPE_ICONS = {
 // The order types this control knows by default (a caller's own
 // `orderTypes` prop replaces it); OrderContextUI's quick switch (the cart
 // line, the narrow checkout fallback) reuses it so every surface describes
-// the same types the same way.
-export const defaultOrderTypes = (t) => [
-  { value: 1, text: t('DELIVERY', 'Delivery'), description: t('ORDERTYPE_DESCRIPTION_DELIVERY', 'We bring your order to your door'), icon: ORDER_TYPE_ICONS[1] },
-  { value: 2, text: t('PICKUP', 'Pickup'), description: t('ORDERTYPE_DESCRIPTION_PICKUP', 'Order ahead and pick it up at the store'), icon: ORDER_TYPE_ICONS[2] },
-  { value: 3, text: t('EAT_IN', 'Eat in'), description: t('ORDERTYPE_DESCRIPTION_EATIN', 'Order ahead and enjoy it at the restaurant'), icon: ORDER_TYPE_ICONS[3] },
-  { value: 4, text: t('CURBSIDE', 'Curbside'), description: t('ORDERTYPE_DESCRIPTION_CURBSIDE', 'We bring your order out to your car'), icon: ORDER_TYPE_ICONS[4] },
-  { value: 5, text: t('DRIVE_THRU', 'Drive thru'), description: t('ORDERTYPE_DESCRIPTION_DRIVETHRU', 'Pick up your order without leaving your car'), icon: ORDER_TYPE_ICONS[5] },
-  { value: 7, text: t('CATERING_DELIVERY', 'Catering Delivery'), description: t('ORDERTYPE_DESCRIPTION_CATERING_DELIVERY', 'Food for groups, delivered to your event'), icon: ORDER_TYPE_ICONS[7] },
-  { value: 8, text: t('CATERING_PICKUP', 'Catering Pickup'), description: t('ORDERTYPE_DESCRIPTION_CATERING_PICKUP', 'Food for groups, ready for you to pick up'), icon: ORDER_TYPE_ICONS[8] },
-  { value: 9, text: t('RESERVATION', 'Reservation'), description: t('ORDERTYPE_DESCRIPTION_RESERVATION', 'Book a table in advance'), icon: ORDER_TYPE_ICONS[9] }
-]
+// the same types the same way. Names and descriptions are the shared
+// definitions' (`~/utils/orderTypes`); which of them show is the site's
+// `order_types_allowed`, narrowed to the chosen store's menus .
+export const defaultOrderTypes = (t) => orderTypeDefinitions(t).map((type) => ({ ...type, icon: ORDER_TYPE_ICONS[type.value] }))
 
-const orderTypeControllerProps = (t, configState, props) => ({
+const orderTypeControllerProps = (t, configState, props, storeTypes) => ({
   ...props,
-  configTypes: configState?.configs?.order_types_allowed?.value?.split('|').map((value) => Number(value)) || [],
+  configTypes: narrowToStoreTypes(orderTypesAllowedFromConfigs(configState?.configs), storeTypes),
   orderTypes: props.orderTypes || defaultOrderTypes(t)
 })
 
@@ -133,7 +129,7 @@ export const AddressOrderTypeUI = (props) => {
   const loading = !!orderState?.loading
   const [pendingValue, setPendingValue] = useState(null)
 
-  const orderTypesAllowed = orderTypes && (configTypes ? orderTypes.filter(type => configTypes?.includes(type.value)) : orderTypes)
+  const orderTypesAllowed = filterAllowedOrderTypes(orderTypes, configTypes)
   // no order type to choose (the configuration still loading, or none
   // allowed): no tabs at all, not an empty box
   const hasOrderTypes = orderTypesAllowed?.length > 0
@@ -151,11 +147,14 @@ export const AddressOrderTypeUI = (props) => {
     }
   }
 
+  // a type no group has (a caller's own) is a tab of its own, never dropped
+  const groupedTabs = () => [
+    ...ORDER_TYPE_GROUPS.map((group) => orderTypesAllowed.filter((type) => group.includes(type.value))),
+    ...orderTypesAllowed.filter((type) => !ORDER_TYPE_GROUPS.some((group) => group.includes(type.value))).map((type) => [type])
+  ].filter((types) => types.length > 0)
   const tabs = !hasOrderTypes || hideOrderTypes
     ? []
-    : (orderTypesAllowed.length > 2 ? ORDER_TYPE_GROUPS : orderTypesAllowed.map((type) => [type.value]))
-        .map((group) => orderTypesAllowed.filter((type) => group.includes(type.value)))
-        .filter((types) => types.length > 0)
+    : (orderTypesAllowed.length > 2 ? groupedTabs() : orderTypesAllowed.map((type) => [type]))
 
   if (!hasOrderTypes || hideOrderTypes) {
     return <AddressOrderTypeWrapper hideOrderTypes={hideOrderTypes} />
@@ -235,9 +234,10 @@ export const AddressOrderTypeUI = (props) => {
 export const AddressOrderType = (props) => {
   const [, t] = useLanguage()
   const [configState] = useConfig()
+  const storeTypes = useStoreOrderTypes()
 
   const orderTypeProps = {
-    ...orderTypeControllerProps(t, configState, props),
+    ...orderTypeControllerProps(t, configState, props, storeTypes),
     UIComponent: AddressOrderTypeUI
   }
 
@@ -254,9 +254,10 @@ export const OrderTypeQuickSwitch = (props) => {
   const { renderTrigger, ariaLabel, ...rest } = props
   const [, t] = useLanguage()
   const [configState] = useConfig()
+  const storeTypes = useStoreOrderTypes()
 
   const orderTypeProps = {
-    ...orderTypeControllerProps(t, configState, rest),
+    ...orderTypeControllerProps(t, configState, rest, storeTypes),
     UIComponent: (ctrlProps) => (
       <OrderTypeQuickSwitchUI {...ctrlProps} renderTrigger={renderTrigger} ariaLabel={ariaLabel} />
     )
@@ -268,7 +269,7 @@ export const OrderTypeQuickSwitch = (props) => {
 const OrderTypeQuickSwitchUI = (props) => {
   const { handleChangeOrderType, orderTypes, configTypes, typeSelected, renderTrigger, ariaLabel } = props
   const [orderState] = useOrder()
-  const orderTypesAllowed = orderTypes && (configTypes ? orderTypes.filter((type) => configTypes.includes(type.value)) : orderTypes)
+  const orderTypesAllowed = filterAllowedOrderTypes(orderTypes, configTypes)
 
   if (!orderTypesAllowed?.length) return null
   const matched = orderTypesAllowed.find((type) => type.value === typeSelected)

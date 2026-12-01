@@ -32,7 +32,8 @@ const fillAndSave = async (page, { email, phone }) => {
 
 test.describe('1564 · a guest with the email or phone of an account', () => {
   test('email: a notice under the field with Sign in, no alert, nothing of the other account', async ({ app, page }) => {
-    await app.open('complete-checkout', GUEST_CHECKOUT_ROUTE, { authenticated: true, mutate: withGuestCheckout, clock: false })
+    // `auth_template=classic` (development override): Sign in opens the window; the theme's default is the /acceso page
+    await app.open('complete-checkout', `${GUEST_CHECKOUT_ROUTE}?auth_template=classic`, { authenticated: true, mutate: withGuestCheckout, clock: false })
     await app.watchText(MASKED)
     await rejectSave(page, 'email.unique', `The email has already been taken by ${MASKED}`)
     const form = await fillAndSave(page, { email: 'ana@example.com', phone: '+12025550199' })

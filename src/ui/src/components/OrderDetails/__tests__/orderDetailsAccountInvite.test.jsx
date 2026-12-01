@@ -1,9 +1,10 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { activeOrder } from '../../__tests__/helpers/ordersTestMocks'
 import { OrderDetails } from '../index'
+import { classicOrderTheme } from './helpers/orderTemplateTheme'
 
 const state = vi.hoisted(() => ({ session: { auth: true, user: {} }, order: { loading: false, error: null, order: null } }))
 
@@ -33,7 +34,7 @@ vi.mock('~components/components/OrderDetails', () => ({
 }))
 // the invitation has its own tests: here, whether the page opens it
 vi.mock('../../AccountInvite/AccountInvite', () => ({
-  AccountInvite: ({ entry, open }) => (open ? <div data-testid='invite' data-entry={entry} /> : null)
+  AccountInvite: ({ entry, open, onDone }) => (open ? <button type='button' data-testid='invite' data-entry={entry} onClick={onDone}>done</button> : null)
 }))
 
 vi.mock('~components/components/GoogleMaps', () => ({
@@ -96,52 +97,68 @@ const orderFixture = {
   customer: { location: { lat: 40.72, lng: -74.01 } }
 }
 const loaded = { loading: false, error: null, order: orderFixture, businessData: orderFixture.business }
-const show = () => renderWithProviders(<OrderDetails orderId={activeOrder.uuid} />)
+const show = () => renderWithProviders(<OrderDetails orderId={activeOrder.uuid} />, { theme: classicOrderTheme() })
 
-describe('OrderDetails: the invitation to create an account', () => {
+const card = () => document.querySelector('[data-doc-section="order-account-invite"]')
+
+describe('OrderDetails: the invitation to create an account, in the page', () => {
   beforeEach(() => {
     window.scrollTo = vi.fn()
     state.session = { auth: true, user: { id: 5, guest_id: 'g-1' } }
     state.order = loaded
   })
 
-  it('a guest is invited once the order is there, as the confirmation', () => {
+  it('a guest finds it in the page, once the order is there, and nothing opens over the order', () => {
     show()
+    expect(card()).not.toBeNull()
+    expect(screen.getByRole('heading', { name: 'Save this order to an account' })).toBeInTheDocument()
+    expect(screen.queryByTestId('invite')).toBeNull()
+  })
+
+  it('its button opens the invitation as the confirmation', () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
     expect(screen.getByTestId('invite')).toHaveAttribute('data-entry', 'confirmation')
   })
 
-  it('a user with an account is not', () => {
+  it('a user with an account does not get it', () => {
     state.session = { auth: true, user: { id: 5 } }
     show()
-    expect(screen.queryByTestId('invite')).toBeNull()
+    expect(card()).toBeNull()
   })
 
-  it('a visitor with only the order\'s hash (no session) is not', () => {
+  it('a visitor with only the order\'s hash (no session) does not get it', () => {
     state.session = { auth: false, user: {} }
     show()
-    expect(screen.queryByTestId('invite')).toBeNull()
+    expect(card()).toBeNull()
   })
 
   it('it waits for the order and does not come with an error', () => {
     state.order = { loading: true, error: null, order: null }
     const view = show()
-    expect(screen.queryByTestId('invite')).toBeNull()
+    expect(card()).toBeNull()
     view.unmount()
     state.order = { loading: false, error: ['ERROR_NOT_FOUND'], order: null }
     show()
-    expect(screen.queryByTestId('invite')).toBeNull()
+    expect(card()).toBeNull()
   })
 
-  it('is not opened over the store chat a link opens with the order (one layer at a time)', () => {
-    renderWithProviders(<OrderDetails orderId={activeOrder.uuid} openBChatByParam />)
-    expect(screen.queryByTestId('invite')).toBeNull()
+  it('is not over the store chat a link opens with the order (one layer at a time)', () => {
+    renderWithProviders(<OrderDetails orderId={activeOrder.uuid} openBChatByParam />, { theme: classicOrderTheme() })
+    expect(card()).toBeNull()
   })
 
-  it('stays when the order loads again under it (the account made in it changes the session)', () => {
+  it('says the account was made and stays when the order loads again under it', () => {
     const view = show()
-    expect(screen.getByTestId('invite')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    // the invitation finished: the account was made
+    fireEvent.click(screen.getByTestId('invite'))
+    expect(card()).toHaveTextContent('Account created')
     state.order = { ...loaded, loading: true }
     view.rerender(<OrderDetails orderId={activeOrder.uuid} />)
-    expect(screen.getByTestId('invite')).toBeInTheDocument()
+    state.order = loaded
+    state.session = { auth: true, user: { id: 5 } }
+    view.rerender(<OrderDetails orderId={activeOrder.uuid} />)
+    expect(card()).toHaveTextContent('Account created')
   })
 })

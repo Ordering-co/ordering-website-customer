@@ -357,38 +357,308 @@ describe('themeSchema: Screen designs', () => {
   const { components } = COMPILED.values
   const section = SCHEMA.editor.sections.find((item) => item.key === 'screens')
 
-  it('defines the effective website defaults in schema 1.8.0', () => {
-    expect(COMPILED.version).toBe('1.8.0')
+  it('defines the effective website defaults in the compiled schema', () => {
+    expect(COMPILED.version).toBe(FULL_SCHEMA.version)
     expect(components.product_modal.base.layout.$value).toBe('card')
     expect(components.product_modal.base.missing_choices.$value).toBe('jump')
     expect(components.header.base.scroll_behavior.$value).toBe('fixed')
     expect(components.account_invite.base.flow.$value).toBe('signup_form')
-    expect(components.business_listing_page.base.layout.$value).toBe('grid')
+    // the store list's default is the featured showcase; list and grid stay selectable
+    expect(components.business_listing_page.base.layout.$value).toBe('showcase')
+    expect(schemaOptions('components.business_listing_page.base.layout')).toEqual(['list', 'grid', 'showcase'])
+    const listing = FULL_SCHEMA.components.business_listing_page.base.layout.$extensions['co.ordering.editor']
+    expect(listing.options.map((card) => [card.value, card.drawing])).toEqual([
+      ['list', 'BusinessListing:list'],
+      ['grid', 'BusinessListing:grid'],
+      ['showcase', 'BusinessListing:showcase']
+    ])
+    expect(listing.options.map((card) => card.label.key)).toEqual([
+      'BUILDER_THEME_SCREENS_LISTING_LAYOUT_LIST',
+      'BUILDER_THEME_SCREENS_LISTING_LAYOUT_GRID',
+      'BUILDER_THEME_SCREENS_LISTING_LAYOUT_SHOWCASE'
+    ])
+    expect(listing.options.map((card) => card.info.key)).toEqual([
+      'BUILDER_THEME_SCREENS_LISTING_LAYOUT_LIST_HELP',
+      'BUILDER_THEME_SCREENS_LISTING_LAYOUT_GRID_HELP',
+      'BUILDER_THEME_SCREENS_LISTING_LAYOUT_SHOWCASE_HELP'
+    ])
+    expect(listing.options.map((card) => card.label.default)).toEqual(['Comparison list', 'Refined grid', 'Featured showcase'])
     expect(components.business_listing_page.base.closed_stores.$value).toBe('last')
     expect(components.business_listing_page.base.filters.$value).toBe('inline')
     expect(schemaDefault('components.business_listing_page.base.showcase_featured_badge')).toBe(true)
-    // implementation notesthe store page's fourth design, after the three of 1.6.0, each card of the editor drawn
-    expect(components.store_page.base.template.$value).toBe('menu_index')
+    // the store page's fourth design, after the three of 1.6.0, each card of the editor drawn
+    // and the direct menu without the cart column is the default
+    expect(components.store_page.base.template.$value).toBe('menu_index_no_cart')
     expect(schemaOptions('components.store_page.base.template')).toEqual(['menu_index', 'classic', 'showcase', 'menu_index_no_cart'])
     const cards = FULL_SCHEMA.components.store_page.base.template.$extensions['co.ordering.editor'].options
     expect(cards.map((card) => card.value)).toEqual(schemaOptions('components.store_page.base.template'))
     expect(cards.at(-1)).toMatchObject({ drawing: 'StorePage:menu_index_no_cart', label: { default: 'Direct menu, no cart column' } })
+    // the home page of a Full Website has three designs, each card drawn, the menu first
+    expect(components.landing.base.template.$value).toBe('menu')
+    expect(schemaOptions('components.landing.base.template')).toEqual(['classic', 'menu', 'magazine'])
+    const landing = FULL_SCHEMA.components.landing.base.template.$extensions['co.ordering.editor'].options
+    expect(landing.map((card) => [card.value, card.drawing, card.label.default])).toEqual([
+      ['classic', 'Landing:classic', 'Refined showcase'],
+      ['menu', 'Landing:menu', 'The menu first'],
+      ['magazine', 'Landing:magazine', 'Restaurant magazine']
+    ])
   })
 
-  it('has its editor section under Website, with five groups of paths and none of components', () => {
+  // the order page's three designs, the first of the block, each card of the editor drawn
+  it('the order page has three designs, the status and receipt one by default', () => {
+    expect(components.order_details.base.template.$value).toBe('receipt')
+    expect(schemaOptions('components.order_details.base.template')).toEqual(['receipt', 'classic', 'live'])
+    const cards = FULL_SCHEMA.components.order_details.base.template.$extensions['co.ordering.editor'].options
+    expect(cards.map((card) => card.value)).toEqual(schemaOptions('components.order_details.base.template'))
+    expect(cards.map((card) => card.drawing)).toEqual(['OrderDetails:receipt', 'OrderDetails:classic', 'OrderDetails:live'])
+    expect(FULL_SCHEMA.components.order_details.base.template.$extensions['co.ordering.editor']).toMatchObject({ control: 'cards', order: 1 })
+  })
+
+  // the checkout's three designs, two steps by default, each card of the editor drawn
+  it('has the checkout template, two steps by default, each card drawn and the key in the reset', () => {
+    expect(components.checkout.base.template.$value).toBe('classic')
+    expect(schemaOptions('components.checkout.base.template')).toEqual(['classic', 'single_page', 'steps'])
+    const editor = FULL_SCHEMA.components.checkout.base.template.$extensions['co.ordering.editor']
+    expect(editor).toMatchObject({ control: 'cards' })
+    expect(editor.options.map((card) => card.value)).toEqual(schemaOptions('components.checkout.base.template'))
+    expect(editor.options.map((card) => card.drawing)).toEqual(['Checkout:classic', 'Checkout:single_page', 'Checkout:steps'])
+    expect(section.reset).toContain('components.checkout.base.template')
+  })
+
+  // the profile's two designs (the account sheet by default) and the address list's two (the list by default)
+  it('has the profile and address list templates, each card drawn and the keys in the reset', () => {
+    expect(components.profile.base.template.$value).toBe('record')
+    expect(schemaOptions('components.profile.base.template')).toEqual(['classic', 'record'])
+    expect(components.address_list.base.template.$value).toBe('classic')
+    expect(schemaOptions('components.address_list.base.template')).toEqual(['classic', 'map_list'])
+    const profile = FULL_SCHEMA.components.profile.base.template.$extensions['co.ordering.editor']
+    const addresses = FULL_SCHEMA.components.address_list.base.template.$extensions['co.ordering.editor']
+    expect(profile).toMatchObject({ control: 'cards', order: 0 })
+    expect(addresses).toMatchObject({ control: 'cards', order: 0 })
+    expect(profile.options.map((card) => card.drawing)).toEqual(['Profile:classic', 'Profile:record'])
+    expect(addresses.options.map((card) => card.drawing)).toEqual(['AddressList:classic', 'AddressList:map_list'])
+    // the address list keeps its layout (where it opens), after the template
+    expect(components.address_list.base.layout.$value).toBe('popover')
+    expect(schemaOptions('components.address_list.base.layout')).toEqual(['popover', 'new_page'])
+    expect(section.reset).toEqual(expect.arrayContaining(['components.profile.base.template', 'components.address_list.base.template']))
+  })
+
+  // how customers sign in and sign up, the access page by default and the window of today selectable
+  it('has the access template, each card drawn and the key in the reset', () => {
+    expect(components.auth_page.base.template.$value).toBe('page')
+    expect(schemaOptions('components.auth_page.base.template')).toEqual(['classic', 'page'])
+    const access = FULL_SCHEMA.components.auth_page.base.template.$extensions['co.ordering.editor']
+    expect(access).toMatchObject({ control: 'cards', order: 0 })
+    expect(access.options.map((card) => card.drawing)).toEqual(['AuthPage:classic', 'AuthPage:page'])
+    expect(section.reset).toContain('components.auth_page.base.template')
+  })
+
+  // the saved cards' two designs (the clear list by default) and the sessions' two (this device and the others by default)
+  it('has the saved cards and sessions templates, each card drawn and the keys in the reset', () => {
+    expect(components.saved_cards.base.template.$value).toBe('list')
+    expect(schemaOptions('components.saved_cards.base.template')).toEqual(['list', 'wallet'])
+    expect(components.sessions.base.template.$value).toBe('device')
+    expect(schemaOptions('components.sessions.base.template')).toEqual(['list', 'device'])
+    const cards = FULL_SCHEMA.components.saved_cards.base.template.$extensions['co.ordering.editor']
+    const sessions = FULL_SCHEMA.components.sessions.base.template.$extensions['co.ordering.editor']
+    expect(cards).toMatchObject({ control: 'cards', order: 0 })
+    expect(sessions).toMatchObject({ control: 'cards', order: 0 })
+    expect(cards.options.map((card) => card.drawing)).toEqual(['SavedCards:list', 'SavedCards:wallet'])
+    expect(sessions.options.map((card) => card.drawing)).toEqual(['Sessions:list', 'Sessions:device'])
+    expect(section.reset).toEqual(expect.arrayContaining(['components.saved_cards.base.template', 'components.sessions.base.template']))
+  })
+
+  // the favorites page's two designs (sections by default) and the search's two (dishes and stores by default)
+  it('has the favorites and business search templates, each card drawn and the keys in the reset', () => {
+    expect(components.favorites.base.template.$value).toBe('sections')
+    expect(schemaOptions('components.favorites.base.template')).toEqual(['classic', 'sections'])
+    expect(components.business_search.base.template.$value).toBe('dishes')
+    expect(schemaOptions('components.business_search.base.template')).toEqual(['classic', 'dishes'])
+    const favorites = FULL_SCHEMA.components.favorites.base.template.$extensions['co.ordering.editor']
+    const search = FULL_SCHEMA.components.business_search.base.template.$extensions['co.ordering.editor']
+    expect(favorites).toMatchObject({ control: 'cards', order: 0 })
+    expect(search).toMatchObject({ control: 'cards', order: 0 })
+    expect(favorites.options.map((card) => card.drawing)).toEqual(['Favorites:classic', 'Favorites:sections'])
+    expect(search.options.map((card) => card.drawing)).toEqual(['BusinessSearch:classic', 'BusinessSearch:dishes'])
+    expect(section.reset).toEqual(expect.arrayContaining(['components.favorites.base.template', 'components.business_search.base.template']))
+  })
+
+  // Verification (checklist by default) and New password (link check by default), each card drawn
+  it('has the Verification and New password templates, each card drawn and the keys in the reset', () => {
+    expect(components.user_verification.base.template.$value).toBe('checklist')
+    expect(schemaOptions('components.user_verification.base.template')).toEqual(['classic', 'checklist'])
+    expect(components.reset_password.base.template.$value).toBe('link_check')
+    expect(schemaOptions('components.reset_password.base.template')).toEqual(['classic', 'link_check'])
+    const verification = FULL_SCHEMA.components.user_verification.base.template.$extensions['co.ordering.editor']
+    const reset = FULL_SCHEMA.components.reset_password.base.template.$extensions['co.ordering.editor']
+    expect(verification).toMatchObject({ control: 'cards', order: 0 })
+    expect(reset).toMatchObject({ control: 'cards', order: 0 })
+    expect(verification.options.map((card) => card.drawing)).toEqual(['UserVerification:classic', 'UserVerification:checklist'])
+    expect(reset.options.map((card) => card.drawing)).toEqual(['ResetPassword:classic', 'ResetPassword:link_check'])
+    // the page's banner settings stay beside the template
+    expect(Object.keys(components.reset_password.base)).toEqual(expect.arrayContaining(['template', 'background', 'color', 'text']))
+    expect(section.reset).toEqual(expect.arrayContaining(['components.user_verification.base.template', 'components.reset_password.base.template']))
+  })
+
+  // My orders (Now and history by default) and Messages (Chat with the order by default), each card drawn
+  it('has the My orders and Messages templates, each card drawn and the keys in the reset', () => {
+    expect(components.orders_page.base.template.$value).toBe('timeline')
+    expect(schemaOptions('components.orders_page.base.template')).toEqual(['classic', 'timeline'])
+    expect(components.messages_page.base.template.$value).toBe('context')
+    expect(schemaOptions('components.messages_page.base.template')).toEqual(['classic', 'context'])
+    const orders = FULL_SCHEMA.components.orders_page.base.template.$extensions['co.ordering.editor']
+    const messages = FULL_SCHEMA.components.messages_page.base.template.$extensions['co.ordering.editor']
+    expect(orders).toMatchObject({ control: 'cards', order: 0 })
+    expect(messages).toMatchObject({ control: 'cards', order: 0 })
+    expect(orders.options.map((card) => card.drawing)).toEqual(['MyOrders:classic', 'MyOrders:timeline'])
+    expect(messages.options.map((card) => card.drawing)).toEqual(['Messages:classic', 'Messages:context'])
+    // the divider keeps its place after the template
+    expect(components.orders_page.base.divider.$value).toBe('band')
+    expect(section.reset).toEqual(expect.arrayContaining(['components.orders_page.base.template', 'components.messages_page.base.template']))
+  })
+
+  // the chat's quick messages are shown unless a theme hides them
+  it('shows the quick messages of the chat by default', () => {
+    expect(schemaDefault('visibility.messages.quick_messages')).toBe(true)
+  })
+
+  // the wallet's two designs (all in one page by default) and the promotions' two (coupons by default)
+  it('has the wallet and promotions templates, each card drawn and the keys in the reset', () => {
+    expect(components.wallets.base.template.$value).toBe('single_page')
+    expect(schemaOptions('components.wallets.base.template')).toEqual(['classic', 'single_page'])
+    expect(components.promotions.base.template.$value).toBe('coupon')
+    expect(schemaOptions('components.promotions.base.template')).toEqual(['classic', 'coupon'])
+    const wallets = FULL_SCHEMA.components.wallets.base.template.$extensions['co.ordering.editor']
+    const promotions = FULL_SCHEMA.components.promotions.base.template.$extensions['co.ordering.editor']
+    expect(wallets).toMatchObject({ control: 'cards', order: 0 })
+    expect(promotions).toMatchObject({ control: 'cards', order: 0 })
+    expect(wallets.options.map((card) => card.drawing)).toEqual(['Wallets:classic', 'Wallets:single_page'])
+    expect(promotions.options.map((card) => card.drawing)).toEqual(['Promotions:classic', 'Promotions:coupon'])
+    expect(section.reset).toEqual(expect.arrayContaining(['components.wallets.base.template', 'components.promotions.base.template']))
+  })
+
+  // the home's three designs (the banner by default), each card of the editor drawn
+  it('has the home template, the banner by default, each card drawn and the key in the reset', () => {
+    expect(components.home_hero.base.template.$value).toBe('hero')
+    expect(schemaOptions('components.home_hero.base.template')).toEqual(['hero', 'nearby', 'explore'])
+    const editor = FULL_SCHEMA.components.home_hero.base.template.$extensions['co.ordering.editor']
+    expect(editor).toMatchObject({ control: 'cards', order: 0 })
+    expect(editor.options.map((card) => card.value)).toEqual(schemaOptions('components.home_hero.base.template'))
+    expect(editor.options.map((card) => card.drawing)).toEqual(['HomeHero:hero', 'HomeHero:nearby', 'HomeHero:explore'])
+    expect(section.reset).toContain('components.home_hero.base.template')
+  })
+
+  it('centers the home banner by default (only home_hero reads these two)', () => {
+    expect(components.home_hero.base.title_align.$value).toBe('center')
+    expect(components.home_hero.base.content_align.$value).toBe('center')
+  })
+
+  it('has the store types section of the home, visible and under the banner, and an empty content title', () => {
+    const sections = FULL_SCHEMA.pages.home.sections.$value
+    expect(sections.map((item) => item.key)).toEqual(['hero', 'login_account', 'business_types', 'custom_order_banner', 'content', 'promo_banners'])
+    expect(sections.find((item) => item.key === 'business_types')).toEqual({ key: 'business_types', visible: true, hideable: true, group: 'main' })
+    expect(COMPILED.values.site.home_title.$value).toBe('')
+  })
+
+  it('has its editor section under Website, with a group of paths for each screen and none of components', () => {
     expect(section.parent).toBe('website')
     expect(section.groups.map((group) => [group.key, group.paths])).toEqual([
       ['product_modal', ['components.product_modal.base.layout', 'components.product_modal.base.missing_choices']],
       ['header', ['components.header.base.scroll_behavior']],
       ['account_invite', ['components.account_invite.base.flow']],
+      ['access', ['components.auth_page.base.template']],
       ['business_listing', [
         'components.business_listing_page.base.layout',
         'components.business_listing_page.base.closed_stores',
         'components.business_listing_page.base.filters',
         'components.business_listing_page.base.showcase_featured_badge'
       ]],
-      ['store_page', ['components.store_page.base.template']]
+      ['store_page', ['components.store_page.base.template']],
+      ['landing', [
+        'components.landing.base.template',
+        'components.landing.base.order_bar',
+        'components.landing.base.classic_title_size',
+        'components.landing.base.classic_section_space',
+        'components.landing.base.menu_title_size',
+        'components.landing.base.menu_hero_media',
+        'components.landing.base.menu_dishes_per_category',
+        'components.landing.base.magazine_display_size',
+        'components.landing.base.magazine_letter_spacing',
+        'components.landing.base.magazine_dish_ticker',
+        'components.landing.base.hero_style',
+        'components.landing.base.hero_video_url',
+        'components.landing.base.show_name_with_logo'
+      ]],
+      ['franchise_home', ['components.landing.base.franchise_home']],
+      ['store_selector', ['components.store_selector.base.layout']],
+      ['order_details', ['components.order_details.base.template']],
+      ['checkout', ['components.checkout.base.template']],
+      ['profile', ['components.profile.base.template']],
+      ['address_list', ['components.address_list.base.template']],
+      ['wallets', ['components.wallets.base.template']],
+      ['promotions', ['components.promotions.base.template']],
+      ['orders_page', ['components.orders_page.base.template']],
+      ['messages_page', ['components.messages_page.base.template']],
+      ['saved_cards', ['components.saved_cards.base.template']],
+      ['sessions', ['components.sessions.base.template']],
+      ['favorites', ['components.favorites.base.template']],
+      ['business_search', ['components.business_search.base.template']],
+      ['search_field', ['components.search_bar.base.layout', 'components.search_bar.platforms.mobile_web.layout']],
+      ['user_verification', ['components.user_verification.base.template']],
+      ['reset_password', ['components.reset_password.base.template']],
+      ['help', ['components.help.base.template', 'components.help.base.contact_phone', 'components.help.base.contact_email', 'components.help.base.contact_hours']],
+      ['cms_page', ['components.cms_page.base.template']],
+      ['home', ['components.home_hero.base.template']]
     ])
     section.groups.forEach((group) => expect(group.components).toBeUndefined())
+  })
+
+  // which screens each kind of site has (the dashboard evaluates the block; a group it does not name shows always)
+  describe('applies_when', () => {
+    const block = FULL_SCHEMA.site.$extensions['co.ordering.applies_when']
+    const names = (key) => `screens.${key}`
+    const shown = (site) => section.groups
+      .filter((group) => Object.entries(block.groups[names(group.key)] || {}).every(([path, allowed]) => allowed.includes(site[path])))
+      .map((group) => group.key)
+    const site = (mode, experience, trackingOnly = false) => ({ 'site.mode': mode, 'site.experience': experience, 'site.tracking_only': trackingOnly })
+    const everywhere = ['product_modal', 'account_invite', 'access', 'store_page', 'search_field', 'order_details', 'checkout', 'profile', 'address_list', 'wallets', 'promotions', 'orders_page', 'messages_page', 'saved_cards', 'sessions', 'favorites', 'user_verification', 'reset_password', 'help', 'cms_page', 'header']
+
+    it('names only groups of Screen designs, and only values their site setting has', () => {
+      expect(block.version).toBe(1)
+      Object.entries(block.groups).forEach(([key, rules]) => {
+        expect(section.groups.map((group) => names(group.key))).toContain(key)
+        Object.entries(rules).forEach(([path, allowed]) => {
+          const node = path.split('.').reduce((item, part) => item[part], FULL_SCHEMA)
+          const known = node.$type === 'boolean' ? [true, false] : node.$extensions['co.ordering'].options
+          expect(Array.isArray(allowed) && allowed.length > 0 && allowed.every((value) => known.includes(value))).toBe(true)
+        })
+      })
+    })
+
+    it('a marketplace has the store listing and its home, never the Full Website home page', () => {
+      expect(shown(site('marketplace', 'ordering_only')).sort()).toEqual([...everywhere, 'business_listing', 'business_search', 'home'].sort())
+      expect(shown(site('marketplace', 'full_website'))).not.toContain('landing')
+    })
+
+    it('a franchise has the listing, its home and, with a Full Website, the home page', () => {
+      expect(shown(site('franchise', 'ordering_only')).sort()).toEqual([...everywhere, 'business_listing', 'business_search', 'home', 'store_selector'].sort())
+      expect(shown(site('franchise', 'full_website')).sort()).toEqual([...everywhere, 'business_listing', 'business_search', 'home', 'landing', 'franchise_home', 'store_selector'].sort())
+    })
+
+    it('one store has no listing nor ordering home, and only a Full Website has the home page', () => {
+      expect(shown(site('single_store', 'full_website')).sort()).toEqual([...everywhere, 'landing'].sort())
+      expect(shown(site('single_store', 'ordering_only')).sort()).toEqual([...everywhere].sort())
+    })
+
+    it('a tracking-only site has the header and nothing else, whatever its type and experience', () => {
+      ;['marketplace', 'single_store', 'franchise'].forEach((mode) => {
+        expect(shown(site(mode, 'full_website', true))).toEqual(['header'])
+      })
+    })
+
+    it('renames the home so it is not taken for the home page', () => {
+      expect(section.groups.find((group) => group.key === 'home').label.default).toBe('Ordering home')
+      expect(section.groups.find((group) => group.key === 'landing').label.default).toBe('Home page')
+    })
   })
 })

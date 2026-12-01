@@ -1,7 +1,7 @@
 import React from 'react'
 import { describe, expect, it } from 'vitest'
 import { cssFor, renderWith, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
-import { OrderMessagesPane, OrderPreferences, SkeletonBlockWrapp, WrapperContainer } from '../styles'
+import { OrderMessagesPane, OrderPreferences, WrapperContainer } from '../styles'
 import { BagImage, IntroText, MapToggleLane, MapTrackingWrapper, ProductImageWrapper } from '../layouts/Tracking/styles'
 import { themeMedia, themeSpace } from '../../../../../utils/themeTokens'
 import { bottomNavHeight } from '../../NavigationBar/styles'
@@ -33,10 +33,6 @@ describe('OrderDetails: fluid layout', () => {
     expect(completed).toContain('max-width:min(100%,88ch)')
     ;['50px', '580px', '337px', '1500px'].forEach((px) => expect(active + completed).not.toContain(px))
     expect(completed).not.toContain('700px;')
-  })
-
-  it('the loading line reserves the status row in the text\'s own line (2.5), not 40px', () => {
-    expect(css(<SkeletonBlockWrapp />)).toContain('line-height:2.5')
   })
 
   it('the order type line is limited in characters (56ch), not 450px', () => {

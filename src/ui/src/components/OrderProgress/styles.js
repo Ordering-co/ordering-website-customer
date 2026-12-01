@@ -1,5 +1,6 @@
 import styled, { css } from 'styled-components'
 import React from 'react'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
 import { themeColor } from '~/utils/themeColors'
 import { headingText, themePart, themeSize, themeSpace, themeText } from '~/utils/themeTokens'
 
@@ -64,15 +65,17 @@ export const ProgressLogoStyled = styled.div`
   }
   /* the border, radius and shadow of its container (order_card) */
   ${props => themePart(props.theme, 'order_card', { 'border-radius': 'base.radius', border: 'base.border', 'box-shadow': 'base.shadow' })}
+  /* the store's logo without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateBackdropCss(props.theme)}
 `
 
-export const ProgressLogo = (props) => {
+export const ProgressLogo = ({ plate, ...props }) => {
   const style = {}
   style.backgroundImage = `url("${props.bgimage}")`
   style.backgroundSize = 'contain'
 
   return (
-    <ProgressLogoStyled {...props} style={style}>
+    <ProgressLogoStyled {...props} data-logo-plate={plate || undefined} style={style}>
       {props.children}
     </ProgressLogoStyled>
   )

@@ -1,7 +1,7 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor, within } from '@testing-library/react'
-import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { renderWithClassicAuth as renderWithProviders } from '~ui/src/components/__tests__/helpers/authClassicTheme'
 import { cssFor, injectedCss, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { BusinessController } from '../index'
 import { businessCardLogoSizes } from '../styles'

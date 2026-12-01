@@ -14,7 +14,6 @@
       "email_otp_signup_enabled": {"key": "email_otp_signup_enabled", "value": "0"},
       "phone_otp_signup_enabled": {"key": "phone_otp_signup_enabled", "value": "0"},
       "full_details_signup_enabled": {"key": "full_details_signup_enabled", "value": "1"},
-      "spoonity_enabled": {"key": "spoonity_enabled", "value": "0"},
       "security_recaptcha_signup": {"key": "security_recaptcha_signup", "value": "0"},
       "facebook_login": {"key": "facebook_login", "value": "0"},
       "business_signup_allow": {"key": "business_signup_allow", "value": "0"},

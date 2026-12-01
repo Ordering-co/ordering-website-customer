@@ -1,3 +1,4 @@
+import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
@@ -12,7 +13,6 @@ vi.mock('react-loading-skeleton', () => ({
 vi.mock('~components/components/BusinessReviews', () => ({
   BusinessReviews: ({ UIComponent, ...rest }) => (
     <UIComponent
-      totalReviews={1}
       stars={5}
       onChangeReview={vi.fn()}
       handleClickOption={vi.fn()}
@@ -23,7 +23,7 @@ vi.mock('~components/components/BusinessReviews', () => ({
 
 // created_at comes from the API in UTC
 const reviews = { loading: false, reviews: [{ id: 1, name: 'Jane', total: 5, created_at: '2026-10-20 22:30:00', comment: 'Great' }] }
-const theme = themeWithValues((values) => { values.visibility['business.reviews.review_date'] = true; return values })
+const theme = themeWithValues((values) => { Object.assign(values.visibility, { 'business.reviews.review_date': true, 'business.reviews.customer_comments': true }); return values })
 
 describe("BusinessReviews: a review's date in the user's local time", () => {
   it.each([

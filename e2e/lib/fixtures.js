@@ -3,6 +3,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { disableMotion } from '../docs/lib/capture.js'
 import { installFixtureGlobals, loadFixture } from '../docs/lib/fixtures.js'
 import { APP_ORIGIN } from '../docs/lib/server.cjs'
+import { installLayoutAudit } from './layout-audit.js'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { createRequestLog, installNetworkGuard, waitForRequestQuiescence } from '../docs/lib/network.js'
 
 // Shared fixture of the web's browser suite (e2e/web). It boots the real app over the docs fixtures (the whole API
@@ -127,17 +129,28 @@ export const test = base.extend({
     // WebKit cancels the lazy dev-server modules of the document a reload is leaving and reports them as errors
     let reloading = false
     const leavingPage = (text) => reloading && /Importing a module script failed/.test(text)
-    page.on('pageerror', (error) => { if (!leavingPage(error.message)) pageErrors.push(error.message) })
-    // "Failed to load resource" is the browser narrating a request the guard or a fault already failed on purpose.
+    // E2E_ERROR_STACKS=1 adds the stack of each uncaught error to the message (to find the line that threw)
+    page.on('pageerror', (error) => { if (!leavingPage(error.message)) pageErrors.push(process.env.E2E_ERROR_STACKS ? `${error.message}\n${error.stack}` : error.message) })
+    // "Failed to load resource" (and WebKit's "Failed to preconnect" to the hosts the document announces) is the browser narrating a
+    // request the guard or a fault already failed on purpose.
     page.on('console', (message) => {
       const text = message.text()
-      if (message.type() !== 'error' || /^Failed to load resource/.test(text)) return
+      if (message.type() !== 'error' || /^Failed to (load resource|preconnect)/.test(text)) return
       if (leavingPage(text)) return
       // WebKit does not know `interactive-widget` (index.html, implementation notesChrome for Android resizes with the keyboard) and says so in the console; the key is ignored there
       if (/Viewport argument key "interactive-widget" not recognized/.test(text)) return
       if (KNOWN_BUGS && KNOWN_CONSOLE_ERRORS.some((known) => known.test(text))) return
       consoleErrors.push(text)
     })
+
+    // E2E_LAYOUT_AUDIT_DIR=<dir> (optionally E2E_TEXT_SCALE=140): audit every state the spec shows (e2e/lib/layout-audit.js)
+    const auditDir = process.env.E2E_LAYOUT_AUDIT_DIR
+    if (auditDir) {
+      mkdirSync(auditDir, { recursive: true })
+      await installLayoutAudit(page, (defects, url) => {
+        appendFileSync(`${auditDir}/audit.jsonl`, `${JSON.stringify({ project: testInfo.project.name, test: testInfo.title, scale: process.env.E2E_TEXT_SCALE || '', url, defects })}\n`)
+      }, { textScale: process.env.E2E_TEXT_SCALE })
+    }
 
     const app = {
       page,
@@ -148,12 +161,14 @@ export const test = base.extend({
       injected,
 
       // Boots the app on a docs fixture. Every API call is answered by the fixture or blocked with a 418.
-      async open (fixtureName, route, { authenticated = false, mutate, clock = true } = {}) {
+      // `beforeGoto` runs after the guard: a `page.route` it adds answers before the fixture (the last route wins).
+      async open (fixtureName, route, { authenticated = false, mutate, clock = true, beforeGoto } = {}) {
         app.fixture = await loadFixture(fixtureName)
         await mutate?.(app.fixture)
         if (clock) await page.clock.install({ time: FROZEN_NOW })
         await installFixtureGlobals(page, app.fixture, { authenticated })
         await installNetworkGuard(page, app.fixture, app.requestLog)
+        await beforeGoto?.(page)
         await page.addInitScript(installTextWatcher)
         await page.addInitScript((patterns) => { window.__TEXT_WATCH__.patterns = patterns }, RAW_TEXT)
         await page.goto(route, { waitUntil: 'domcontentloaded' })
@@ -199,7 +214,8 @@ export const test = base.extend({
       // page always starts from the fixture); this puts back what the page had, as a real browser would keep it.
       async reload () {
         // leaving a page that still loads lazy modules makes WebKit raise "Importing a module script failed" in the old document
-        await page.waitForLoadState('networkidle')
+        // (the page's polling, or a read the test holds, keeps 'networkidle' from coming: the requests are counted instead)
+        await waitForRequestQuiescence(app.requestLog, { quietMs: 500, timeout: 15000 }).catch(() => {})
         const stored = await page.evaluate(() => Object.fromEntries(Object.entries(window.localStorage)))
         await page.addInitScript((entries) => { for (const [key, value] of Object.entries(entries)) window.localStorage.setItem(key, value) }, stored)
         reloading = true
@@ -266,6 +282,8 @@ export const test = base.extend({
     }
 
     await use(app)
+
+    if (auditDir) await page.evaluate(() => window.__layoutAuditNow?.()).catch(() => {})
 
     app.assertNoUnknownWrites()
     expect(pageErrors, 'uncaught page errors').toEqual([])

@@ -33,7 +33,7 @@ afterEach(() => {
 
 const jsonResponse = (json, status = 200) => new Response(JSON.stringify(json), { status, headers: { 'content-type': 'application/json' } })
 const stubFetch = (makeResponse) => {
-  const spy = vi.fn().mockImplementation(async () => makeResponse())
+  const spy = vi.fn().mockImplementation(async (url) => makeResponse(String(url)))
   vi.stubGlobal('fetch', spy)
   return spy
 }
@@ -143,6 +143,119 @@ describe('Cache-Tag on every per-host entry', () => {
     expect(i18n).toMatchObject({ project: 'shop' })
     expect(cache.put).toHaveBeenCalledTimes(2)
     expect(putTags()).toEqual([null, null])
+  })
+
+  // a project without a referral program answers 404; the page gets that answer as it is
+  it('i18n: the referral conditions of a project without a program are injected, not left to a 404 in the browser', async () => {
+    const notAvailable = { error: true, result: ['The referral program is not available.'], error_codes: ['referral_program.not_available'] }
+    const fetchSpy = stubFetch((url) => url.includes('/referral_program/conditions') ? jsonResponse(notAvailable, 404) : jsonResponse({ error: false, result: [] }))
+    const i18n = await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)
+    expect(i18n.referral_conditions).toEqual(notAvailable)
+    expect(fetchSpy.mock.calls.some(([url]) => url.includes('/referral_program/conditions'))).toBe(true)
+  })
+
+  it('i18n: the referral conditions of a project with a program are injected too, and nothing else is taken for them', async () => {
+    const program = { error: false, result: { status: 'active', coupon_mode: 'exclusive', participants: {} } }
+    stubFetch((url) => url.includes('/referral_program/conditions') ? jsonResponse(program) : jsonResponse({ error: false, result: [] }))
+    expect((await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)).referral_conditions).toEqual(program)
+
+    // an answer that is not the conditions (what any other endpoint would say) is dropped
+    stubFetch(() => jsonResponse({ error: false, result: [] }))
+    expect((await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)).referral_conditions).toBeUndefined()
+  })
+
+  it('i18n: a 404 on the referral conditions that is not "no program" (an unknown route) is not injected', async () => {
+    stubFetch((url) => url.includes('/referral_program/conditions') ? jsonResponse({ error: true, result: 'Not found' }, 404) : jsonResponse({ error: false, result: [] }))
+    const i18n = await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)
+    expect(i18n.referral_conditions).toBeUndefined()
+    expect(i18n.translations).toBeDefined()
+  })
+})
+
+// after the rewards change in the Dashboard, a page never promises the old amounts for long
+describe('boot i18n: referral conditions are never served stale while the API can answer', () => {
+  const oldProgram = { error: false, result: { status: 'active', participants: { referrer: { amount: 5 } } } }
+  const newProgram = { error: false, result: { status: 'active', participants: { referrer: { amount: 8 } } } }
+  const translations = { error: false, result: { HOME: 'Home' } }
+  const entryAged = (data, seconds) => jsonResponse({ __swr: true, storedAt: Date.now() - seconds * 1000, data })
+  const isReferral = (url) => url.includes('/referral_program/conditions')
+  const cachedAged = (seconds, { referral = oldProgram, i18n = translations } = {}) =>
+    cache.match.mockImplementation(async (request) => request.url.includes('kind=referral_conditions')
+      ? entryAged(referral, seconds)
+      : entryAged(i18n, seconds))
+  const referralFetches = (spy) => spy.mock.calls.filter(([url]) => isReferral(String(url))).length
+
+  it('a fresh entry is served from the cache without asking the API', async () => {
+    cachedAged(10)
+    const fetchSpy = stubFetch(() => jsonResponse(newProgram))
+    const i18n = await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)
+    expect(i18n.referral_conditions).toEqual(oldProgram)
+    expect(i18n.translations).toEqual(translations)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(ctx.waitUntil).not.toHaveBeenCalled()
+  })
+
+  it('an entry older than 60 s (REFERRAL_CONDITIONS_TTL) is read again now and the new rewards are served', async () => {
+    cachedAged(61)
+    const fetchSpy = stubFetch((url) => isReferral(url) ? jsonResponse(newProgram) : jsonResponse(translations))
+    const i18n = await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)
+    expect(i18n.referral_conditions).toEqual(newProgram)
+    expect(referralFetches(fetchSpy)).toBe(1)
+    // and the new answer replaces the cached one
+    await runBackgroundRefreshes()
+    const written = await Promise.all(cache.put.mock.calls
+      .filter(([req]) => req.url.includes('kind=referral_conditions'))
+      .map(([, res]) => res.clone().json()))
+    expect(written).toEqual([expect.objectContaining({ __swr: true, data: newProgram })])
+  })
+
+  it('the soft TTL follows REFERRAL_CONDITIONS_TTL', async () => {
+    cachedAged(20)
+    const fetchSpy = stubFetch((url) => isReferral(url) ? jsonResponse(newProgram) : jsonResponse(translations))
+    const i18n = await fetchBootI18n(config, { REFERRAL_CONDITIONS_TTL: '15' }, ctx, ORIGIN, `${ORIGIN}/`)
+    expect(i18n.referral_conditions).toEqual(newProgram)
+    expect(referralFetches(fetchSpy)).toBe(1)
+  })
+
+  it('a program turned off (404 not available) replaces a stale program at once', async () => {
+    cachedAged(120)
+    const notAvailable = { error: true, result: ['The referral program is not available.'], error_codes: ['referral_program.not_available'] }
+    stubFetch((url) => isReferral(url) ? jsonResponse(notAvailable, 404) : jsonResponse(translations))
+    expect((await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)).referral_conditions).toEqual(notAvailable)
+  })
+
+  it.each([
+    ['a 503', () => jsonResponse({ error: true, result: 'down' }, 503)],
+    ['a timeout or network failure', () => { throw new DOMException('The operation timed out.', 'TimeoutError') }],
+    ['an answer that is not the conditions', () => jsonResponse({ error: false, result: [] })]
+  ])('when the live read fails (%s), the stale rewards stand in and the failure is not cached', async (_, failure) => {
+    cachedAged(120)
+    stubFetch((url) => isReferral(url) ? failure() : jsonResponse(translations))
+    expect((await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)).referral_conditions).toEqual(oldProgram)
+    await runBackgroundRefreshes()
+    expect(cache.put.mock.calls.some(([req]) => req.url.includes('kind=referral_conditions'))).toBe(false)
+  })
+
+  it('translations and languages keep stale-while-revalidate: past 60 s they are still fresh, past FIRST_LOAD_TTL served stale and refreshed in the background', async () => {
+    const newTranslations = { error: false, result: { HOME: 'Inicio' } }
+    cachedAged(120)
+    let fetchSpy = stubFetch((url) => isReferral(url) ? jsonResponse(newProgram) : jsonResponse(newTranslations))
+    let i18n = await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)
+    expect(i18n.translations).toEqual(translations)
+    expect(fetchSpy.mock.calls.length).toBe(1) // only the referral conditions
+    expect(ctx.waitUntil.mock.calls.length).toBeGreaterThan(0)
+
+    cache.put.mockClear()
+    ctx.waitUntil.mockReset()
+    cachedAged(301)
+    fetchSpy = stubFetch((url) => isReferral(url) ? jsonResponse(newProgram) : jsonResponse(newTranslations))
+    i18n = await fetchBootI18n(config, env, ctx, ORIGIN, `${ORIGIN}/`)
+    expect(i18n.translations).toEqual(translations)
+    expect(i18n.languages_default).toEqual(translations)
+    expect(i18n.referral_conditions).toEqual(newProgram)
+    await runBackgroundRefreshes()
+    const refreshed = cache.put.mock.calls.filter(([req]) => /kind=(translations|languages_default)/.test(req.url))
+    expect(refreshed).toHaveLength(2)
   })
 })
 

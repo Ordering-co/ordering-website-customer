@@ -13,6 +13,26 @@ vi.mock('~components/contexts/OrderContext', () => ({
   useOrder: () => [orderStateMock]
 }))
 
+// SEAT_DELIVERY_OFFERED is off (the checkout cannot complete seat delivery): the tests of the 6 turn it on
+// through the helper's own option, the others see the real default
+const seatFixture = vi.hoisted(() => ({ on: false }))
+vi.mock('~/utils/orderTypes', async (importOriginal) => {
+  const original = await importOriginal()
+  const options = (given) => ({ seatDelivery: seatFixture.on, ...given })
+  return {
+    ...original,
+    parseOrderTypesAllowed: (value, given) => original.parseOrderTypesAllowed(value, options(given)),
+    orderTypesAllowedFromConfigs: (configs, given) => original.orderTypesAllowedFromConfigs(configs, options(given)),
+    filterAllowedOrderTypes: (list, allowed, given) => original.filterAllowedOrderTypes(list, allowed, options(given))
+  }
+})
+
+// the site's configs (the config context's): each test sets `order_types_allowed`
+const configFixture = vi.hoisted(() => ({ configs: { order_types_allowed: { value: '1|2|3|4|5' } } }))
+vi.mock('~components/contexts/ConfigContext', () => ({
+  useConfig: () => [{ configs: configFixture.configs }]
+}))
+
 vi.mock('~components/components/OrderTypeControl', () => ({
   OrderTypeControl: ({ UIComponent, ...rest }) => (
     <UIComponent
@@ -540,6 +560,172 @@ describe('AddressOrderType', () => {
       }
       expect(rule({ $stacked: true })).toMatch(/[{;]flex:11auto;[^}]*justify-content:center;/)
       expect(rule({})).toBeUndefined()
+    })
+  })
+
+  // every selector offers exactly the types of `order_types_allowed`, read once through
+  // `~/utils/orderTypes`, each with its translated name (here the default of the language context's `t`)
+  describe('the types the site allows (order_types_allowed)', () => {
+    const setAllowed = (configs) => { configFixture.configs = configs }
+    beforeEach(() => { seatFixture.on = true })
+    afterEach(() => {
+      seatFixture.on = false
+      setAllowed({ order_types_allowed: { value: '1|2|3|4|5' } })
+    })
+    const optionNames = () => screen.getAllByRole('option').map((option) => option.textContent)
+
+    it('1|2|6|7|8: delivery and catering delivery, pickup, seat delivery and catering pickup, and no other', async () => {
+      setAllowed({ order_types_allowed: { value: '1|2|6|7|8' } })
+      const { container } = renderWithProviders(<AddressOrderType />)
+      // the delivery group is a select of two, the pickup group one of three; a tab has no type of its own
+      expect(screen.queryByRole('radio')).toBeNull()
+      expect(screen.getAllByRole('combobox')).toHaveLength(2)
+      await openGroup('Delivery')
+      expect(optionNames().map((name) => name.split(/(?=We bring|Food)/)[0])).toEqual(['Delivery', 'Catering Delivery'])
+      press('Escape')
+      await gone()
+      await openGroup('Pickup')
+      expect(optionNames().map((name) => name.split(/(?=We bring|Food|Order ahead)/)[0])).toEqual(['Pickup', 'Seat delivery', 'Catering Pickup'])
+      expect(screen.getByRole('option', { name: /Seat delivery/ })).toHaveTextContent('We bring your order to your seat')
+      expect(screen.getByRole('option', { name: /Seat delivery/ }).querySelector('svg.lucide-armchair')).toHaveAttribute('aria-hidden', 'true')
+      expect(screen.queryByRole('option', { name: /Eat in|Curbside|Drive thru|Reservation/ })).toBeNull()
+      expect(container.querySelector('[data-doc-section="header-order-types"]')).not.toBeNull()
+    })
+
+    it('seat delivery is in the group with no delivery address: the other group\'s select, never lost', async () => {
+      setAllowed({ order_types_allowed: { value: '1|2|6' } })
+      renderWithProviders(<AddressOrderType />)
+      expect(screen.getByRole('radio', { name: 'Delivery' })).toBeInTheDocument()
+      await openGroup('Pickup')
+      expect(screen.getAllByRole('option').map((option) => option.getAttribute('aria-label') || option.textContent)).toEqual(
+        expect.arrayContaining([expect.stringMatching(/Pickup/), expect.stringMatching(/Seat delivery/)])
+      )
+      expect(screen.getAllByRole('option')).toHaveLength(2)
+    })
+
+    it('a single allowed type is a label of that type, whichever it is', () => {
+      setAllowed({ order_types_allowed: { value: '6' } })
+      const { container } = renderWithProviders(<AddressOrderType />)
+      expect(screen.getByText('Seat delivery')).toBeInTheDocument()
+      expect(container.querySelector('svg.lucide-armchair')).not.toBeNull()
+      expect(container.querySelector('button')).toBeNull()
+      expect(screen.queryByRole('radiogroup')).toBeNull()
+    })
+
+    it('2 alone: one type, the others are not there', () => {
+      setAllowed({ order_types_allowed: { value: '2' } })
+      renderWithProviders(<AddressOrderType />)
+      expect(screen.getByText('Pickup')).toBeInTheDocument()
+      for (const name of ['Delivery', 'Eat in', 'Seat delivery', 'Catering Pickup']) expect(screen.queryByText(name)).toBeNull()
+      expect(screen.queryByRole('radio')).toBeNull()
+      expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    it('a type the site does not allow (3) is not offered, in the tabs nor in the quick switch', async () => {
+      setAllowed({ order_types_allowed: { value: '1|2|6|7|8' } })
+      const { unmount } = renderWithProviders(<AddressOrderType />)
+      await openGroup('Pickup')
+      expect(screen.queryByRole('option', { name: /Eat in/ })).toBeNull()
+      press('Escape')
+      await gone()
+      unmount()
+
+      renderWithProviders(
+        <OrderTypeQuickSwitch
+          ariaLabel='Order type'
+          renderTrigger={(triggerProps, selected) => <a href='#order' data-testid='trigger' {...triggerProps}>{selected.text}</a>}
+        />
+      )
+      screen.getByTestId('trigger').focus()
+      fireEvent.keyDown(screen.getByTestId('trigger'), { key: 'ArrowDown' })
+      await screen.findByRole('listbox')
+      // flat, in the definitions' order and not the config's
+      expect(optionNames().map((name) => name.split(/(?=We bring|Food|Order ahead)/)[0])).toEqual(['Delivery', 'Pickup', 'Seat delivery', 'Catering Delivery', 'Catering Pickup'])
+    })
+
+    it('picking seat delivery reports its id', async () => {
+      setAllowed({ order_types_allowed: { value: '1|2|6' } })
+      const handleChangeOrderType = vi.fn()
+      renderWithProviders(<AddressOrderType handleChangeOrderType={handleChangeOrderType} />)
+      await openGroup('Pickup')
+      press('ArrowDown')
+      await waitFor(() => expect(screen.getByRole('option', { name: /Seat delivery/ }).hasAttribute('data-highlighted')).toBe(true))
+      press('Enter')
+      await gone()
+      await waitFor(() => expect(handleChangeOrderType).toHaveBeenCalledWith(6))
+    })
+
+    it('no order_types_allowed (absent, or with no value): no type, no controls and no error', () => {
+      for (const configs of [{}, { order_types_allowed: {} }, undefined]) {
+        setAllowed(configs)
+        const { container, unmount } = renderWithProviders(<AddressOrderType />)
+        expect(container.querySelector('[data-doc-section="header-order-types"]')).toBeNull()
+        expect(container.querySelector('button')).toBeNull()
+        unmount()
+      }
+    })
+
+    it('an order type of the caller that no group knows is a tab of its own, not dropped', () => {
+      const { unmount } = renderWithProviders(
+        <AddressOrderTypeUI
+          orderTypes={[...ALL_TYPES, { value: 10, text: 'Valet', description: 'x', icon: 'bag' }]}
+          configTypes={[1, 2, 3, 10]}
+          typeSelected={10}
+          handleChangeOrderType={vi.fn()}
+        />
+      )
+      expect(screen.getByRole('radio', { name: 'Valet' })).toHaveAttribute('aria-checked', 'true')
+      unmount()
+    })
+  })
+
+  // seat delivery waits for the checkout (SEAT_DELIVERY_OFFERED = false): no selector offers it, even when allowed
+  describe('seat delivery while it is not offered', () => {
+    afterEach(() => { configFixture.configs = { order_types_allowed: { value: '1|2|3|4|5' } } })
+
+    it('1|2|6|7|8: the tabs offer the other four, the 6 is in no list', async () => {
+      configFixture.configs = { order_types_allowed: { value: '1|2|6|7|8' } }
+      renderWithProviders(<AddressOrderType />)
+      await openGroup('Delivery')
+      expect(screen.getAllByRole('option').map((option) => option.textContent.split(/(?=We bring|Food)/)[0])).toEqual(['Delivery', 'Catering Delivery'])
+      press('Escape')
+      await gone()
+      await openGroup('Pickup')
+      expect(screen.getAllByRole('option').map((option) => option.textContent.split(/(?=We bring|Food|Order ahead)/)[0])).toEqual(['Pickup', 'Catering Pickup'])
+      expect(screen.queryByText('Seat delivery')).toBeNull()
+    })
+
+    it('6 alone is no type (no controls); 2|6 is the pickup label only', () => {
+      configFixture.configs = { order_types_allowed: { value: '6' } }
+      const { container, unmount } = renderWithProviders(<AddressOrderType />)
+      expect(container.querySelector('[data-doc-section="header-order-types"]')).toBeNull()
+      unmount()
+      configFixture.configs = { order_types_allowed: { value: '2|6' } }
+      renderWithProviders(<AddressOrderType />)
+      expect(screen.getByText('Pickup')).toBeInTheDocument()
+      expect(screen.queryByText('Seat delivery')).toBeNull()
+      expect(screen.queryByRole('radiogroup')).toBeNull()
+    })
+
+    it('a configTypes of the caller with the 6 does not show it either', () => {
+      renderTypes([1, 2, 6], 1)
+      expect(radio('Delivery')).toBeInTheDocument()
+      expect(screen.queryByText('Seat delivery')).toBeNull()
+      expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    it('the quick switch does not list it', async () => {
+      configFixture.configs = { order_types_allowed: { value: '1|2|6|7|8' } }
+      renderWithProviders(
+        <OrderTypeQuickSwitch
+          ariaLabel='Order type'
+          renderTrigger={(triggerProps, selected) => <a href='#order' data-testid='trigger' {...triggerProps}>{selected.text}</a>}
+        />
+      )
+      screen.getByTestId('trigger').focus()
+      fireEvent.keyDown(screen.getByTestId('trigger'), { key: 'ArrowDown' })
+      await screen.findByRole('listbox')
+      expect(screen.getAllByRole('option').map((option) => option.textContent.split(/(?=We bring|Food|Order ahead)/)[0])).toEqual(['Delivery', 'Pickup', 'Catering Delivery', 'Catering Pickup'])
     })
   })
 })

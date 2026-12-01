@@ -1,8 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
 import { useApi } from '~components/contexts/ApiContext'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useLanguage } from '~components/contexts/LanguageContext'
+import { useOrder } from '~components/contexts/OrderContext'
 import { useSession } from '~components/contexts/SessionContext'
 
 import { buildGateCheckoutFields, computeMissingProfileFields } from './profileFields'
@@ -21,29 +22,19 @@ const isLanguageSettled = (languageState, ordering) => {
   return code ? code === ordering?.language : languageState?.loading !== true
 }
 
-const CheckoutFieldsContext = createContext({
-  state: initialState,
-  skipped: false,
-  skip: () => {}
-})
+const CheckoutFieldsContext = createContext({ state: initialState })
 
 export const CheckoutFieldsProvider = ({ children }) => {
   const [ordering] = useApi()
   const [{ auth, user, token }] = useSession()
   const [languageState] = useLanguage()
   const [state, setState] = useState(initialState)
-  const [skipped, setSkipped] = useState(false)
   const languageSettled = isLanguageSettled(languageState, ordering)
-
-  const skip = useCallback(() => {
-    setSkipped(true)
-  }, [])
 
   const isGuest = !!user?.guest_id
 
   useEffect(() => {
     let cancelled = false
-    setSkipped(false)
 
     const getCheckoutFields = async () => {
       if (!auth || isGuest || !token) {
@@ -85,10 +76,7 @@ export const CheckoutFieldsProvider = ({ children }) => {
     }
   }, [auth, isGuest, token, user?.id, ordering?.root, languageSettled])
 
-  const contextValue = useMemo(
-    () => ({ state, skipped, skip }),
-    [state, skipped, skip]
-  )
+  const contextValue = useMemo(() => ({ state }), [state])
 
   return (
     <CheckoutFieldsContext.Provider value={contextValue}>
@@ -99,23 +87,27 @@ export const CheckoutFieldsProvider = ({ children }) => {
 
 export const useCheckoutFields = () => useContext(CheckoutFieldsContext).state
 
+/**
+ * The profile completion gate is mandatory: an account missing the required fields of the
+ * order type it is using cannot continue until it fills them. There is no skip option and no
+ * setting to turn one on (implementation notes, decision of 2026-11-24).
+ */
 export const useProfileCompletion = () => {
   const { fields, loading, error, fetchedForUserId } = useCheckoutFields()
-  const { skipped, skip } = useContext(CheckoutFieldsContext)
   const [{ auth, user }] = useSession()
   const [{ configs, loading: configsLoading }] = useConfig()
-
-  // Backend flag, not implemented server-side yet: when absent the gate stays mandatory.
-  const canSkip = configs?.profile_completion_skip_enabled?.value === '1'
+  const [orderState] = useOrder()
+  // The order type in use; without one, `default_order_type` decides (see resolveGateOrderTypeId).
+  const orderTypeId = orderState?.options?.type
 
   const missingFields = useMemo(
-    () => computeMissingProfileFields({ user, fields, configs }),
-    [user, fields, configs]
+    () => computeMissingProfileFields({ user, fields, configs, orderTypeId }),
+    [user, fields, configs, orderTypeId]
   )
 
   const checkoutFields = useMemo(
-    () => buildGateCheckoutFields({ fields, configs, missingFields }),
-    [fields, configs, missingFields]
+    () => buildGateCheckoutFields({ fields, configs, missingFields, orderTypeId }),
+    [fields, configs, missingFields, orderTypeId]
   )
 
   const isRequired =
@@ -126,8 +118,7 @@ export const useProfileCompletion = () => {
     !configsLoading &&
     !!user?.id &&
     fetchedForUserId === user?.id &&
-    missingFields.length > 0 &&
-    !skipped
+    missingFields.length > 0
 
-  return { isRequired, missingFields, checkoutFields, loading, canSkip, skip }
+  return { isRequired, missingFields, checkoutFields, loading }
 }

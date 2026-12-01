@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { APP_WS_ORIGIN } from '../lib/server.cjs'
 import { captureSection, disableMotion, waitForDocumentationReady } from '../lib/capture.js'
-import { assertFixturePrivacy, installFixtureGlobals, loadFixture } from '../lib/fixtures.js'
+import { assertFixturePrivacy, installFixtureGlobals, loadFixture, setSharedReadLimit } from '../lib/fixtures.js'
 import { loadManifest } from '../lib/manifest.js'
 import { assertFixtureRequests, assertNoUnknownRequests, assertWebSocketIsolation, createRequestLog, installNetworkGuard, waitForRequestQuiescence } from '../lib/network.js'
 
@@ -37,6 +37,8 @@ const syntheticMessages = (orderId, lastId = 9802, driver = false, date = '2026-
 const fixtureFor = async capture => {
   const fixture = clone(await loadFixture(manifest.fixture))
   const inbox = capture.route === undefined || capture.route === '/messages'
+  // the phone's inbox is the list: no conversation opens until the customer chooses one
+  const phoneInbox = inbox && capture.project === 'mobile-chromium'
   const empty = capture.id === 'messages-empty-desktop'
   const ended = capture.id === 'messages-ended-desktop'
   const driver = capture.id === 'order-driver-chat-desktop'
@@ -55,9 +57,9 @@ const fixtureFor = async capture => {
   const groupedOrders = routeFor(fixture, 'GET', 'orders\\?orderBy=-')
 
   orders.assert = { count: inbox ? 1 : 0 }
-  inboxMessages.assert = { count: inbox && !empty && !ended ? 1 : 0 }
+  inboxMessages.assert = { count: inbox && !empty && !ended && !phoneInbox ? 1 : 0 }
   endedMessages.assert = { count: ended ? 1 : 0 }
-  inboxRead.assert = { count: inbox && !empty && !ended ? 1 : 0 }
+  inboxRead.assert = { count: inbox && !empty && !ended && !phoneInbox ? 1 : 0 }
   endedRead.assert = { count: ended ? 1 : 0 }
   detailRead.assert = { count: inbox ? 0 : 2 }
   detailOrder.assert = { count: inbox ? 0 : 1 }
@@ -65,8 +67,10 @@ const fixtureFor = async capture => {
   detailMessages.assert = { count: inbox ? 0 : 1 }
   messagesTwo.assert = { count: 0 }
   messagesUndefined.assert = { count: 0 }
-  loyalty.assert = { count: empty ? 0 : 1 }
+  loyalty.assert = { count: empty || phoneInbox ? 0 : 1 }
   groupedOrders.assert = { count: 0 }
+  // the header reads the languages again once the session loads
+  setSharedReadLimit(fixture, 'languages', 3)
 
   if (empty) {
     orders.response.result = []
@@ -185,7 +189,15 @@ const setup = async (page, capture) => {
       await expect(root.locator("[data-doc-section='messages-empty']")).toBeVisible()
       await expect(root).toContainText('No conversations yet')
       await expect(root.getByRole('button', { name: 'Go to home' })).toBeVisible()
+    } else if (mobile) {
+      // a phone opens nothing by itself: the list is the page and the chat opens full screen from a row
+      await expect(root).toHaveAttribute('data-view', 'list')
+      await expect(root.locator("[data-doc-item='messages-order']")).toHaveCount(2)
+      await expect(root.locator("[data-doc-section='order-messages']")).toHaveCount(0)
+      await expect(root).toContainText('Synthetic Kitchen')
+      await expect(root.locator("[data-doc-item='messages-order'] [data-doc-section='messages-unread-count']")).toHaveCount(1)
     } else {
+      // a wide screen opens by itself the newest conversation with something unread (else the newest)
       await expect(root.locator("[data-doc-item='messages-order'][data-doc-state='selected']")).toHaveCount(1)
       await expect(root.locator("[data-doc-section='order-messages'][data-doc-surface='inbox'][data-doc-participant='business']")).toBeVisible()
       await expect(root).toContainText('Synthetic order question.')

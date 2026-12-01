@@ -27,9 +27,9 @@
     {
       "id": "business-search-price-filter-desktop",
       "project": "desktop-chromium",
-      "selector": "[data-doc-section='business-search-filter-dialog']",
+      "selector": "[data-doc-section='business-search-filters']",
       "file": "website-search-price-filter.png",
-      "alt": "Price filter dialog with a synthetic price level selected"
+      "alt": "Column of filters beside the search results with a synthetic price level selected"
     },
     {
       "id": "business-search-category-filter-mobile",
@@ -43,19 +43,19 @@
       "project": "desktop-chromium",
       "selector": "[data-doc-section='business-search']",
       "file": "website-search-product-results.png",
-      "alt": "Business search results with matching synthetic products"
+      "alt": "Business search results with the matching synthetic dish and its store"
     },
     {
-      "id": "business-search-product-dialog-desktop",
+      "id": "business-search-store-dishes-desktop",
       "project": "desktop-chromium",
-      "selector": "[data-doc-section='business-search-product-dialog']",
-      "file": "website-search-product-dialog.png",
-      "alt": "Product details opened from a business search result"
+      "selector": "[data-doc-section='business-search-named-store']",
+      "file": "website-search-store-dishes.png",
+      "alt": "The store a search names, first, with the dishes that match; each dish opens the store at that dish"
     },
     {
       "id": "business-search-empty-desktop",
       "project": "desktop-chromium",
-      "selector": "[data-doc-section='business-search-results']",
+      "selector": "[data-doc-section='business-search'] [data-doc-state='empty']",
       "file": "website-search-businesses-empty.png",
       "alt": "Business search with no results for a synthetic term"
     },

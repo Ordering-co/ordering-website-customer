@@ -19,9 +19,10 @@ import { SegmentContext, segmentIndicatorLength, segmentTab } from './Radio'
 import { MENU_SCROLLBAR, menuScrollbarVars } from './menuScrollbar'
 import { inputVariants } from './input-variants'
 import '../styles.css'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 // The popper-based surfaces (`mobile-sheet`, `anchored-professional`) are for forms that open after the first load: they load when one is first drawn, out of the entry (like lazyOverlay)
-const SelectSurface = loadable(() => import('./SelectSurface').then((m) => m.SelectSurface))
+const SelectSurface = loadable(() => lazyRetry(() => import('./SelectSurface')).then((m) => m.SelectSurface))
 
 // The same three glyphs as the app's chevron, not the whole icon registry.
 const Chevron = createIcon(CHEVRON_GLYPHS)
@@ -129,10 +130,12 @@ const SelectValue = ({ className, ...props }) => (
  * leaves the arrow out. `children` is the `SelectValue`.
  * - `size` (`'sm' | 'md' | 'lg'`): the field's size, the one `header.slots.<slot>` chooses
  *   (`slotSize(theme, 'header', 'language')`); its height changes, its side space is the input's.
+ * - `compact`: the arrow alone: the value is visually hidden (it stays for assistive tech: name the trigger with
+ *   `aria-label`) and the field's side space is a small one. The box keeps its height and its 44 px touch area.
  * - `narrowCap`: below the narrowest phones (380 px) the trigger is at most 37.5vw wide and its
  *   text ends in …; above it there is no cap. It replaces a fixed width.
  */
-const SelectTrigger = React.forwardRef(({ className, style, variant = 'field', size, narrowCap, active, invalid, chevron = true, children, ...props }, ref) => {
+const SelectTrigger = React.forwardRef(({ className, style, variant = 'field', size, narrowCap, compact, active, invalid, chevron = true, children, ...props }, ref) => {
   const theme = useTheme()
   const capsule = variant === 'capsule'
   const segment = variant === 'segment'
@@ -159,7 +162,7 @@ const SelectTrigger = React.forwardRef(({ className, style, variant = 'field', s
       aria-invalid={invalid || undefined}
       {...props}
       style={{ ...vars, ...style }}
-      className={cn(classes, narrowCap && 'ui:max-narrow:max-w-[37.5vw]', className)}
+      className={cn(classes, narrowCap && 'ui:max-narrow:max-w-[37.5vw]', compact && 'ui:gap-none ui:px-sm ui:[&>[data-slot=select-value]]:sr-only', className)}
     >
       {children}
       {chevron && (

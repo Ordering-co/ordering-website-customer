@@ -1,7 +1,7 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
-import { MyOrders } from '../index'
+import { ClassicOrders as MyOrders } from '../layouts/ClassicOrders'
 
 vi.mock('~ui/src/components/OrdersOption', () => ({
   OrdersOption: ({ setIsEmptyPast, setIsEmptyActive, setIsEmptyPreorder }) => {
@@ -14,16 +14,13 @@ vi.mock('~ui/src/components/OrdersOption', () => ({
   }
 }))
 
-vi.mock('~ui/src/components/GiftCard/GiftCardOrdersList', () => ({
-  GiftCardOrdersList: () => <div data-testid='gift-card-orders-stub' />
-}))
-
 describe('MyOrders', () => {
-  it('renders my orders title and orders tab', () => {
-    const { getByText } = renderWithProviders(
+  it('renders my orders title and its groups, with no tabs when there is one thing to show', () => {
+    const { getByText, queryByRole, getAllByTestId } = renderWithProviders(
       <MyOrders onRedirectPage={vi.fn()} onProductRedirect={vi.fn()} businessesSearchList={{ loading: false, result: [] }} />
     )
     expect(getByText('My Orders')).toBeInTheDocument()
-    expect(getByText('Orders')).toBeInTheDocument()
+    expect(getAllByTestId('orders-option-stub')).toHaveLength(3)
+    expect(queryByRole('tablist')).toBeNull()
   })
 })

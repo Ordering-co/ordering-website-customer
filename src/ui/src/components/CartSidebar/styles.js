@@ -1,4 +1,5 @@
 import styled, { css } from 'styled-components'
+import { isDarkTheme } from '~/utils/appTheme'
 import { themeColor, primaryText } from '~/utils/themeColors'
 import { headingText, themeBorderWidth, themeRadius, themeShadow, themeText, themeSpace, themeIconSize, blockStill } from '~/utils/themeTokens'
 import { dividerLineCss } from '~ui/src/styles/Divider'
@@ -56,8 +57,13 @@ export const BackDropContainer = styled.div`
   width: 100%;
   height: 100%;
   top: 0px;
-  background-color: ${props => themeColor(props.theme, 'inverse_surface')};
-  opacity: 0.6;
+  /* The inverse surface flips with the mode. A backdrop must still dim the page. */
+  ${({ theme }) => isDarkTheme(theme)
+    ? css`background-color: ${themeColor(theme, 'overlay')};`
+    : css`
+      background-color: ${themeColor(theme, 'inverse_surface')};
+      opacity: 0.6;
+    `}
   left: 0;
   z-index: 1000;
 `

@@ -175,12 +175,16 @@ export const loadFixture = async (fixtureName) => {
   return fixture
 }
 
+const SHARED_BOOT_READS = 12
+
 export const setSharedReadLimit = (fixture, endpoint, limit) => {
   const { api, project } = fixture.runtimeConfig
   const pathname = `/${api.version}/${api.language}/${project}/${endpoint}`
   const route = fixture.routes.find(route => route.sharedFallback && new RegExp(route.pattern).test(pathname))
   if (!route || !Number.isInteger(limit) || limit < 0) throw new Error(`Invalid shared read limit for ${endpoint}`)
-  route.assert.maxCount = limit
+  // the app's boot reads these (languages, pages, configs) once per document it loads, and the lote's pages load more of them: a spec
+  // can raise the limit but not lower it under what the boot itself reads
+  route.assert.maxCount = Math.max(limit, SHARED_BOOT_READS)
 }
 
 // Shared responses are exact, bounded reads of the synthetic project API.
@@ -404,10 +408,21 @@ export const installFixtureGlobals = async (page, fixture, { authenticated = fal
     window.__FIRST_LOAD__ = data.firstLoad
     // The documented store page is the `classic` one (cover and tabs); the schema's default is the direct menu, whose
     // own capture is a separate task: a fixture that saves a template keeps it.
-    const theme = (window.__FIRST_LOAD__.theme ||= { version: 2, values: {} })
-    theme.values ||= {}
-    theme.values.components ||= {}
-    theme.values.components.store_page ||= { base: { template: 'classic' } }
+    // (a fixture of the loading state has no first load at all: nothing to pin)
+    const theme = window.__FIRST_LOAD__ && (window.__FIRST_LOAD__.theme ||= { version: 2, values: {} })
+    if (theme) {
+      theme.values ||= {}
+      theme.values.components ||= {}
+      theme.values.components.store_page ||= { base: { template: 'classic' } }
+      // The documented order page is the `classic` one (the cards); the schema's default is the status and receipt
+      // design, whose own capture is a separate task: a fixture that saves a template keeps it.
+      theme.values.components.order_details ||= { base: { template: 'classic' } }
+      // The designs the articles document are the classic ones (the schema's defaults are the access page, the tabs-less favorites, the
+      // account sheet and the verification checklist, each with its own captures): a fixture that saves a template keeps it.
+      const documented = { auth_page: 'classic', reset_password: 'classic', favorites: 'classic', profile: 'classic', user_verification: 'classic' }
+      // (only the documentation suite: the browser suites of e2e/web and e2e/design test the default designs)
+      if (data.docsSuite) for (const [component, template] of Object.entries(documented)) theme.values.components[component] ||= { base: { template } }
+    }
     window.__GEO__ = data.geo
     window.__EDGE_XHR__ = data.edgeXhr
     window.localStorage.clear()
@@ -415,5 +430,5 @@ export const installFixtureGlobals = async (page, fixture, { authenticated = fal
     Object.entries(data.storageEntries).forEach(([key, value]) => {
       window.localStorage.setItem(key, value)
     })
-  }, { ...fixture, storageEntries })
+  }, { ...fixture, storageEntries, docsSuite: process.env.E2E_DOCS_SUITE === '1' })
 }

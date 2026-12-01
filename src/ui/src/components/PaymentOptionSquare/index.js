@@ -23,7 +23,8 @@ const PaymentOptionSquareUI = (props) => {
     isLoadingPlace,
     pendingConfirm,
     retryConfirm,
-    reconcileNotice
+    reconcileNotice,
+    placeBlock
   } = props
 
   const [, t] = useLanguage()
@@ -92,6 +93,8 @@ const PaymentOptionSquareUI = (props) => {
                   </ActionSlot>
                 </>
               )}
+              {/* the checkout would not place this order: the same notice as under its main button */}
+              {placeBlock && <Notice role='alert'>{placeBlock}</Notice>}
               {reconcileNotice && reconcileNotice !== 'opened' && (
                 <Notice role='status'>
                   {reconcileNotice === 'pending'
@@ -131,15 +134,24 @@ const PaymentOptionSquareUI = (props) => {
 // `onPlaceSent` (Checkout's) is told each time the controller sends the cart: a token that failed sends nothing, so
 // it is not an attempt that needs reading. The controller takes `placeCart` from the order context, so the
 // notice goes in a copy of it for the controller alone.
-export const PaymentOptionSquare = ({ reconcileOrder, onPlaceSent, ...props }) => {
+// `checkBeforePlace` (Checkout's) is what the main button asks before it places: guest permission, the
+// cart's limits and every required field. It answers null, or `{ message }` to stop the attempt before the token,
+// so nothing is tokenized or sent and the dialog shows that message.
+export const PaymentOptionSquare = ({ reconcileOrder, onPlaceSent, checkBeforePlace, ...props }) => {
   const latest = useRef(reconcileOrder)
   latest.current = reconcileOrder
+  const latestCheck = useRef(checkBeforePlace)
+  latestCheck.current = checkBeforePlace
+  const [placeBlock, setPlaceBlock] = useState(null)
   const sent = useRef(onPlaceSent)
   sent.current = onPlaceSent
   const [orderState, orderActions] = useOrder()
   const [reconcileNotice, setReconcileNotice] = useState(null)
   // one function for the controller's lifetime: it binds its handlers to the buttons once
   const beforePlace = useCallback(async () => {
+    const blocked = latestCheck.current?.()
+    setPlaceBlock(blocked?.message || null)
+    if (blocked) return false
     if (!latest.current) return true
     let outcome
     try {
@@ -159,6 +171,7 @@ export const PaymentOptionSquare = ({ reconcileOrder, onPlaceSent, ...props }) =
     singleFlight: true,
     beforePlace,
     reconcileNotice,
+    placeBlock,
     UIComponent: PaymentOptionSquareUI
   }
   return (

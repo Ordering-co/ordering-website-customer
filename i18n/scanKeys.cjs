@@ -46,8 +46,18 @@ const DYNAMIC_ADDED = {
   DAY5: 'Friday',
   DAY6: 'Saturday',
   DAY7: 'Sunday',
-  // implementation notesOrderContext.placeCart shows t(toI18nKey(message)) for API errors; a non-JSON response reads "Invalid JSON response"
-  INVALID_JSON_RESPONSE: "We couldn't confirm your order. Your cart and details are saved, please try again."
+  // OrderContext.placeCart shows t(toI18nKey(message)) for API errors; a non-JSON response reads "Invalid JSON response"
+  INVALID_JSON_RESPONSE: "We couldn't confirm your order. Your cart and details are saved, please try again.",
+  // names the API itself puts on the bill (api-core CartHelper and the order builders call
+  // $translator->trans(KEY, fallback)). Without a dictionary entry they arrive as the bare key; the web
+  // looks them up in labelFromApi, which t() cannot catalog by itself (the key is not a literal there).
+  DELIVERY_TAX: 'Delivery tax',
+  DESCRIPTION_DELIVERY_TAX: 'Delivery tax',
+  GENERAL_TAX: 'Tax',
+  GENERAL_SERVICE_FEE: 'Service fee',
+  PLATFORM_FEE: 'Platform fee',
+  MINIMUM_ORDER_DELIVERY_FEE_DISCOUNT_NAME: 'Minimum order delivery fee discount',
+  DISCOUNT_BY_CART_GROUP_NAME_VALUE: 'Discount by cart group'
 }
 
 function walk (dir, out) {
@@ -76,6 +86,48 @@ function readString (src, i) {
 }
 
 const skipWs = (src, i) => { while (i < src.length && /\s/.test(src[i])) i++; return i }
+
+// a t(<not a literal>) call builds its key at run time, so the catalog, verify and the
+// sync never see it, and an untranslated API name (t(tax.name), "DELIVERY_TAX") reaches the screen
+// as a raw key. Names that come from the API go through labelFromApi (src/ui/utils/labelFromApi.js);
+// any other t(<not a literal>) must be listed, with its reason, in i18n/dynamic-t-calls.json.
+function findNonLiteralTCalls (src) {
+  const found = []
+  const re = /\bt(?:\s*\?\.\s*)?\(/g // t( and the optional call t?.(
+  let m
+  while ((m = re.exec(src))) {
+    const lineStart = src.lastIndexOf('\n', m.index) + 1
+    if (/^\s*(\/\/|\*|\/\*)/.test(src.slice(lineStart, m.index))) continue // a comment, not a call
+    const i = skipWs(src, m.index + m[0].length)
+    if (src[i] === ')') continue // t() in prose
+    const str = readString(src, i)
+    if (str && src[i] !== '`' && src[skipWs(src, str.end)] !== '+') continue
+    if (str && src[i] === '`' && !str.value.includes('${')) continue
+    found.push({ line: src.slice(0, m.index).split('\n').length, text: src.slice(i, i + 60).split('\n')[0] })
+  }
+  return found
+}
+
+/**
+ * @param {Array<{file:string,line:number,text:string}>} calls what findNonLiteralTCalls found, per file
+ * @param {Record<string,{count:number,reason:string}>} allowed i18n/dynamic-t-calls.json
+ * @returns {string[]} one error per file that has more non-literal t() calls than it is allowed
+ */
+function checkNonLiteralTCalls (calls, allowed) {
+  const byFile = new Map()
+  for (const c of calls) byFile.set(c.file, [...(byFile.get(c.file) || []), c])
+  const errors = []
+  for (const [file, list] of byFile) {
+    const entry = allowed[file]
+    if (entry && entry.reason && list.length <= entry.count) continue
+    const where = list.map(c => `${c.line}: t(${c.text}`).join('; ')
+    errors.push(
+      `non-literal t() in ${file}: ${list.length} found, ${entry ? entry.count : 0} listed (${where}). ` +
+      'Show API names with labelFromApi(t, name) from src/ui/utils/labelFromApi.js; if a key really is built at run time, list the file with a reason in i18n/dynamic-t-calls.json.'
+    )
+  }
+  return errors
+}
 
 function readFallback (src, commaIdx) {
   const i = skipWs(src, commaIdx + 1)
@@ -108,17 +160,22 @@ function bestValue (key, e) {
  */
 function scanKeys () {
   const files = walk(ROOT, [])
-  const re = /\bt\(/g
+  const re = /\bt(?:\s*\?\.\s*)?\(/g // t( and the optional call t?.(
   const keys = new Map()
   let dynamicSkipped = 0
   let totalCalls = 0
+  const nonLiteral = []
 
   for (const file of files) {
     const src = fs.readFileSync(file, 'utf8')
     const source = file.includes(SUBMODULE) ? 'submodule' : 'app'
+    // the submodule is not ours to change here; tests call t() with whatever they need
+    if (source === 'app' && !/(__tests__|\.test\.|\.spec\.)/.test(file)) {
+      for (const c of findNonLiteralTCalls(src)) nonLiteral.push({ file: file.split(path.sep).join('/'), ...c })
+    }
     let m
     while ((m = re.exec(src))) {
-      const i = skipWs(src, m.index + 2)
+      const i = skipWs(src, m.index + m[0].length)
       const keyStr = readString(src, i)
       if (!keyStr) continue
       const key = keyStr.value
@@ -174,12 +231,15 @@ function scanKeys () {
     keys,
     filesScanned: files.length,
     totalCalls,
-    dynamicSkipped
+    dynamicSkipped,
+    nonLiteral
   }
 }
 
 module.exports = {
   scanKeys,
+  findNonLiteralTCalls,
+  checkNonLiteralTCalls,
   FALLBACK_OVERRIDES,
   TYPO_CORRECTIONS_SUBMODULE,
   DYNAMIC_ADDED

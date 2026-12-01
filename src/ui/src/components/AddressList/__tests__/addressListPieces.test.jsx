@@ -1,10 +1,11 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
 import { AddressList } from '../index'
+import { whenLoaded } from './loadableNow'
 
 // implementation notesthe buttons of the list (search, continue, add) are the design system's Button.
 
@@ -45,21 +46,20 @@ const render = (props = {}, addresses = [HOME, OFFICE], activeTheme = theme) => 
   return renderWithProviders(<AddressList {...props} />, { theme: activeTheme })
 }
 
+// the designs load on demand (loadable): the first test waits for them
+vi.mock('@loadable/component', async () => ({ default: (await import('./loadableNow')).loadableNow }))
+beforeAll(() => whenLoaded())
+
 describe('AddressList: its buttons are the base Button', () => {
-  it('"Search for an address" (profile): primary solid md in a box that lays it out', () => {
-    const { container, getByRole, getByTestId } = render({ isProfile: true })
-    const search = getByRole('button', { name: 'Search for an address' })
-    expect(search).toBe(container.querySelector('[data-doc-control="address-add"]'))
-    expect(search).toHaveAttribute('data-slot', 'button')
-    expect(search).toHaveAttribute('type', 'button')
-    expect(search).not.toHaveAttribute('aria-busy')
-    expectLook(search, { size: 'md', color: 'primary', appearance: 'solid' })
-    // the layout is its box's, not a class on the piece nor a selector over it
-    expect(search.className).not.toContain('search-address-button')
-    expect(search.parentElement.className).toContain('search-address-button')
-    // as wide as its label, where the legacy button sat in the saved places' column (centered; at the end from 768px)
-    expect(search.parentElement).toHaveStyle({ width: 'fit-content', alignSelf: 'center' })
-    fireEvent.click(search)
+  it('"Add address" (profile): primary solid md, beside the count of the list', async () => {
+    const { container, findByRole, getByTestId } = render({ isProfile: true })
+    const add = await findByRole('button', { name: 'Add address' })
+    expect(add).toBe(container.querySelector('[data-doc-control="address-add"]'))
+    expect(add).toHaveAttribute('data-slot', 'button')
+    expect(add).toHaveAttribute('type', 'button')
+    expect(add).not.toHaveAttribute('aria-busy')
+    expectLook(add, { size: 'md', color: 'primary', appearance: 'solid' })
+    fireEvent.click(add)
     expect(getByTestId('address-form')).toBeInTheDocument()
   })
 
@@ -90,27 +90,35 @@ describe('AddressList: its buttons are the base Button', () => {
     expectLook(add, { size: 'lg', color: 'primary', appearance: 'solid' })
   })
 
-  it('offers a first address in the empty profile and opens the address form', () => {
-    const { getByRole, getByTestId } = render({ isProfile: true }, [])
-    const add = getByRole('button', { name: 'Add address' })
-    expect(getByTestId('not-found')).toContainElement(add)
-    expect(add).toHaveAttribute('data-slot', 'button')
-    fireEvent.click(add)
-    expect(getByTestId('address-form')).toBeInTheDocument()
+  // the product's modal passes isProfile too; it keeps the compact button, not the profile's page
+  it('"Add New Address" also when the product form passes isProfile (not the profile page)', () => {
+    const { getByRole, queryByTestId } = render({ isProductForm: true, isProfile: true }, [])
+    const add = getByRole('button', { name: 'Add New Address' })
+    expectLook(add, { size: 'lg', color: 'primary', appearance: 'solid' })
+    expect(queryByTestId('address-form')).not.toBeInTheDocument()
   })
 
-  it('honors the add-address visibility in the empty profile', () => {
+  it('asks for a first address in the empty profile with the form itself, not a button that opens it', async () => {
+    const { findByTestId, queryByRole, queryByTestId } = render({ isProfile: true }, [])
+    expect(await findByTestId('address-form')).toBeInTheDocument()
+    expect(queryByRole('button', { name: 'Add address' })).not.toBeInTheDocument()
+    expect(queryByTestId('not-found')).not.toBeInTheDocument()
+  })
+
+  it('honors the add-address visibility in the empty profile: the notice, no form', () => {
     const hidden = themeWithValues(values => {
       values.visibility['address.add_button'] = false
     })
-    const { queryByRole } = render({ isProfile: true }, [], hidden)
+    const { getByTestId, queryByRole, queryByTestId } = render({ isProfile: true }, [], hidden)
+    expect(getByTestId('not-found')).toBeInTheDocument()
+    expect(queryByTestId('address-form')).not.toBeInTheDocument()
     expect(queryByRole('button', { name: 'Add address' })).not.toBeInTheDocument()
   })
 
-  it('no button of the list is a legacy styled button', () => {
-    const { container } = render({ isProfile: true, isEnableContinueButton: true })
+  it('no button of the list is a legacy styled button', async () => {
+    const { container, findByRole } = render({ isProfile: true, isEnableContinueButton: true })
+    await findByRole('radiogroup')
     ;[...container.querySelectorAll('button')]
-      .filter((button) => !button.closest('[role="radiogroup"]') && !button.closest('[data-doc-control="address-item-actions"]'))
       .forEach((button) => expect(button).toHaveAttribute('data-slot', 'button'))
   })
 })

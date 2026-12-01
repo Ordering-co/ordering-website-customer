@@ -4,6 +4,7 @@ import { linkThemeRules } from '~ui/src/styles/Link'
 import { fieldErrorAboveCss, fieldGap } from '~ui/src/styles/Field'
 import { authRedirectColorCss, authRedirectTextCss } from '~/utils/authForm'
 import { sectionTitleCss } from '~ui/src/styles/SectionHeader'
+import { MOBILE_TOUCH_QUERY } from '~ui/src/styles/TouchSlot'
 
 export const ForgotPasswordContainer = styled.div`
   width: 100%;
@@ -107,6 +108,10 @@ export const RedirectLink = styled.div`
   `}
   /* the link (Login) of components.link */
   ${({ theme }) => `&& a { ${linkThemeRules(theme)} }`}
+  /* a touch target of its own (44px), the text of the link where it was */
+  @media ${MOBILE_TOUCH_QUERY} {
+    && a { display: inline-flex; align-items: center; /* touch-target */ min-block-size: 44px; }
+  }
 `
 
 export const ReCaptchaWrapper = styled.div`

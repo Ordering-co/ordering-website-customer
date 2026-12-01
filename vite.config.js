@@ -87,10 +87,10 @@ const designSystemReview = () => ({
 })
 
 // Real site locally: with DEV_SITE_URL=<a deployed page> (in .env.local) the dev server copies the
-// globals the worker injected there (__CONFIG__, __FIRST_LOAD__, __EDGE_XHR__, __GEO__), so the
-// site boots with its project, app_id, API, mode (single_store) and published theme. The API
+// globals the worker injected there (__CONFIG__, __FIRST_LOAD__, __EDGE_XHR__, __GEO__, __SITE_NAVIGATION__), so the
+// site boots with its project, app_id, API, mode (single_store), published theme and Builder navigation. The API
 // resolves the site by Origin, which locally is the dev host: without this it shows the generic marketplace.
-const WORKER_GLOBALS = /<script>window\.__(CONFIG|FIRST_LOAD|EDGE_XHR|GEO)__ = [\s\S]*?<\/script>/g
+const WORKER_GLOBALS = /<script>window\.__(CONFIG|FIRST_LOAD|EDGE_XHR|GEO|SITE_NAVIGATION)__ = [\s\S]*?<\/script>/g
 const realSite = () => {
   let siteUrl
   return {
@@ -105,6 +105,28 @@ const realSite = () => {
       if (!globals?.some(script => script.includes('__CONFIG__'))) throw new Error(`DEV_SITE_URL ${siteUrl} has no window.__CONFIG__`)
       // After <meta charset>: browsers only honour it in the first 1024 bytes, and the dev server sends no charset (else UTF-8 renders as Latin-1).
       return html.replace(/<meta charset[^>]*>/i, meta => `${meta}${globals.join('')}`)
+    }
+  }
+}
+
+// Theme override locally: DEV_THEME_OVERRIDE (in .env.local) is a JSON of dotted paths of `theme.values` to
+// values, e.g. {"components.landing.base.franchise_home":"editorial","site.experience":"full_website"}.
+// It lands in window.__DEV_THEME_OVERRIDE__, which buildAppTheme applies behind import.meta.env.DEV
+// (src/utils/devThemeOverride.js). `apply: 'serve'`: nothing reaches a build.
+const devThemeOverride = () => {
+  let override
+  return {
+    name: 'dev-theme-override',
+    apply: 'serve',
+    configResolved (config) {
+      const raw = loadEnv(config.mode, config.root, '').DEV_THEME_OVERRIDE
+      if (!raw) return
+      try { override = JSON.parse(raw) } catch (error) { throw new Error(`DEV_THEME_OVERRIDE is not valid JSON: ${error.message}`) }
+      if (!override || typeof override !== 'object' || Array.isArray(override)) throw new Error('DEV_THEME_OVERRIDE must be a JSON object of paths to values')
+    },
+    transformIndexHtml () {
+      if (!override) return undefined
+      return [{ tag: 'script', children: `window.__DEV_THEME_OVERRIDE__ = ${JSON.stringify(override).replace(/</g, '\\u003c')}`, injectTo: 'head-prepend' }]
     }
   }
 }
@@ -124,6 +146,7 @@ const createConfig = base => ({
     themeSchemaForRuntime(),
     designSystemReview(),
     realSite(),
+    devThemeOverride(),
     copyConfigToDist(),
     VitePWA(buildPwaPluginOptions())
   ],
@@ -270,7 +293,6 @@ const createConfig = base => ({
         'src/ui/src/components/GoogleLogin/**/*.{js,jsx}',
         'src/ui/src/components/FacebookLogin/**/*.{js,jsx}',
         'src/ui/src/components/GoogleIdentity/**/*.{js,jsx}',
-        'src/ui/src/components/QueryLoginSpoonity/**/*.{js,jsx}',
         'src/ui/src/components/SmsLogin/**/*.{js,jsx}',
         'src/ui/src/components/PostLoginHomeGate/**/*.{js,jsx}',
         'src/ui/src/components/NavigationBar/**/*.{js,jsx}',
@@ -315,7 +337,6 @@ const createConfig = base => ({
         'src/ui/src/components/CitiesControl/**/*.{js,jsx}',
         'src/ui/src/components/Promotions/**/*.{js,jsx}',
         'src/ui/src/components/Favorite/**/*.{js,jsx}',
-        'src/ui/src/components/FavoriteList/**/*.{js,jsx}',
         'src/ui/src/components/Cms/**/*.{js,jsx}',
         'src/ui/src/components/Help/**/*.{js,jsx}',
         'src/ui/src/components/HelpStaticPage/**/*.{js,jsx}',

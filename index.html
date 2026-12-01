@@ -12,7 +12,6 @@
     <link rel="preconnect" href="https://apiv4.ordering.co" />
     <link rel="preconnect" href="https://api.orderingplus.com" />
     <link rel="preconnect" href="https://api.ordering.co" />
-    <link rel="preconnect" href="https://api.core.finitless.com" />
     <link rel="preconnect" href="https://maps.googleapis.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -329,6 +328,78 @@
   </head>
 
   <body>
+    <!-- The mode (light or dark) before the first paint : `<html data-appearance>`,
+         `color-scheme` and `theme-color`. A theme whose appearance is `light` or `dark` forces it;
+         `both`, or none, follows the visitor's saved choice, else the system. It sits here so the
+         worker's window.__FIRST_LOAD__ (appended to <head>) is already there and nothing has painted.
+         The app reaches it through src/utils/appearance.js. -->
+    <script id="appearance-boot">
+      (function () {
+        var KEY = 'ordering-appearance'
+        var root = document.documentElement
+        var system = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
+        // the schema's default backgrounds, until the theme gives its own.
+        // shortcut: without `modes.dark.color.background` the dark theme-color is this default, not the one
+        // derived from the theme (src/utils/darkPalette.mjs), until App.js applies the built theme.
+        var colors = { light: '#FFFFFF', dark: '#0F0F0F' }
+        var setting
+        var chosen = null // this visit's choice: it holds even when storage cannot be written
+
+        function isMode (value) { return value === 'light' || value === 'dark' }
+
+        function preference () {
+          if (chosen) return chosen
+          try {
+            var saved = window.localStorage.getItem(KEY)
+            return isMode(saved) ? saved : 'system'
+          } catch (_) {
+            return 'system'
+          }
+        }
+
+        function apply () {
+          var saved = preference()
+          var mode = isMode(setting) ? setting : isMode(saved) ? saved : system && system.matches ? 'dark' : 'light'
+          root.setAttribute('data-appearance', mode)
+          root.style.colorScheme = mode
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', colors[mode])
+        }
+
+        // `next`: { appearance, light, dark } of the theme, the last two its backgrounds
+        function setTheme (next) {
+          setting = next.appearance
+          if (typeof next.light === 'string') colors.light = next.light
+          if (typeof next.dark === 'string') colors.dark = next.dark
+          apply()
+        }
+
+        window.__APPEARANCE__ = {
+          setTheme: setTheme,
+          getPreference: preference,
+          setPreference: function (value) {
+            chosen = isMode(value) ? value : 'system'
+            try {
+              if (chosen === 'system') window.localStorage.removeItem(KEY)
+              else window.localStorage.setItem(KEY, chosen)
+            } catch (_) {}
+            apply()
+          }
+        }
+
+        var first = {}
+        try {
+          var values = window.__FIRST_LOAD__.theme.values
+          first.appearance = values.components && values.components.theme && values.components.theme.base.appearance
+          first.light = values.tokens && values.tokens.color && values.tokens.color.background
+          first.dark = values.modes && values.modes.dark && values.modes.dark.color && values.modes.dark.color.background
+        } catch (_) {}
+        setTheme(first)
+
+        if (system && system.addEventListener) system.addEventListener('change', apply)
+        else if (system && system.addListener) system.addListener(apply) // Safari < 14
+      })()
+    </script>
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/index.js"></script>

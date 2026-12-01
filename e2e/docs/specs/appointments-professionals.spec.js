@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('appointments-professionals.manifest')
@@ -136,6 +137,7 @@ const setup = async (page, capture) => {
   const browser = { errors: [], failed: [], frames: [], pages: [] }
   page.on('pageerror', error => browser.errors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browser.failed.push({ origin: target.origin, pathname: target.pathname })
   })

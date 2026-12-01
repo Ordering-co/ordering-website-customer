@@ -1,9 +1,10 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { DialogOverlay } from '../../Overlay/overlays'
 import { AddressList } from '../index'
+import { whenLoaded } from './loadableNow'
 
 // implementation noteswith no saved address the picker is not a dead end: it shows the form to add the first
 // one in the opener's own modal (never a second one); the profile and customer mode keep their own way.
@@ -44,6 +45,10 @@ const render = (props = {}, addresses = []) => {
   )
 }
 
+// the designs load on demand (loadable): the first test waits for them
+vi.mock('@loadable/component', async () => ({ default: (await import('./loadableNow')).loadableNow }))
+beforeAll(() => whenLoaded())
+
 describe('AddressList without saved addresses', () => {
   it('shows the form to add one in the opener modal, not the notice nor a second modal', () => {
     render({ onCancel: vi.fn() })
@@ -63,15 +68,24 @@ describe('AddressList without saved addresses', () => {
     expect(onCancel).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps the notice with its own button in the profile and nothing in customer mode', () => {
+  // the profile asks for the first address in the page too (its own form, in a card), as the picker does
+  it('asks for the first address in the profile with the form, and keeps nothing in customer mode', async () => {
     const profile = render({ isProfile: true })
-    expect(screen.getByTestId('not-found')).toBeInTheDocument()
-    expect(screen.queryByTestId('address-form')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('address-form')).toBeInTheDocument()
+    expect(screen.queryByTestId('not-found')).not.toBeInTheDocument()
     profile.unmount()
 
     render({ isCustomerMode: true })
     expect(screen.queryByTestId('not-found')).not.toBeInTheDocument()
     // customer mode opens the form of its own (a modal over the list)
+    expect(screen.getByTestId('address-form')).toBeInTheDocument()
+  })
+
+  // the product modal passes isProfile too, but keeps one button (not the profile's page with its form open)
+  it('asks for the first address in the product modal with one button that opens the form', () => {
+    render({ isProfile: true, isProductForm: true })
+    expect(screen.queryByTestId('address-form')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add New Address' }))
     expect(screen.getByTestId('address-form')).toBeInTheDocument()
   })
 

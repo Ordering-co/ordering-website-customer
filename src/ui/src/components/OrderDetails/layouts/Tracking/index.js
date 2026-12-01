@@ -17,6 +17,7 @@ import { themeHidden, themeVisible } from '~/utils/themeVisibility'
 import { staticMarkerStyle } from '~/utils/mapMarkers'
 import { mapboxStaticUrl } from '~/utils/mapboxStaticMap'
 import { themeValue } from '~/utils/themeTokens'
+import { useDocumentAppearance } from '~ui/hooks/useDocumentAppearance'
 import { applyOrderMapStyles, orderStaticMapStyle } from '~/utils/mapStyle'
 import { ProgressBar, progressTheme } from '~ui/src/styles/Progress'
 import { Avatar } from '~ui/src/design-system/components/Avatar'
@@ -91,10 +92,15 @@ export const OrderTrackingLayout = (props) => {
   const [{ parseDate, timeFormat }] = useUtils()
   const { getStatusPrefix } = generalUtilities()
   const theme = useTheme()
+  const appearance = useDocumentAppearance()
   // pages.order_details, group tracking: the blocks under the header
   const { isVisible, render: renderSections } = usePageSections('order_details')
   const [isMapExpanded, setIsMapExpanded] = useState(false)
   const driverMarkersRef = useRef(null)
+  const handleDriverMarkerReady = useCallback((markers) => {
+    driverMarkersRef.current = markers
+    applyOrderMapStyles(theme, markers, appearance)
+  }, [theme, appearance])
 
   const status = parseInt(order?.status, 10)
   const isRejected = isRejectedStatus(status)
@@ -151,7 +157,7 @@ export const OrderTrackingLayout = (props) => {
   // of leaving the block empty
   const showLiveMapFallback = canTrackDriver && !googleMapsAvailable
   const markerIcons = getTrackingMarkerIcons(theme, order)
-  const trackingMapConfigs = { zoom: 15, height: themeValue(theme, ORDER_TRACKING, 'base.map_height'), marker: staticMarkerStyle(theme, markerIcons.business), style: orderStaticMapStyle(theme) }
+  const trackingMapConfigs = { zoom: 15, height: themeValue(theme, ORDER_TRACKING, 'base.map_height'), marker: staticMarkerStyle(theme, markerIcons.business), style: orderStaticMapStyle(theme, appearance) }
   const customerMapMarkers = order?.delivery_type === 1 && order?.customer?.location
     ? [{ location: order.customer.location, style: staticMarkerStyle(theme, markerIcons.customer) }]
     : []
@@ -163,7 +169,7 @@ export const OrderTrackingLayout = (props) => {
     !!order?.business?.location && !TRACKING_MAP_STATUSES.includes(status)
   // the live map's own failover: the driver centered, the store and
   // customer added as extra markers (the icons the live map itself uses)
-  const liveMapConfigs = { zoom: 15, height: themeValue(theme, ORDER_TRACKING, 'base.map_height'), marker: staticMarkerStyle(theme, markerIcons.driver), style: orderStaticMapStyle(theme) }
+  const liveMapConfigs = { zoom: 15, height: themeValue(theme, ORDER_TRACKING, 'base.map_height'), marker: staticMarkerStyle(theme, markerIcons.driver), style: orderStaticMapStyle(theme, appearance) }
   const liveMapExtraMarkers = [
     { location: order?.business?.location, style: staticMarkerStyle(theme, markerIcons.business) },
     ...(order?.customer?.location ? [{ location: order.customer.location, style: staticMarkerStyle(theme, markerIcons.customer) }] : [])
@@ -403,10 +409,7 @@ export const OrderTrackingLayout = (props) => {
                     apiKey={googleMapsApiKey}
                     manualZoom
                     animateDriver
-                    onDriverMarkerReady={(markers) => {
-                      driverMarkersRef.current = markers
-                      applyOrderMapStyles(theme, markers)
-                    }}
+                    onDriverMarkerReady={handleDriverMarkerReady}
                   />
                 </MapBox>
                 <MapToggleLane expanded={isMapExpanded}>

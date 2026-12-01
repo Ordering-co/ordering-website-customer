@@ -6,7 +6,8 @@ const guestOrderTypes = {
   5: 'drivethru',
   6: 'seatdelivery',
   7: 'catering_delivery',
-  8: 'catering_pickup'
+  8: 'catering_pickup',
+  9: 'reservation'
 }
 
 export const isGuestCheckoutEnabled = (configs) => {
@@ -22,10 +23,10 @@ export const isGuestOrderTypeAllowed = (configs, orderType) => {
 }
 
 /**
- * Whether guest checkout is allowed: the site settings say so for this
- * order type, or `guestStore` (implementation notes, One store / entered directly on
- * a store) says to let a guest through regardless of those settings.
+ * Whether guest checkout is allowed: the project's settings say so for this
+ * order type, on every site (One store or not) and whatever page the visitor
+ * entered on.
  */
-export const isGuestCheckoutAllowed = (configs, orderType, { guestStore = false } = {}) => (
-  guestStore || (isGuestCheckoutEnabled(configs) && isGuestOrderTypeAllowed(configs, orderType))
+export const isGuestCheckoutAllowed = (configs, orderType) => (
+  isGuestCheckoutEnabled(configs) && isGuestOrderTypeAllowed(configs, orderType)
 )

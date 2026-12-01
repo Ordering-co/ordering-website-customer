@@ -1,8 +1,9 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
+import { ENTRY_WRITE_TIMEOUT_MS } from '../../../../../utils/singleStore'
 
 // implementation notes (regression): the pickup gate added to BusinessProductsListing
 // must actually gate the REAL controller's business request (not just hide
@@ -26,6 +27,14 @@ vi.mock('~ui/src/components/RenderProductsLayout', () => ({
 vi.unmock('~components/contexts/OrderContext')
 
 const mocks = vi.hoisted(() => ({ businessGet: vi.fn(), productGet: vi.fn() }))
+
+// The first renderListing transforms the whole module graph (OrderContext, the listing and its UI): under a loaded CI runner that
+// outlasted the 5 s of the first test, whose still-running render then called the spy of the NEXT test ("called 2 times").
+// Warming the transform cache here, with its own limit, keeps the cost out of any test.
+beforeAll(async () => {
+  await import('~components/contexts/OrderContext')
+  await import('../index')
+}, 60000)
 
 const business = (overrides = {}) => ({ id: 1, slug: 'example_restaurant', categories: [], ...overrides })
 
@@ -67,7 +76,8 @@ const renderListing = async ({
   session,
   orderOptionsSave,
   beforeRender,
-  listingProps
+  listingProps,
+  orderProviderProps
 } = {}) => {
   window.history.pushState({}, '', pathname)
   vi.resetModules()
@@ -121,7 +131,7 @@ const renderListing = async ({
   }
 
   const view = renderWithProviders(
-    <OrderProvider strategy={strategy}>
+    <OrderProvider strategy={strategy} {...orderProviderProps}>
       <OrderProbe />
       <BusinessProductsListing
         slug={slug}
@@ -160,7 +170,7 @@ it('makes recovery available when a deep-linked shop is removed during a menu re
   expect(view.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
-describe('BusinessProductsListing with the real controller', () => {
+describe('BusinessProductsListing with the real controller ', () => {
   it('a single-store site: exactly one business request, with type 2 — not called at all while the gate is pending', async () => {
     const theme = themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'example_restaurant' }; return values })
     const { getOrderState, getOrderActions } = await renderListing({ pathname: '/store/example_restaurant', theme })
@@ -211,7 +221,7 @@ describe('BusinessProductsListing with the real controller', () => {
       theme,
       beforeRender: async ({ takeStorePickupStart, setStorePickupForcedFrom }) => {
         takeStorePickupStart()
-        setStorePickupForcedFrom(1)
+        setStorePickupForcedFrom(1, undefined, 2)
       }
     })
 
@@ -239,6 +249,37 @@ describe('BusinessProductsListing with the real controller', () => {
     await waitFor(() => expect(getOrderState()?.options?.type).toBe(1))
   })
 
+  it('business.pickup === false: the order moves to the type the business gives, not back to the one the page had ', async () => {
+    const theme = themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'example_restaurant' }; return values })
+    const { getOrderState } = await renderListing({
+      pathname: '/store/example_restaurant',
+      theme,
+      // the project starts in eat in (3); pickup is the entry type and the store does not offer it: delivery is the next allowed one
+      configs: { order_types_allowed: { value: '1|2|3' }, default_order_type: { value: 'eatin' } },
+      businessResult: business({ pickup: false })
+    })
+
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(2))
+    expect(mocks.businessGet.mock.calls[0][1]).toEqual(expect.objectContaining({ type: 2 }))
+    expect(mocks.businessGet.mock.calls[1][1]).toEqual(expect.objectContaining({ type: 1 }))
+    await waitFor(() => expect(getOrderState()?.options?.type).toBe(1))
+  })
+
+  it('business.pickup === false and no other type to give: back to the type the page had', async () => {
+    const theme = themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'example_restaurant' }; return values })
+    const { getOrderState } = await renderListing({
+      pathname: '/store/example_restaurant',
+      theme,
+      configs: { order_types_allowed: { value: '2' }, default_order_type: { value: 'pickup' } },
+      businessResult: business({ pickup: false })
+    })
+
+    // the page already was in pickup: nothing was forced, nothing to move
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(1))
+    expect(mocks.businessGet).toHaveBeenCalledWith('example_restaurant', expect.objectContaining({ type: 2 }))
+    expect(getOrderState()?.options?.type).toBe(2)
+  })
+
   it('a forced-from record left by a different store (a fast client nav before it loaded) never restores this store\'s type', async () => {
     // not single-store/entry for 'other-business': only the plain UI revert
     // effect is exercised, with a record some earlier, different store left
@@ -247,7 +288,7 @@ describe('BusinessProductsListing with the real controller', () => {
       slug: 'other-business',
       theme: themeWithValues(),
       businessResult: business({ slug: 'other-business', pickup: false }),
-      beforeRender: async ({ setStorePickupForcedFrom }) => { setStorePickupForcedFrom(1, 'example_restaurant') }
+      beforeRender: async ({ setStorePickupForcedFrom }) => { setStorePickupForcedFrom(1, 'example_restaurant', 2) }
     })
 
     await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(1))
@@ -255,7 +296,7 @@ describe('BusinessProductsListing with the real controller', () => {
     expect(getOrderState()?.options?.type).toBe(1)
     // left in place for whoever it actually belongs to
     expect(singleStoreModule.storePickupForcedFromRecorded()).toBe(true)
-    expect(singleStoreModule.takeStorePickupForcedFrom()).toEqual({ type: 1, slug: 'example_restaurant' })
+    expect(singleStoreModule.takeStorePickupForcedFrom()).toEqual({ type: 1, slug: 'example_restaurant', target: 2 })
   })
 
   it('project config resolves without order_types_allowed: opens immediately, one request, never hangs', async () => {
@@ -323,5 +364,188 @@ describe('BusinessProductsListing with the real controller', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+// an authenticated session saves the entry type, and that write
+// holds the order's `loading` (and with it the business request). One that never
+// answers is released by the entry timeout.
+describe('a write of the entry type that never answers ', () => {
+  const session = { auth: true, loading: false, user: { id: 1 }, token: 'test-token' }
+  const oneStore = () => themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'example_restaurant' }; return values })
+
+  afterEach(() => { vi.useRealTimers() })
+
+  const run = async (orderProviderProps) => {
+    vi.useFakeTimers()
+    const orderOptionsSave = vi.fn(() => new Promise(() => {}))
+    const view = await renderListing({
+      pathname: '/store/example_restaurant',
+      theme: oneStore(),
+      session,
+      orderOptionsSave,
+      orderProviderProps
+    })
+    await act(async () => {})
+    expect(orderOptionsSave).toHaveBeenCalledTimes(1)
+    expect(mocks.businessGet).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(ENTRY_WRITE_TIMEOUT_MS - 1) })
+    expect(mocks.businessGet).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    return view
+  }
+
+  it('with the provider\'s write timeout the menu loads once the timeout runs out, in the entry type', async () => {
+    const view = await run({ orderOptionsWriteTimeout: ENTRY_WRITE_TIMEOUT_MS, ignoreStaleTypeResponses: true })
+    await act(async () => {})
+    expect(mocks.businessGet).toHaveBeenCalledTimes(1)
+    expect(mocks.businessGet).toHaveBeenCalledWith('example_restaurant', expect.objectContaining({ type: 2 }))
+    expect(view.getOrderState().loading).toBe(false)
+    expect(view.getOrderState().options.type).toBe(2)
+  })
+
+  it('without it the order keeps loading, and the menu waits for it, as before', async () => {
+    const view = await run()
+    await act(async () => { await vi.advanceTimersByTimeAsync(ENTRY_WRITE_TIMEOUT_MS * 5) })
+    expect(view.getOrderState().loading).toBe(true)
+    expect(mocks.businessGet).not.toHaveBeenCalled()
+  })
+})
+
+// the page the worker serves (`window.__FIRST_LOAD__` and
+// `window.__CONFIG__`) used to fix pickup on every page. With
+// `disableWorkerPickup` (what ConsentOrderingProvider passes) the home starts
+// in the project's `default_order_type`, and a store opened directly in
+// `store_entry_order_type` (pickup when the project has no setting yet).
+describe('the type a page starts in, with the real OrderProvider and the worker\'s globals ', () => {
+  const oneStore = () => themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'example_restaurant' }; return values })
+  const configsWith = (extra = {}) => ({
+    order_types_allowed: { value: '1|2|3' },
+    default_order_type: { value: 'delivery' },
+    ...extra
+  })
+  const workerPage = () => {
+    window.__FIRST_LOAD__ = {}
+    window.__CONFIG__ = { project: 'demo' }
+  }
+  afterEach(() => {
+    delete window.__FIRST_LOAD__
+    delete window.__CONFIG__
+    window.history.pushState({}, '', '/')
+  })
+
+  it('the worker\'s page without the flag: fixes pickup on the home (the old behavior, what the flag turns off)', async () => {
+    workerPage()
+    const { getOrderState } = await renderListing({ pathname: '/', theme: themeWithValues(), configs: configsWith() })
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(1))
+    expect(getOrderState()?.options?.type).toBe(2)
+  })
+
+  it('home and normal navigation: default_order_type, nothing forced', async () => {
+    workerPage()
+    const { getOrderState } = await renderListing({
+      pathname: '/',
+      theme: themeWithValues(),
+      configs: configsWith(),
+      orderProviderProps: { disableWorkerPickup: true }
+    })
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(1))
+    expect(mocks.businessGet).toHaveBeenCalledWith('example_restaurant', expect.objectContaining({ type: 1 }))
+    expect(getOrderState()?.options?.type).toBe(1)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(getOrderState()?.options?.type).toBe(1)
+  })
+
+  it('home with another default_order_type: that one', async () => {
+    workerPage()
+    const { getOrderState } = await renderListing({
+      pathname: '/',
+      theme: themeWithValues(),
+      configs: configsWith({ default_order_type: { value: 'eatin' } }),
+      orderProviderProps: { disableWorkerPickup: true }
+    })
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(1))
+    expect(getOrderState()?.options?.type).toBe(3)
+  })
+
+  it.each([
+    ['a store opened directly', '/store/example_restaurant', () => themeWithValues()],
+    ['a One store site', '/store/example_restaurant', oneStore]
+  ])('%s, project without the setting: pickup, as before the setting existed', async (label, pathname, makeTheme) => {
+    workerPage()
+    const { getOrderState } = await renderListing({
+      pathname,
+      theme: makeTheme(),
+      configs: configsWith(),
+      orderProviderProps: { disableWorkerPickup: true }
+    })
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(1))
+    expect(mocks.businessGet).toHaveBeenCalledWith('example_restaurant', expect.objectContaining({ type: 2 }))
+    await waitFor(() => expect(getOrderState()?.options?.type).toBe(2))
+  })
+
+  it.each([
+    ['a store opened directly', '/store/example_restaurant', () => themeWithValues()],
+    ['a One store site', '/store/example_restaurant', oneStore]
+  ])('%s, store_entry_order_type in delivery: delivery, one request, no pickup in between', async (label, pathname, makeTheme) => {
+    workerPage()
+    const { getOrderState } = await renderListing({
+      pathname,
+      theme: makeTheme(),
+      configs: configsWith({ store_entry_order_type: { key: 'store_entry_order_type', value: 'delivery' } }),
+      orderProviderProps: { disableWorkerPickup: true }
+    })
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(1))
+    expect(mocks.businessGet).toHaveBeenCalledWith('example_restaurant', expect.objectContaining({ type: 1 }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(getOrderState()?.options?.type).toBe(1)
+    expect(mocks.businessGet).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a store opened directly', '/store/example_restaurant', () => themeWithValues()],
+    ['a One store site', '/store/example_restaurant', oneStore]
+  ])('%s, already in pickup (default_order_type) when App.js decides, store without pickup: ends in delivery and no gate hangs', async (label, pathname, makeTheme) => {
+    workerPage()
+    const { getOrderState } = await renderListing({
+      pathname,
+      theme: makeTheme(),
+      configs: configsWith({ order_types_allowed: { value: '1|2' }, default_order_type: { value: 'pickup' } }),
+      businessResult: business({ pickup: false }),
+      orderProviderProps: { disableWorkerPickup: true },
+      // App.js's boot gate: the order is already in the entry type (pickup), the business is
+      // not known yet: it takes the latch and records type == target
+      beforeRender: async ({ bootStoreEntryStart }) => {
+        expect(bootStoreEntryStart({
+          singleStore: true,
+          entry: false,
+          configs: configsWith({ order_types_allowed: { value: '1|2' }, default_order_type: { value: 'pickup' } }),
+          configTypes: [1, 2],
+          options: { type: 2 },
+          carts: {},
+          slug: 'example_restaurant'
+        })).toEqual({ action: 'already' })
+      }
+    })
+    // the gate released (nothing is landing), the business loaded with pickup, then moved off it
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalled())
+    expect(mocks.businessGet.mock.calls[0][1]).toEqual(expect.objectContaining({ type: 2 }))
+    await waitFor(() => expect(getOrderState()?.options?.type).toBe(1))
+  })
+
+  it('a store_entry_order_type the project does not allow: the next allowed type, never the disallowed one', async () => {
+    workerPage()
+    const { getOrderState } = await renderListing({
+      pathname: '/store/example_restaurant',
+      theme: themeWithValues(),
+      configs: configsWith({
+        order_types_allowed: { value: '3|1' },
+        store_entry_order_type: { key: 'store_entry_order_type', value: 'curbside' }
+      }),
+      orderProviderProps: { disableWorkerPickup: true }
+    })
+    await waitFor(() => expect(mocks.businessGet).toHaveBeenCalledTimes(1))
+    expect(mocks.businessGet).toHaveBeenCalledWith('example_restaurant', expect.objectContaining({ type: 3 }))
+    await waitFor(() => expect(getOrderState()?.options?.type).toBe(3))
   })
 })

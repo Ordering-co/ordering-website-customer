@@ -142,7 +142,7 @@ export const segmentTab = cva(
     'ui:[letter-spacing:var(--ui-tabs-text-letter-spacing,normal)] ui:[text-transform:var(--ui-tabs-text-transform,none)]',
     'ui:[&>span]:min-w-[0] ui:[&>span]:truncate',
     'ui:[&_svg]:pointer-events-none ui:[&_svg]:size-(--ui-tabs-icon-size) ui:[&_svg]:shrink-0',
-    'ui:bg-transparent ui:text-(--ui-tabs-inactive) ui:data-checked:bg-(--ui-tabs-active-background) ui:data-checked:text-(--ui-tabs-active)',
+    'ui:bg-transparent ui:text-[color:var(--surface-muted,var(--ui-tabs-inactive))] ui:data-checked:bg-(--ui-tabs-active-background) ui:data-checked:text-(--ui-tabs-active)',
     'ui:motion-safe:transition-[color,background-color] ui:motion-safe:duration-(--ui-tabs-motion-duration) ui:motion-safe:ease-(--ui-tabs-motion-easing)',
     // TOKEN-GAP(implementation notes): `components.tabs` has no disabled look; the theme's disabled opacity, as the tabs dim theirs
     'ui:data-disabled:cursor-not-allowed ui:data-disabled:opacity-(--ot-opacity-disabled)'

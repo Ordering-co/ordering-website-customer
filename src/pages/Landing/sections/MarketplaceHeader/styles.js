@@ -1,36 +1,42 @@
 import styled from 'styled-components'
-import { pageGutter, themeShadowDown, themeSpace, themeText, themePart } from '~/utils/themeTokens'
+import { themeShadowDown, themeSpace, themeText, themePart } from '~/utils/themeTokens'
 import { MOBILE_WEB_MAX_WIDTH } from '~/utils/themeCss'
 import { themeLogoBoxCss } from '~ui/src/styles/Logo'
-import { pageWidth } from '~ui/src/styles/Page'
-
-// The page's bar: what components.header paints, across the whole width; its
-// content (Inner) is the column of the page's sections (MarketplaceSection) so
-// the logo sits over the left edge of their titles
+// The header spans the viewport and uses the storefront's page gutters.
 export const Bar = styled.header`
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding-inline: ${({ theme }) => pageGutter(theme)}px;
+  padding-inline: ${({ theme }) => theme.css.tokens.layout.page_gutter};
   ${({ theme }) => themePart(theme, 'header', { background: 'base.background', color: 'base.color', 'border-bottom': 'base.border_bottom', 'min-height': 'base.height' })}
   ${({ theme }) => themeShadowDown(theme, 'header')}
-  @media (width >= ${MOBILE_WEB_MAX_WIDTH}px) {
-    padding-inline: 0;
-  }
 `
 
 export const Inner = styled.div`
   box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: ${({ theme }) => themeSpace(theme, 'lg')};
   width: 100%;
   min-width: 0;
-  @media (width >= ${MOBILE_WEB_MAX_WIDTH}px) {
-    width: ${({ theme }) => pageWidth(theme)};
+  @media (width < ${MOBILE_WEB_MAX_WIDTH}px) {
+    gap: ${({ theme }) => themeSpace(theme, 'sm')};
+    padding-block: ${({ theme }) => themeSpace(theme, 'xs')};
+  }
+`
+
+export const Lead = styled.div`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => themeSpace(theme, 'sm')};
+  min-width: 0;
+  max-width: 100%;
+  &:empty {
+    display: none;
   }
 `
 
@@ -41,6 +47,7 @@ export const Brand = styled.div`
 
   img {
     ${({ theme }) => themeLogoBoxCss(theme, 'header')}
+    max-width: 100%;
   }
 `
 
@@ -57,7 +64,8 @@ export const BrandName = styled.span`
 export const Sections = styled.nav`
   display: flex;
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: min-content;
+  max-width: 100%;
   ul {
     display: flex;
     flex-wrap: wrap;
@@ -74,6 +82,34 @@ export const Sections = styled.nav`
 export const Actions = styled.div`
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: ${({ theme }) => themeSpace(theme, 'sm')};
+  margin-inline-start: auto;
+  max-width: 100%;
+`
+
+export const Language = styled.div`
+  display: flex;
+  &:empty {
+    display: none;
+  }
+`
+
+export const LanguageCode = styled.span`
+  display: grid;
+  min-width: 0;
+
+  > span {
+    grid-area: 1 / 1;
+  }
+
+  [data-language-code] {
+    visibility: hidden;
+
+    &::before {
+      content: attr(data-language-code);
+    }
+  }
 `

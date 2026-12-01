@@ -27,6 +27,10 @@ La licencia CC0 cubre el dibujo, no la marca: los logotipos siguen siendo marcas
 - Simple Icons solo tiene la «S» de Stripe (no el logotipo con el texto): `stripe` y `stripeS` son el mismo glifo.
 - `StripeCard` es la «S» a 8 px de alto dentro de un anillo de tarjeta dibujado a mano con las proporciones de Lucide (marco de 2 px, radio 3, `fill-rule: evenodd`).
 
+## Marcas de tarjeta (`CardBrandMark`)
+
+`CardBrandMark.js` dibuja la marca de una tarjeta guardada (Visa, Mastercard, American Express, Discover, Diners Club, JCB, UnionPay y una tarjeta sin marca conocida). Son dibujos propios y aproximados, no los logotipos: una cara de tarjeta de 32x20 con la palabra de la marca en la fuente de la página o una forma geométrica sencilla, en un solo color (`currentColor`). No viene de Simple Icons ni de ningún archivo de marca; no está en el registro de iconos.
+
 ## Cómo actualizar
 
 Cambiar la versión de `react-icons` no actualiza estos archivos: son copias. Para refrescar uno, tomar el `d` de su componente `Si*`, medir su caja (`getBBox`) y recalcular el `transform` para que quepa en 20x20 centrado en (12, 12).

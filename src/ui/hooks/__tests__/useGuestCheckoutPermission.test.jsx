@@ -47,10 +47,26 @@ describe('useGuestCheckoutPermission', () => {
     expect(retainedPlaceGuestOrder(true)).toBe(true)
   })
 
-  it('guestStore allows guest checkout even with the settings off', () => {
+  // One store and the entry store follow the settings too
+  it('a guest is blocked with the settings off, even if the caller still passes guestStore', () => {
     const { result } = renderHook(useGuestCheckoutPermission, { initialProps: { ...props, configs: {}, guestStore: true } })
-    expect(result.current.guestCheckoutAllowed).toBe(true)
+    expect(result.current.guestCheckoutAllowed).toBe(false)
+    expect(result.current.guestOrderBlocked).toBe(true)
+    expect(result.current.canUseGuestCheckout()).toBe(false)
+    expect(result.current.canPlaceOrder()).toBe(false)
+  })
+
+  it('a guest is blocked when the order type is not in the allowed list, and passes when it is', () => {
+    const { result, rerender } = renderHook(useGuestCheckoutPermission, { initialProps: { ...props, orderType: 2 } })
+    expect(result.current.guestOrderBlocked).toBe(true)
+    rerender({ ...props, orderType: 2, configs: { ...props.configs, allowed_order_types_guest_checkout: { value: 'delivery|pickup' } } })
     expect(result.current.guestOrderBlocked).toBe(false)
     expect(result.current.canUseGuestCheckout()).toBe(true)
+  })
+
+  it('a visitor without a session cannot place a guest order with the settings off', () => {
+    const { result } = renderHook(useGuestCheckoutPermission, { initialProps: { ...props, configs: {}, user: null } })
+    expect(result.current.canUseGuestCheckout()).toBe(false)
+    expect(result.current.canPlaceOrder(true)).toBe(false)
   })
 })

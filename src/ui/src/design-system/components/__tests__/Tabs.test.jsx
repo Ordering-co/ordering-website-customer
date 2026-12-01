@@ -137,7 +137,7 @@ describe('Tabs: the bar and its tabs', () => {
     expect(tab).toContain('ui:[border:var(--ui-tabs-tab-border)]')
     expect(tab).toContain('ui:aria-selected:bg-(--ui-tabs-active-background)')
     expect(tab).toContain('ui:aria-selected:text-(--ui-tabs-active)')
-    expect(tab).toContain('ui:text-(--ui-tabs-inactive)')
+    expect(tab).toContain('ui:text-[color:var(--surface-muted,var(--ui-tabs-inactive))]')
   })
 
   it('the underline: the line under the whole bar and the active line on the selected tab, as long as the theme says', () => {
@@ -195,6 +195,10 @@ describe('Tabs: the bar and its tabs', () => {
     const scroll = render(<Demo />)
     expect(classOf(scroll.getByRole('tablist'))).toContain('ui:overflow-x-auto')
     expect(classOf(scroll.getByRole('tablist'))).toContain('ui:max-w-full')
+    // sideways only, and no scrollbar at any width (the theme's global rule starts at 578px)
+    expect(classOf(scroll.getByRole('tablist'))).toContain('ui:overflow-y-hidden')
+    expect(classOf(scroll.getByRole('tablist'))).toContain('ui:[scrollbar-width:none]')
+    expect(classOf(scroll.getByRole('tablist'))).toContain('ui:[&::-webkit-scrollbar]:hidden')
     expect(classOf(scroll.getAllByRole('tab')[0])).toContain('ui:flex-[1_0_auto]')
     // inside the tab, the ring the page draws (the bar's overflow would cut it outside)
     expect(classOf(scroll.getAllByRole('tab')[0])).toContain('ui:focus-visible:[outline-offset:calc(-1*var(--ot-focus-ring-width))]!')
@@ -531,10 +535,16 @@ it('uses the same mobile variant, border, inset and size for the bar, actions an
     version: 2,
     values: {
       components: { tabs: { sizes: { md: { height: 40 } }, variants: { pill: { inset: 4 } } } },
-      platforms: { mobile_web: { components: { tabs: {
-        sizes: { md: { height: 64 } },
-        variants: { pill: { inset: 8, border: { width: 2, style: 'solid', color: '#112233' } } }
-      } } } }
+      platforms: {
+        mobile_web: {
+          components: {
+            tabs: {
+              sizes: { md: { height: 64 } },
+              variants: { pill: { inset: 8, border: { width: 2, style: 'solid', color: '#112233' } } }
+            }
+          }
+        }
+      }
     }
   })
   const view = (mobile) => (
@@ -558,12 +568,16 @@ it('uses the same mobile variant, border, inset and size for the bar, actions an
 })
 
 it.each([0, 12])('keeps the rim and trigger borders of a migrated pill with gap %s', gap => {
-  const theme = themed({ variants: { pill: {
-    inset: 0,
-    gap,
-    border: { width: 2, style: 'solid', color: '#223344' },
-    tab_border: { width: 1, style: 'solid', color: '#666777' }
-  } } })
+  const theme = themed({
+    variants: {
+      pill: {
+        inset: 0,
+        gap,
+        border: { width: 2, style: 'solid', color: '#223344' },
+        tab_border: { width: 1, style: 'solid', color: '#666777' }
+      }
+    }
+  })
   render(
     <ThemeProvider theme={theme}>
       <TabsNavigation variant='pill'>

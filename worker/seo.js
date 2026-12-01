@@ -1,10 +1,11 @@
+import { appStoreUrl, playStoreUrl, smartBanner } from '../src/utils/siteSettings.js'
 import { transformedImageUrl } from '../src/utils/imageTransform.js'
 import { parseInactiveProject } from './inactiveProject.js'
 import { product_type as productType, version as schemaVersion } from '../src/theme.compiled.json'
-import { APPLE_TOUCH_ICON_TRANSFORM, GENERIC_FAVICON_PATH, businessFaviconLinks, faviconLinks, iconMimeType, pngIconUrl } from '../src/utils/iconLinks.js'
+import { APPLE_TOUCH_ICON_TRANSFORM, GENERIC_FAVICON_PATH, brandFaviconLinks, businessFaviconLinks, faviconLinks, iconMimeType, pngIconUrl } from '../src/utils/iconLinks.js'
 import { resolveSeoDescription } from '../src/utils/seoDescription.js'
 
-export { GENERIC_FAVICON_PATH, businessFaviconLinks }
+export { GENERIC_FAVICON_PATH, brandFaviconLinks, businessFaviconLinks }
 
 const ORDERING_DOMAINS = ['tryordering.com', 'ordering.co', 'orderingplus.com']
 export const ORDERING_FAVICON = '/favicon.png'
@@ -90,6 +91,20 @@ export const resolveTenantFaviconUrl = (
   (isConfiguredBrandAsset(siteLogo) ? String(siteLogo).trim() : '') ||
   getFallbackFaviconPath(hostname)
 
+/** The site's own image for its favicon: the isotype (a square mark), else the logo; '' with neither usable. */
+export const siteFaviconImage = (site) =>
+  String([site?.isotype, site?.logo].find(isConfiguredBrandAsset) ?? '').trim()
+
+/**
+ * The favicon for dark browser tabs (`<link media="(prefers-color-scheme: dark)">`): the site's `logo_dark`, only
+ * while the light favicon is the site's own too (the theme's favicon or app icon is the owner's choice, and without
+ * any image of the site the light one is Ordering's); '' otherwise.
+ */
+export const resolveTenantDarkFaviconUrl = (configuredFavicon, appIcon, site) =>
+  isConfiguredBrandAsset(configuredFavicon) || isConfiguredBrandAsset(appIcon) || !siteFaviconImage(site)
+    ? ''
+    : isConfiguredBrandAsset(site?.logo_dark) ? String(site.logo_dark).trim() : ''
+
 export const deriveProjectFromHost = (hostname, baseConfig) => {
   if (!hostname || !baseConfig) return baseConfig?.project ?? null
 
@@ -125,7 +140,9 @@ const RESERVED_SEGMENTS = new Set([
   'pages',
   'favorite',
   'sessions',
-  'store'
+  'store',
+  // the Builder's preview of a page (worker/index.js): not a store
+  '__preview'
 ])
 
 const buildBusinessSeoPath = (businessSlug, categoryParam, productParam) => {
@@ -150,7 +167,9 @@ export const safeDecodeURIComponent = (value) => {
   }
 }
 
-export const mapSeoEndpoint = (pathname, searchParams) => {
+// `franchise`: the site is a franchise's, where `locations` is the route of its stores' pages, never the slug of a store;
+// `tags`: the site has category pages, where `tags` is the route of their pages, never the slug of a store
+export const mapSeoEndpoint = (pathname, searchParams, { franchise = false, tags = false } = {}) => {
   const segments = pathname.split('/').filter(Boolean).map(safeDecodeURIComponent)
   const categoryParam = searchParams?.get('category') || null
   const productParam = searchParams?.get('product') || null
@@ -177,7 +196,7 @@ export const mapSeoEndpoint = (pathname, searchParams) => {
     return '/seo/general'
   }
 
-  if (!RESERVED_SEGMENTS.has(segments[0])) {
+  if (!RESERVED_SEGMENTS.has(segments[0]) && !(franchise && segments[0] === 'locations') && !(tags && segments[0] === 'tags')) {
     if (segments.length === 1) {
       return buildBusinessSeoPath(segments[0], categoryParam, productParam)
     }
@@ -194,6 +213,8 @@ export const mapSeoEndpoint = (pathname, searchParams) => {
 
 const DEFAULT_SEO_TTL = 3600
 const DEFAULT_FIRST_LOAD_TTL = 300
+// how old, in seconds, the referral rewards injected in a page can be after a change in the Dashboard
+const DEFAULT_REFERRAL_CONDITIONS_TTL = 60
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 const DEFAULT_SEO_TIMEOUT_MS = 3000
 const DEFAULT_FIRST_LOAD_TIMEOUT_MS = 4000
@@ -210,7 +231,7 @@ export const resolvePositiveInt = (value, fallback) => {
 const CACHE_VERSION = 'v6'
 const SEO_CACHE_KEY_BASE = `https://website-marketplace-v26.internal/${CACHE_VERSION}`
 
-const FIRST_LOAD_PARAMS = 'features,configs,site(name,description,code,domain,temporal_domain,type,logo,header,image,social_share,deployment_provider_settings,business(name,slug),franchise(name,slug)),theme'
+const FIRST_LOAD_PARAMS = 'features,configs,site(name,description,code,domain,temporal_domain,type,logo,logo_dark,isotype,header,image,social_share,deployment_provider_settings,business(name,slug),franchise(name,slug)),theme'
 
 // The title of a site whose theme and API have no name (index.html's).
 // Without a description the page has none: no vendor line stands in for it.
@@ -270,13 +291,63 @@ export const isThemeEnvelope = (theme) =>
 
 /**
  * The site's settings of a v2 theme (`values.site`: mode, name, franchise…;
- * product.schema.json `site`), or null. The worker reads only `name` and
- * `franchise_id`, so it does not import src/utils/siteSettings.js (and the
- * schema with it).
+ * product.schema.json `site`), or null.
  */
 export const getThemeSite = (theme) => {
   const site = isThemeEnvelope(theme) ? theme.values.site : null
   return site && typeof site === 'object' && !Array.isArray(site) ? site : null
+}
+
+const escapeAppHtml = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+const appColor = (color, fallback) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : fallback
+
+/** The same /app URL works as a storefront link and as a printed QR. */
+export const appDownloadResponse = async ({ request, site, siteName, colors, config, getTranslations, tracking }) => {
+  const { appleId, androidId } = smartBanner({ values: { site } }, config)
+  const apple = appleId && appStoreUrl(appleId)
+  const play = androidId && playStoreUrl(androidId)
+  if (!apple && !play) return null
+
+  const agent = request.headers.get('user-agent') || ''
+  const headers = { 'cache-control': 'no-store', vary: 'User-Agent' }
+  const target = /Android/i.test(agent) ? play : /iPhone|iPad|iPod|Macintosh.*Mobile/i.test(agent) ? apple : ''
+  if (target) {
+    return new Response(null, { status: 302, headers: { ...headers, location: target } })
+  }
+
+  headers['content-type'] = 'text/html; charset=utf-8'
+  if (request.method === 'HEAD') return new Response(null, { headers })
+  const [dictionary, { default: qrcode }] = await Promise.all([getTranslations?.(), import('qrcode-generator')])
+  const t = (key, fallback) => escapeAppHtml(dictionary?.[key] ?? fallback)
+  const url = new URL('/app', request.url).href
+  const language = escapeAppHtml(config.api?.language || 'en')
+  const name = pickNonEmptyString(site?.name) || pickNonEmptyString(siteName)
+  const title = t('LANDING_GET_APP', 'Get our app')
+  const description = t('LANDING_GET_APP_TEXT', 'Order faster and follow your order from your phone.')
+  const qr = qrcode(0, 'M')
+  qr.addData(url)
+  qr.make()
+
+  const styles = `body{margin:0;background:${appColor(colors?.background, '#fafafa')};color:${appColor(colors?.text, '#202124')};font:1rem/1.5 system-ui,sans-serif}
+main{max-width:36rem;margin:auto;padding:clamp(1rem,5vw,3rem);text-align:center}
+h1,p,figure{margin:0 0 1rem}ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem}
+li a{display:inline-block;padding:.65rem 1rem;border:1px solid currentColor;border-radius:.5rem;text-decoration:none;font-weight:600}
+a{color:inherit}a:hover{text-decoration:underline}figure svg{display:block;max-width:100%;height:auto;margin:1.5rem auto .5rem}figcaption{overflow-wrap:anywhere}`
+  const html = `<!doctype html>
+<html lang="${language}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>${styles}</style>${tracking?.head || ''}</head>
+<body><main>
+${name ? `<p>${escapeAppHtml(name)}</p>` : ''}
+<h1>${title}</h1><p>${description}</p>
+<ul>
+${apple ? `<li><a href="${apple}">${t('LANDING_APP_STORE_LABEL', 'Download on the App Store')}</a></li>` : ''}
+${play ? `<li><a href="${play}">${t('LANDING_PLAY_STORE_LABEL', 'Get it on Google Play')}</a></li>` : ''}
+</ul>
+<figure>${qr.createSvgTag({ cellSize: 5 })}<figcaption><a href="${escapeAppHtml(url)}">${escapeAppHtml(url)}</a></figcaption></figure>
+</main>${tracking?.body || ''}</body>
+</html>`
+  return new Response(html, { headers })
 }
 
 /** `site.name` of a v2 theme, trimmed, or null. */
@@ -307,6 +378,15 @@ export const getThemeFranchiseId = (theme) => {
  * (worker/index.js), on purpose: when they agree, the caller reuses one
  * fetch instead of asking the API for the business twice.
  */
+/** The site's brand images for the favicon ladder : `site.brand.logo` and `images.logotype` of a v2 theme, each only when usable. */
+export const getThemeBrandFaviconImages = (theme) => {
+  const usable = (value) => isConfiguredBrandAsset(value) ? presentImage(value) : null
+  return {
+    logo: usable(getThemeSite(theme)?.brand?.logo),
+    logotype: usable(isThemeEnvelope(theme) ? theme.values.images?.logotype : null)
+  }
+}
+
 export const getFaviconBusinessSlug = (theme, site) => {
   const themeSite = getThemeSite(theme)
   if (themeSite?.mode !== 'single_store') return null
@@ -334,6 +414,13 @@ export const appleTouchIconUrl = (url) => transformedImageUrl(url, APPLE_TOUCH_I
 
 const FAVICON_RELS = new Set(['icon', 'shortcut-icon', 'apple-touch-icon'])
 
+// The favicon of dark browser tabs: a second icon link the browser picks by its color scheme. `raw`: the href as it is
+// (the business's, already cropped square on the CDN), else the favicon's own transform.
+const darkIconLinks = (url, raw = false) => {
+  const href = raw ? url : faviconLinks(url, '').pop()?.href
+  return href ? [{ rel: 'icon', id: 'favicon-dark', media: '(prefers-color-scheme: dark)', href }] : []
+}
+
 /**
  * The `<link>`s the worker injects into index.html: the SEO ones (`seoLinks`)
  * plus the site's icons.
@@ -357,7 +444,7 @@ const FAVICON_RELS = new Set(['icon', 'shortcut-icon', 'apple-touch-icon'])
  *   case passes neither: the CDN does not guarantee the format or exact size
  *   it asked for).
  */
-export const buildIconLinks = ({ seoLinks = [], faviconUrl, fallbackPng, appIcon, fallbackIconLinks } = {}) => {
+export const buildIconLinks = ({ seoLinks = [], faviconUrl, fallbackPng, appIcon, fallbackIconLinks, darkFaviconUrl } = {}) => {
   let links = (Array.isArray(seoLinks) ? seoLinks : [])
     .filter(link => !FAVICON_RELS.has(String(link?.rel)) || isConfiguredBrandAsset(link?.href))
     // an SEO icon's `type` is its file's, or none (never a guessed one)
@@ -376,16 +463,18 @@ export const buildIconLinks = ({ seoLinks = [], faviconUrl, fallbackPng, appIcon
       ...links,
       ...icons,
       { rel: 'shortcut-icon', ...(favicon.type ? { type: favicon.type } : {}), href: favicon.href },
-      ...(touchIcon ? [{ rel: 'apple-touch-icon', type: iconMimeType(touchIcon) || 'image/png', href: touchIcon }] : [])
+      ...(touchIcon ? [{ rel: 'apple-touch-icon', type: iconMimeType(touchIcon) || 'image/png', href: touchIcon }] : []),
+      ...darkIconLinks(darkFaviconUrl)
     ]
   } else if (!configuredIcon && !faviconUrl && fallbackIconLinks) {
-    const { icon, touchIcon, type, sizes } = fallbackIconLinks
+    const { icon, touchIcon, type, sizes, darkIcon } = fallbackIconLinks
     const attrs = { ...(type ? { type } : {}), ...(sizes ? { sizes } : {}) }
     links = [
       ...links,
       { rel: 'icon', id: 'favicon', ...attrs, href: icon },
       { rel: 'shortcut-icon', ...attrs, href: icon },
-      ...(touchIcon ? [{ rel: 'apple-touch-icon', ...attrs, href: touchIcon }] : [])
+      ...(touchIcon ? [{ rel: 'apple-touch-icon', ...attrs, href: touchIcon }] : []),
+      ...darkIconLinks(darkIcon, true)
     ]
   }
   const appTouchIcon = appIcon ? pngIconUrl(appIcon) : null
@@ -656,7 +745,7 @@ export const fetchSeo = async (config, seoPath, env, ctx, hostname) => {
 export const fetchBusinessShareImages = async (config, slug, env, ctx, hostname) => {
   if (!config || !slug) return null
 
-  const url = `${buildApiBase(config)}/business/${encodeURIComponent(slug)}?params=slug,logo,header,seo_image`
+  const url = `${buildApiBase(config)}/business/${encodeURIComponent(slug)}?params=slug,logo,logo_dark,header,seo_image`
   const cacheKeyUrl = buildBusinessShareCacheKey(hostname, slug)
   const cacheTag = hostCacheTag(hostname)
 
@@ -676,6 +765,7 @@ export const fetchBusinessShareImages = async (config, slug, env, ctx, hostname)
       const data = {
         seo_image: json.result.seo_image ?? null,
         logo: json.result.logo ?? null,
+        logo_dark: json.result.logo_dark ?? null,
         header: json.result.header ?? null
       }
       swrWrite(cacheKeyUrl, data, env, ctx, cacheTag)
@@ -694,7 +784,7 @@ export const fetchBusinessShareImages = async (config, slug, env, ctx, hostname)
   return fetchAndCache()
 }
 
-export const fetchSitemap = async (config, env, ctx, origin, requestUrl) => {
+const fetchUpstreamSitemap = async (config, env, ctx, origin, requestUrl) => {
   if (!config?.api?.url || !config?.project) return null
 
   // hostname drives the cache key/tag; derived from origin so callers need not pass both.
@@ -746,6 +836,81 @@ export const fetchSitemap = async (config, env, ctx, origin, requestUrl) => {
   } catch (_) {
     return null
   }
+}
+
+const SITEMAP_PAGE_SIZE = 100
+
+export const EMPTY_SITEMAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n'
+
+// Paginate the domain-scoped list with one time budget. Cache only a complete list, so a later page
+// failing does not publish or cache a partial result. The API already filters unpublished pages.
+const fetchSitemapPageSlugs = async (config, env, ctx, origin, requestUrl) => {
+  const scope = new URL(origin)
+  const key = buildLandingCacheKey(scope.hostname, 'sitemap-pages', 'site', config)
+  const cached = await cacheRead(key, env)
+  if (Array.isArray(cached)) return cached
+
+  try {
+    const headers = { ...buildOrderingApiHeaders(config, origin, requestUrl), 'x-domain-x': origin }
+    const signal = AbortSignal.timeout(resolvePositiveInt(env.SITEMAP_TIMEOUT_MS, DEFAULT_SITEMAP_TIMEOUT_MS))
+    const maxBytes = resolvePositiveInt(env.MAX_RESPONSE_BYTES, DEFAULT_MAX_RESPONSE_BYTES)
+    const slugs = new Set()
+    let totalPages = 1
+    for (let page = 1; page <= totalPages; page++) {
+      const response = await fetch(
+        `${buildApiBase(config)}/site_content/pages?page=${page}&page_size=${SITEMAP_PAGE_SIZE}&params=slug`,
+        { headers, signal }
+      )
+      if (!response.ok) return null
+      const body = await readJsonWithLimit(response, maxBytes)
+      totalPages = body?.pagination?.total_pages
+      if (body?.error || !Array.isArray(body?.result) || !Number.isSafeInteger(totalPages) || totalPages < 0) return null
+      for (const entry of body.result) {
+        if (entry?.enabled === false || entry?.public === false) continue
+        if (typeof entry?.slug === 'string' && /^[a-z0-9-]+$/.test(entry.slug)) slugs.add(entry.slug)
+      }
+    }
+
+    const result = [...slugs]
+    cacheWrite(key, result, resolvePositiveInt(env.SITEMAP_TTL, DEFAULT_SITEMAP_TTL), ctx, env, hostCacheTag(scope.hostname))
+    return result
+  } catch (_) {
+    return null
+  }
+}
+
+const appendSitemapEntries = (xml, root, entries) => {
+  const close = `</${root}>`
+  const closingTag = xml.lastIndexOf(close)
+  if (closingTag >= 0) return xml.slice(0, closingTag) + entries + xml.slice(closingTag)
+  return xml.replace(new RegExp(`<${root}\\b([^<>]*?)\\s*/>`), (_match, attrs) => `<${root}${attrs}>${entries}${close}`)
+}
+
+// `extraPaths`: more paths of the site to list next to the custom pages' (a franchise's `/locations` and one per store, implementation notes)
+export const fetchSitemap = async (config, env, ctx, origin, requestUrl, { includeCustomPages = false, pagesOnly = false, extraPaths = [] } = {}) => {
+  // (the child of pages with nothing to list is an empty one, never the upstream sitemap, which may be the index)
+  if ((!includeCustomPages && !extraPaths.length && !pagesOnly) || !config?.api?.url || !config?.project || !origin) return fetchUpstreamSitemap(config, env, ctx, origin, requestUrl)
+
+  const [sitemap, slugs] = await Promise.all([
+    pagesOnly ? null : fetchUpstreamSitemap(config, env, ctx, origin, requestUrl),
+    includeCustomPages ? fetchSitemapPageSlugs(config, env, ctx, origin, requestUrl) : []
+  ])
+  if (pagesOnly && !slugs) return null
+  const paths = [...(slugs || []).map((slug) => `/page/${slug}`), ...extraPaths]
+  if (!pagesOnly && (!sitemap || !paths.length)) return sitemap
+
+  const xml = sitemap?.xml ?? EMPTY_SITEMAP
+  const ttl = sitemap?.ttl ?? resolvePositiveInt(env.SITEMAP_TTL, DEFAULT_SITEMAP_TTL)
+  if (/<sitemapindex[\s/>]/.test(xml)) {
+    // An index accepts only child sitemaps, so list the pages at a separate URL on the same host.
+    const child = `<sitemap><loc>${origin}/sitemap.xml?section=pages</loc></sitemap>\n`
+    return { xml: appendSitemapEntries(xml, 'sitemapindex', child), ttl }
+  }
+  const listed = new Set(Array.from(xml.matchAll(/<loc>\s*([^<]*?)\s*<\/loc>/g), ([, loc]) => loc))
+  const entries = [...new Set(paths)].map((path) => `${origin}${path}`)
+    .filter((loc) => !listed.has(loc))
+    .map((loc) => `<url><loc>${loc}</loc></url>\n`).join('')
+  return { xml: appendSitemapEntries(xml, 'urlset', entries), ttl }
 }
 
 // `fresh`: a live read that never looks at the cache (it still rewrites it with what it got), with its own
@@ -809,8 +974,14 @@ const buildBootI18nCacheKey = (project, language, kind) =>
  * default /languages lookup) so they can be injected as window.__EDGE_XHR__ and
  * served instantly by the client-side XHR shim (src/shims/network-boot.js)
  * instead of blocking the first render. The queries mirror the SDK requests in
- * LanguageContext (refreshTranslations / loadDefaultLanguage). Fail-open: any
- * error drops the entry and the client falls back to the network.
+ * LanguageContext (refreshTranslations / loadDefaultLanguage). Also the
+ * referral program's conditions (useReferralProgram): a project without a
+ * program answers 404 `referral_program.not_available`, a normal answer that
+ * is injected as it is, so the browser never logs that 404. Fail-open: any
+ * other error drops the entry and the client falls back to the network.
+ * Translations and languages are stale-while-revalidate (FIRST_LOAD_TTL). The
+ * referral conditions are fresh for REFERRAL_CONDITIONS_TTL (60 s) only and are
+ * never served stale while a live read can answer .
  */
 export const fetchBootI18n = async (config, env, ctx, origin, requestUrl) => {
   if (!config?.api?.url || !config?.project) return null
@@ -819,6 +990,7 @@ export const fetchBootI18n = async (config, env, ctx, origin, requestUrl) => {
   const apiBase = buildApiBase(config)
   const headers = buildOrderingApiHeaders(config, origin, requestUrl)
   const ttl = resolvePositiveInt(env.FIRST_LOAD_TTL, DEFAULT_FIRST_LOAD_TTL)
+  const referralTtl = resolvePositiveInt(env.REFERRAL_CONDITIONS_TTL, DEFAULT_REFERRAL_CONDITIONS_TTL)
   const timeout = resolvePositiveInt(env.FIRST_LOAD_TIMEOUT_MS, DEFAULT_FIRST_LOAD_TIMEOUT_MS)
   const maxBytes = resolvePositiveInt(env.MAX_RESPONSE_BYTES, DEFAULT_MAX_RESPONSE_BYTES)
 
@@ -828,7 +1000,8 @@ export const fetchBootI18n = async (config, env, ctx, origin, requestUrl) => {
     : 'mode=dictionary'
   const targets = [
     { kind: 'translations', url: `${apiBase}/translations?${translationsQuery}` },
-    { kind: 'languages_default', url: `${apiBase}/languages?where=${encodeURIComponent(JSON.stringify([{ attribute: 'default', value: true }]))}` }
+    { kind: 'languages_default', url: `${apiBase}/languages?where=${encodeURIComponent(JSON.stringify([{ attribute: 'default', value: true }]))}` },
+    { kind: 'referral_conditions', url: `${apiBase}/referral_program/conditions` }
   ]
 
   const results = await Promise.all(targets.map(async ({ kind, url }) => {
@@ -837,9 +1010,14 @@ export const fetchBootI18n = async (config, env, ctx, origin, requestUrl) => {
     const fetchAndCache = async () => {
       try {
         const response = await fetch(url, { signal: AbortSignal.timeout(timeout), headers })
-        if (!response.ok) return null
+        const noProgram = kind === 'referral_conditions' && response.status === 404
+        if (!response.ok && !noProgram) return null
         const json = await readJsonWithLimit(response, maxBytes)
-        if (!json || json.error) return null
+        if (!json) return null
+        if (kind === 'referral_conditions') {
+          // a program ({ status }) or "no program"; anything else is not this endpoint's answer
+          if (noProgram ? !json.error_codes?.includes('referral_program.not_available') : json.error || typeof json.result?.status !== 'string') return null
+        } else if (json.error) return null
         // per project, not per host: no Cache-Tag
         swrWrite(cacheKeyUrl, json, env, ctx)
         return json
@@ -848,9 +1026,13 @@ export const fetchBootI18n = async (config, env, ctx, origin, requestUrl) => {
       }
     }
 
-    const cached = await swrRead(cacheKeyUrl, env, ttl)
+    const cached = await swrRead(cacheKeyUrl, env, kind === 'referral_conditions' ? referralTtl : ttl)
     if (cached?.data) {
-      if (cached.isStale) ctx?.waitUntil?.(fetchAndCache())
+      if (!cached.isStale) return [kind, cached.data]
+      // the rewards are amounts the customer is promised, so a stale copy is not served while it refreshes:
+      // it is read again now, and the stale copy only stands in when that read fails or runs out of time (fail-open)
+      if (kind === 'referral_conditions') return [kind, (await fetchAndCache()) || cached.data]
+      ctx?.waitUntil?.(fetchAndCache())
       return [kind, cached.data]
     }
     return [kind, await fetchAndCache()]
@@ -926,6 +1108,9 @@ const SHARE_IMAGE_CONTENT_TRANSFORM = 'w_1200,h_630,c_fill,f_jpg'
 // c_pad,b_white returns an empty response on this CDN; c_limit fits the
 // logo inside 1200x630 without cropping or padding.
 const SHARE_IMAGE_LOGO_TRANSFORM = 'w_1200,h_630,c_limit,f_jpg'
+// A logo made for dark backgrounds only: its transparency is flattened onto black, or it would be lost on the white of a JPEG.
+// shortcut: c_limit with b_black (c_pad,b_white is the one this CDN answers empty to); unverified on cloud-assets, the demo Cloudinary accepts it.
+const SHARE_IMAGE_DARK_LOGO_TRANSFORM = 'w_1200,h_630,c_limit,b_black,f_jpg'
 
 // localhost / 127.0.0.1 / a private dev IP: left relative to the origin
 // (its own scheme) instead of forced to https, so a local image loads.
@@ -963,9 +1148,20 @@ const buildShareImageResult = (value, kind, origin) => {
   const absolute = toAbsoluteShareImageUrl(value, origin)
   if (!absolute) return null
   if (kind === 'generic') return { url: absolute, width: 1200, height: 630 }
-  const transform = kind === 'logo' ? SHARE_IMAGE_LOGO_TRANSFORM : SHARE_IMAGE_CONTENT_TRANSFORM
+  const transform = kind === 'logo' ? SHARE_IMAGE_LOGO_TRANSFORM : kind === 'logo-dark' ? SHARE_IMAGE_DARK_LOGO_TRANSFORM : SHARE_IMAGE_CONTENT_TRANSFORM
   const transformed = transformedImageUrl(absolute, transform)
   return { url: transformed || absolute }
+}
+
+/**
+ * The share entry of an entity's logo (`[value, kind]`): its `logo`, the variant for light backgrounds. A logo that
+ * exists only for dark ones (`logo_dark` equal to `logo`, the API's convention, or without a `logo`) goes with a dark
+ * backdrop, so the image does not lose it.
+ */
+const logoEntry = (entity) => {
+  const light = presentImage(entity?.logo)
+  const dark = presentImage(entity?.logo_dark)
+  return dark && (!light || dark === light) ? [dark, 'logo-dark'] : [light, 'logo']
 }
 
 const CATEGORY_OR_PRODUCT_BUSINESS_PATH = /^\/seo\/business\/[^/]+\/category\//
@@ -1038,22 +1234,22 @@ export const resolveShareImage = ({
     found = found || firstOf([
       [business?.seo_image, 'content'],
       [business?.header, 'content'],
-      [business?.logo, 'logo'],
+      logoEntry(business),
       ...(business === null ? [[apiImage, 'content']] : []),
       [site?.social_share, 'content'],
       [site?.header, 'content'],
-      [site?.logo, 'logo'],
+      logoEntry(site),
       [themePlaceholder, 'content']
     ])
   } else {
-    const businessEntries = isSingleStore ? [[business?.header, 'content'], [business?.logo, 'logo']] : []
+    const businessEntries = isSingleStore ? [[business?.header, 'content'], logoEntry(business)] : []
     found = isPagesRoute
       ? firstOf([
         [apiImage, 'content'],
         [site?.social_share, 'content'],
         ...businessEntries,
         [site?.header, 'content'],
-        [site?.logo, 'logo'],
+        logoEntry(site),
         [themePlaceholder, 'content']
       ])
       : firstOf([
@@ -1063,7 +1259,7 @@ export const resolveShareImage = ({
         [heroImage, 'content'],
         ...businessEntries,
         [site?.header, 'content'],
-        [site?.logo, 'logo'],
+        logoEntry(site),
         [themePlaceholder, 'content']
       ])
   }

@@ -4,7 +4,7 @@ import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { sampleOrder, pastOrder, activeOrder } from '../../__tests__/helpers/ordersTestMocks'
 import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { pageGutter } from '~/utils/themeTokens'
-import { MyOrders } from '../index'
+import { ClassicOrders as MyOrders } from '../layouts/ClassicOrders'
 
 // the page's side space with the default theme (tokens.layout.page_gutter)
 const HEADER_SIDE = pageGutter(themeWithValues())
@@ -92,7 +92,6 @@ const renderPage = (theme, { empty = false, emptyIn = [] } = {}) => {
     ...view,
     page: document.querySelector('[data-doc-section="order-history"]'),
     groupTitles,
-    tabsBox: document.querySelector('.category-lists')?.parentElement,
     lists: Array.from(document.querySelectorAll('[data-doc-section="order-history-cards"]')),
     cards: view.queryAllByTestId('order-card'),
     loadMore: document.querySelector('[data-doc-control="order-history-load-more"]')?.parentElement
@@ -117,9 +116,9 @@ describe('/profile/orders: headings', () => {
 })
 
 describe('/profile/orders: one left edge', () => {
-  it('the account pages\' box; title, tabs, group titles and cards flush at its start', () => {
+  it('the account pages\' box; title, group titles and cards flush at its start', () => {
     const theme = spacedTheme()
-    const { page, getByRole, tabsBox, groupTitles, cards } = renderPage(theme)
+    const { page, getByRole, groupTitles, cards } = renderPage(theme)
     const css = cssFor(page).replace(/\s+/g, '')
     // the box of components.account_page
     const box = theme.values.components.account_page.base
@@ -127,8 +126,6 @@ describe('/profile/orders: one left edge', () => {
     expect(css).toContain('width:75%')
     expect(page).toHaveStyle({ marginLeft: 'auto', marginRight: 'auto' })
     expect(getByRole('heading', { level: 1 })).toHaveStyle({ width: '100%', marginLeft: '0px', marginBottom: `${SPACE.xl}px` })
-    // the tabs' box declares no side margin or padding of its own: the page's start
-    expect(cssFor(tabsBox)).not.toMatch(/margin(-left|-inline)?:|padding/)
     groupTitles.forEach((title) => expect(title).toHaveStyle({ paddingLeft: '0px', paddingRight: '0px', marginLeft: '0px' }))
     expect(cards).toHaveLength(4)
     cards.forEach((card) => expect(card).toHaveStyle({ marginLeft: '0px', marginRight: '0px' }))
@@ -136,10 +133,8 @@ describe('/profile/orders: one left edge', () => {
 })
 
 describe('/profile/orders: spacing from tokens.space', () => {
-  it('tabs xl over the list; a group title md over its cards, cards md apart; groups xl apart (the divider xl above and below)', () => {
-    const { tabsBox, groupTitles, lists, cards, loadMore } = renderPage(spacedTheme())
-    expect(tabsBox.style.getPropertyValue('--ui-tabs-space-after')).toBe(`${SPACE.xl}px`)
-    expect(document.querySelector('.category-lists')).toHaveStyle({ marginBottom: '0px' })
+  it('a group title md over its cards, cards md apart; groups xl apart (the divider xl above and below)', () => {
+    const { groupTitles, lists, cards, loadMore } = renderPage(spacedTheme())
     const [upcoming, active, past] = groupTitles
     expect(upcoming).toHaveStyle({ marginTop: '0px', marginBottom: `${SPACE.md}px` })
     expect(active).toHaveStyle({ marginTop: `${SPACE.xl}px`, marginBottom: `${SPACE.md}px` })
@@ -188,10 +183,7 @@ describe('/profile/orders: spacing from tokens.space', () => {
   it('the schema defaults: md and xl of the theme', () => {
     const theme = themeWithValues()
     const { md, xl } = theme.values.tokens.space
-    const { tabsBox, groupTitles } = renderPage(theme)
-    // the default bar has a shadow: its room is taken back from the xl
-    expect(tabsBox.style.getPropertyValue('--ui-tabs-space-after')).toBe(`${xl}px`)
-    expect(parseFloat(tabsBox.style.getPropertyValue('--ui-tabs-shadow-bottom'))).toBeGreaterThan(0)
+    const { groupTitles } = renderPage(theme)
     expect(groupTitles[0]).toHaveStyle({ marginBottom: `${md}px` })
     expect(groupTitles[1]).toHaveStyle({ marginTop: `${xl}px` })
   })

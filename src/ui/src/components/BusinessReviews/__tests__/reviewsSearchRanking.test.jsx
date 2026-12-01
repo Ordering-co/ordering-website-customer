@@ -1,9 +1,14 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent } from '@testing-library/react'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
+import { whenLoaded } from '../../AddressList/__tests__/loadableNow'
+import { openSearchScreen } from '../../../../../__tests__/helpers/searchScreen'
 import { BusinessReviews } from '../index'
+
+vi.mock('@loadable/component', async () => ({ default: (await import('../../AddressList/__tests__/loadableNow')).loadableNow }))
+beforeAll(() => whenLoaded())
 
 // The search of the comments and the ranking (the average and the ratings to
 // filter by), off by default (visibility business.reviews.search, .ranking).
@@ -25,7 +30,6 @@ vi.mock('~components/components/BusinessReviews', () => ({
           { id: 2, total: 4, created_at: '2026-01-03T10:00:00', comment: 'Fine' }
         ]
       }}
-      totalReviews={2}
       stars={4.5}
       {...handlers}
       {...rest}
@@ -50,11 +54,18 @@ describe('reviews: the search and the ranking', () => {
     expect(queryByText('Customers reviews')).toBeNull()
   })
 
-  it('search on: a named field that filters the comments as it is typed', () => {
+  it('search on: a field that opens its own screen; the comments are filtered when it is sent, and the X takes the search away', async () => {
     const { getByRole } = renderWithProviders(<BusinessReviews />, { theme: withKeys({ 'business.reviews.search': true }) })
-    fireEvent.change(getByRole('textbox', { name: 'Search' }), { target: { value: 'gre' } })
-    expect(handlers.onChangeReview).toHaveBeenLastCalledWith('gre')
-    fireEvent.change(getByRole('textbox', { name: 'Search' }), { target: { value: '' } })
+    const field = getByRole('textbox', { name: 'Search' })
+    // typing alone asks for nothing; the screen counts the comments that match
+    const input = await openSearchScreen(field)
+    fireEvent.change(input, { target: { value: 'gre' } })
+    expect(handlers.onChangeReview).not.toHaveBeenCalled()
+    expect(getByRole('button', { name: /See results \(1\)/ })).toBeInTheDocument()
+    fireEvent.submit(input.closest('form'))
+    await waitFor(() => expect(handlers.onChangeReview).toHaveBeenLastCalledWith('gre'))
+    await waitFor(() => expect(getByRole('textbox', { name: /^Search/ })).toHaveValue('gre'))
+    fireEvent.click(getByRole('button', { name: 'Remove search' }))
     expect(handlers.onChangeReview).toHaveBeenLastCalledWith('')
   })
 

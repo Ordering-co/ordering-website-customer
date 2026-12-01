@@ -1,17 +1,17 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, waitFor } from '@testing-library/react'
+import { fireEvent, renderHook, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { baseLoginUIProps } from '../../__tests__/helpers/authTestUtils'
 
 import { LoginForm } from '../index'
+import { useAuthDraft } from '../authDraft'
 
 // Base UI forwards a pointer event to the radio's native input.
 if (!window.PointerEvent) window.PointerEvent = class PointerEvent extends MouseEvent {}
 
 const { loginUIPropsRef, configTuple, optimizationTuple } = vi.hoisted(() => {
   const configs = {
-    spoonity_title: { value: 'Spoonity Rewards' },
     google_login_client_id: { value: 'google-id' }
   }
   const optimizationConfigs = {
@@ -60,7 +60,6 @@ vi.mock('~ui/src/components/SmsLogin', () => ({
 
 const setSocialLoginConfigs = ({ facebookFlag, googleFlag }) => {
   const configs = {
-    spoonity_title: { value: 'Spoonity Rewards' },
     google_login_client_id: { value: 'google-id' },
     google_login_auth_domain: { value: 'google.example.com' },
     google_login_api_key: { value: 'google-api-key' },
@@ -96,25 +95,57 @@ describe('LoginForm', () => {
 
   it('renders email login fields', () => {
     loginUIPropsRef.current = { ...baseLoginUIProps, loginTab: 'email', useLoginByEmail: true, isCustomerMode: false }
-    const { getByPlaceholderText, getAllByText } = renderWithProviders(<LoginForm useLoginByEmail />)
-    expect(getAllByText('Login').length).toBeGreaterThan(0)
-    expect(getByPlaceholderText('Email')).toBeInTheDocument()
-    expect(getByPlaceholderText('Password')).toBeInTheDocument()
+    const { getByLabelText, getAllByText, queryByRole } = renderWithProviders(<LoginForm useLoginByEmail />)
+    expect(getAllByText('Sign in').length).toBeGreaterThan(0)
+    // the label is over the field and tied to it; what the browser fills in is named
+    expect(getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
+    expect(getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
+    // one method: no segmented control
+    expect(queryByRole('radiogroup')).toBeNull()
   })
 
-  it('exposes its method selection and can switch to email OTP', () => {
+  it('offers Email and Phone as one segmented control when the site has both, never a row of tabs', () => {
     const handleChangeTab = vi.fn()
     loginUIPropsRef.current = {
       ...baseLoginUIProps,
       loginTab: 'email',
       useLoginByEmail: true,
+      useLoginByCellphone: true,
       useLoginOtpEmail: true,
+      useLoginOtpCellphone: true,
       handleChangeTab
     }
-    const { getByRole } = renderWithProviders(<LoginForm />)
-    expect(getByRole('radio', { name: 'by Email', checked: true })).toBeInTheDocument()
-    fireEvent.click(getByRole('radio', { name: 'by Otp Email', checked: false }))
+    const { getByRole, getAllByRole } = renderWithProviders(<LoginForm />)
+    expect(getAllByRole('radio')).toHaveLength(2)
+    expect(getByRole('radio', { name: 'Email', checked: true })).toBeInTheDocument()
+    fireEvent.click(getByRole('radio', { name: 'Phone', checked: false }))
+    expect(handleChangeTab).toHaveBeenCalledWith('cellphone')
+  })
+
+  it('the code instead of the password is a link inside the method, and so is the way back', () => {
+    const handleChangeTab = vi.fn()
+    const setOtpType = vi.fn()
+    loginUIPropsRef.current = {
+      ...baseLoginUIProps,
+      loginTab: 'email',
+      useLoginByEmail: true,
+      useLoginOtpEmail: true,
+      handleChangeTab,
+      setOtpType
+    }
+    const first = renderWithProviders(<LoginForm />)
+    fireEvent.click(first.getByRole('button', { name: 'Use a code instead' }))
     expect(handleChangeTab).toHaveBeenCalledWith('otp')
+    expect(setOtpType).toHaveBeenCalledWith('email')
+    first.unmount()
+
+    loginUIPropsRef.current = { ...loginUIPropsRef.current, loginTab: 'otp', otpType: 'email' }
+    const second = renderWithProviders(<LoginForm />)
+    // a code asks only for the email: no password field, a link back to it
+    expect(second.queryByLabelText('Password')).toBeNull()
+    expect(second.getByText('Get verify code')).toBeInTheDocument()
+    fireEvent.click(second.getByRole('button', { name: 'Sign in with password' }))
+    expect(handleChangeTab).toHaveBeenLastCalledWith('email')
   })
 
   it('renders cellphone login tab', () => {
@@ -125,64 +156,36 @@ describe('LoginForm', () => {
       useLoginByCellphone: true,
       isCustomerMode: false
     }
-    const { getByText, getByTestId } = renderWithProviders(
+    const { getByRole, getByTestId } = renderWithProviders(
       <LoginForm useLoginByEmail useLoginByCellphone />
     )
-    fireEvent.click(getByText('by Phone'))
+    expect(getByRole('radio', { name: 'Phone', checked: true })).toBeInTheDocument()
     expect(getByTestId('phone-input')).toBeInTheDocument()
-  })
-
-  it('renders OTP email tab and spoonity tab', () => {
-    loginUIPropsRef.current = {
-      ...baseLoginUIProps,
-      loginTab: 'email',
-      otpType: 'email',
-      useLoginByEmail: true,
-      useLoginOtpEmail: true,
-      useLoginSpoonity: true,
-      isCustomerMode: false
-    }
-    const { getByText } = renderWithProviders(
-      <LoginForm useLoginByEmail useLoginOtpEmail useLoginSpoonity />
-    )
-    expect(getByText('by Otp Email')).toBeInTheDocument()
-    fireEvent.click(getByText('Spoonity Rewards'))
-    expect(getByText('Spoonity Rewards')).toBeInTheDocument()
   })
 
   it('shows project field when useRootPoint is enabled', () => {
     loginUIPropsRef.current = { ...baseLoginUIProps, useRootPoint: true, isCustomerMode: false }
-    const { getByPlaceholderText } = renderWithProviders(
+    const { getByLabelText } = renderWithProviders(
       <LoginForm useLoginByEmail useRootPoint />
     )
-    expect(getByPlaceholderText('Project')).toBeInTheDocument()
+    expect(getByLabelText('Project')).toBeInTheDocument()
   })
 
-  it('shows alert when form returns an error', async () => {
+  it('tells the error of the server inside the window, over the button, in the theme\'s words', async () => {
     loginUIPropsRef.current = {
       ...baseLoginUIProps,
       isCustomerMode: false,
       formState: { loading: false, result: { error: true, result: ['Invalid credentials'] } }
     }
-    const { getByTestId } = renderWithProviders(<LoginForm useLoginByEmail />)
+    const { getByRole, queryByTestId } = renderWithProviders(<LoginForm useLoginByEmail />)
     await waitFor(() => {
-      expect(getByTestId('alert')).toHaveTextContent('Please try again')
-      expect(getByTestId('alert')).not.toHaveTextContent('Invalid credentials')
+      expect(getByRole('alert')).toHaveTextContent('Please try again')
+      expect(getByRole('alert')).not.toHaveTextContent('Invalid credentials')
     })
-  })
-
-  it('renders spoonity login fields when spoonity tab is active', () => {
-    loginUIPropsRef.current = {
-      ...baseLoginUIProps,
-      loginTab: 'spoonity',
-      useLoginByEmail: true,
-      useLoginSpoonity: true,
-      isCustomerMode: false
-    }
-    const { getByPlaceholderText } = renderWithProviders(
-      <LoginForm useLoginByEmail useLoginSpoonity />
-    )
-    expect(getByPlaceholderText('Email')).toBeInTheDocument()
+    // never a second dialog; a Retry that repeats the sign in
+    expect(queryByTestId('alert')).toBeNull()
+    fireEvent.click(getByRole('button', { name: 'Retry' }))
+    expect(loginUIPropsRef.current.handleButtonLoginClick).toHaveBeenCalled()
   })
 
   it('shows OTP verification UI after requesting verify code on otp tab', () => {
@@ -198,6 +201,8 @@ describe('LoginForm', () => {
       <LoginForm useLoginByEmail useLoginOtpEmail />
     )
     fireEvent.click(getByText('Get verify code'))
+    // the code is typed again from the first box; the browser can fill it in
+    expect(getByLabelText('Verification Code 1/6')).toHaveAttribute('autocomplete', 'one-time-code')
     // the base InputCode: six boxes on the otp tab, the first one focused
     const group = getByRole('group', { name: 'Verification Code' })
     expect(group).toHaveAttribute('data-slot', 'input-code')
@@ -231,15 +236,15 @@ describe('LoginForm', () => {
       elementLinkToSignup: <a href='/signup'>Sign up</a>,
       elementLinkToForgotPassword: <a href='/forgot'>Forgot password</a>
     }
-    const { getByPlaceholderText, getByText, getByLabelText } = renderWithProviders(
+    const { getByLabelText, getByText } = renderWithProviders(
       <LoginForm useLoginByEmail />
     )
     fireEvent.click(getByLabelText('Show password'))
-    expect(getByPlaceholderText('Password')).toHaveAttribute('type', 'text')
+    expect(getByLabelText('Password')).toHaveAttribute('type', 'text')
     expect(getByText('Forgot password')).toBeInTheDocument()
     expect(getByText('Sign up')).toBeInTheDocument()
     // the site's name, never the vendor's ("My Site" without one)
-    expect(getByText('New on My Site?')).toBeInTheDocument()
+    expect(getByText('New to My Site?')).toBeInTheDocument()
   })
 
   it('submits login form', () => {
@@ -252,7 +257,7 @@ describe('LoginForm', () => {
       handleButtonLoginClick
     }
     const { getAllByText } = renderWithProviders(<LoginForm useLoginByEmail />)
-    fireEvent.click(getAllByText('Login').pop())
+    fireEvent.click(getAllByText('Sign in').pop())
     expect(handleButtonLoginClick).toHaveBeenCalled()
   })
 
@@ -265,7 +270,6 @@ describe('LoginForm', () => {
       apple_login_enabled: { value: '1' }
     }
     configTuple[0].configs = {
-      spoonity_title: { value: 'Spoonity Rewards' },
       google_login_client_id: { value: 'g-id' },
       google_login_auth_domain: { value: 'domain' },
       google_login_api_key: { value: 'api-key' },
@@ -285,6 +289,85 @@ describe('LoginForm', () => {
     expect(getByText('apple')).toBeInTheDocument()
   })
 
+  describe('the social buttons read the configs, the optimized load is only an early value', () => {
+    const socialConfigs = {
+      google_login_client_id: { value: 'g-id' },
+      google_login_auth_domain: { value: 'domain' },
+      google_login_api_key: { value: 'api-key' },
+      facebook_id: { value: '1234567890' },
+      apple_login_client_id: { value: 'apple-id' }
+    }
+    const enabled = { google_login_enabled: { value: '1' }, facebook_login_enabled: { value: '1' }, apple_login_enabled: { value: '1' } }
+    const renderLogin = () => {
+      loginUIPropsRef.current = { ...baseLoginUIProps, loginTab: 'email', useLoginByEmail: true, isCustomerMode: false }
+      return renderWithProviders(<LoginForm useLoginByEmail />)
+    }
+
+    it('with the optimized load off (no result), the buttons the configs enable show', () => {
+      const result = optimizationTuple[0].result
+      optimizationTuple[0].result = null
+      try {
+        configTuple[0].configs = { ...socialConfigs, ...enabled }
+        const { getByText } = renderLogin()
+        expect(getByText('google')).toBeInTheDocument()
+        expect(getByText('fb')).toBeInTheDocument()
+        expect(getByText('apple')).toBeInTheDocument()
+      } finally {
+        optimizationTuple[0].result = result
+      }
+    })
+
+    it('with the optimized load off, the buttons the configs disable stay out', () => {
+      const result = optimizationTuple[0].result
+      optimizationTuple[0].result = null
+      try {
+        configTuple[0].configs = {
+          ...socialConfigs,
+          google_login_enabled: { value: '0' },
+          facebook_login_enabled: { value: '0' },
+          apple_login_enabled: { value: '0' }
+        }
+        const { queryByText } = renderLogin()
+        expect(queryByText('google')).not.toBeInTheDocument()
+        expect(queryByText('fb')).not.toBeInTheDocument()
+        expect(queryByText('apple')).not.toBeInTheDocument()
+      } finally {
+        optimizationTuple[0].result = result
+      }
+    })
+
+    it('the optimized load is the early value while the configs do not have the setting yet', () => {
+      optimizationTuple[0].result.configs = enabled
+      configTuple[0].configs = socialConfigs
+      const { getByText } = renderLogin()
+      expect(getByText('google')).toBeInTheDocument()
+      expect(getByText('fb')).toBeInTheDocument()
+      expect(getByText('apple')).toBeInTheDocument()
+    })
+
+    it('the configs win over the optimized load once they have the setting', () => {
+      optimizationTuple[0].result.configs = enabled
+      configTuple[0].configs = {
+        ...socialConfigs,
+        google_login_enabled: { value: '0' },
+        facebook_login_enabled: { value: '0' },
+        apple_login_enabled: { value: '0' }
+      }
+      const { queryByText } = renderLogin()
+      expect(queryByText('google')).not.toBeInTheDocument()
+      expect(queryByText('fb')).not.toBeInTheDocument()
+      expect(queryByText('apple')).not.toBeInTheDocument()
+    })
+
+    it('Facebook keeps needing a valid app id ', () => {
+      optimizationTuple[0].result.configs = enabled
+      configTuple[0].configs = { ...socialConfigs, ...enabled, facebook_id: { value: 'Add your Facebook ID' } }
+      const { queryByText, getByText } = renderLogin()
+      expect(queryByText('fb')).not.toBeInTheDocument()
+      expect(getByText('google')).toBeInTheDocument()
+    })
+  })
+
   it('does not render Facebook login when optimize-load disables it', () => {
     optimizationTuple[0].result.configs = {
       google_login_enabled: { value: '0' },
@@ -292,7 +375,6 @@ describe('LoginForm', () => {
       apple_login_enabled: { value: '0' }
     }
     configTuple[0].configs = {
-      spoonity_title: { value: 'Spoonity Rewards' },
       facebook_id: { value: 'fb-id' },
       facebook_login_enabled: { value: '1' }
     }
@@ -423,8 +505,76 @@ describe('LoginForm', () => {
       isCustomerMode: false,
       handleChangeInput
     }
-    const { getByPlaceholderText } = renderWithProviders(<LoginForm useLoginByEmail />)
-    fireEvent.change(getByPlaceholderText('Email'), { target: { value: 'user@test.com' } })
+    const { getByLabelText } = renderWithProviders(<LoginForm useLoginByEmail />)
+    fireEvent.change(getByLabelText('Email'), { target: { value: 'user@test.com' } })
     expect(handleChangeInput).toHaveBeenCalled()
+  })
+})
+
+describe('LoginForm — A refined ', () => {
+  const codeStep = () => {
+    loginUIPropsRef.current = {
+      ...baseLoginUIProps,
+      loginTab: 'otp',
+      otpType: 'email',
+      useLoginByEmail: true,
+      useLoginOtpEmail: true,
+      isCustomerMode: false,
+      credentials: { email: 'ana@example.com' }
+    }
+    const view = renderWithProviders(<LoginForm useLoginByEmail useLoginOtpEmail />)
+    fireEvent.click(view.getByText('Get verify code'))
+    return view
+  }
+
+  it('the code step says where it went, never "OTP", and Send again waits before it can be pressed', () => {
+    const { getByText, container } = codeStep()
+    expect(getByText('Enter the code we sent to ana@example.com')).toBeInTheDocument()
+    // (the styles are the mock's here: the resend's disabled state is in loginFormLinks)
+    expect(getByText('Send again in 1:00')).toBeInTheDocument()
+    expect(container).not.toHaveTextContent(/otp/i)
+    // no "Send again?" with a question mark
+    expect(container).not.toHaveTextContent('Send again?')
+  })
+
+  it('the email typed in the form they came from is already here', () => {
+    const holder = renderHook(() => useAuthDraft())
+    holder.result.current.save('email', 'ana@example.com')
+    const handleChangeInput = vi.fn()
+    loginUIPropsRef.current = { ...baseLoginUIProps, loginTab: 'email', useLoginByEmail: true, isCustomerMode: false, handleChangeInput }
+    renderWithProviders(<LoginForm useLoginByEmail />)
+    expect(handleChangeInput).toHaveBeenCalledWith({ target: { name: 'email', value: 'ana@example.com' } })
+    holder.unmount()
+  })
+
+  it('what the person types is kept for the next form, and forgotten once the window closes', () => {
+    vi.useFakeTimers()
+    const holder = renderHook(() => useAuthDraft())
+    holder.result.current.save('phone', '+12125550148')
+    holder.unmount()
+    // another form mounts in the same commit: the draft is still there
+    const next = renderHook(() => useAuthDraft())
+    vi.runAllTimers()
+    expect(next.result.current.saved.phone).toBe('+12125550148')
+    // the last one leaves: it is forgotten
+    next.unmount()
+    vi.runAllTimers()
+    const later = renderHook(() => useAuthDraft())
+    expect(later.result.current.saved.phone).toBe('')
+    later.unmount()
+    vi.useRealTimers()
+  })
+
+  it('a form that loads late (a lazy chunk) still finds what was typed in the one before', () => {
+    vi.useFakeTimers()
+    const holder = renderHook(() => useAuthDraft())
+    holder.result.current.save('email', 'ana@example.com')
+    holder.unmount()
+    vi.advanceTimersByTime(1000)
+    const next = renderHook(() => useAuthDraft())
+    expect(next.result.current.saved.email).toBe('ana@example.com')
+    next.unmount()
+    vi.runAllTimers()
+    vi.useRealTimers()
   })
 })

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { activeCategoryId } from '~ui/src/components/BusinessProductsCategories/scrollToCategory'
-import { SETTLE_MS, touchInput } from '~ui/hooks/useKeyboardOpen'
 import { HEADER_DOCK_EVENT, HEADER_STATE_EVENT, headerVisibleBottom } from '~ui/src/components/Header/scrollBehavior'
 
 // The category the page is reading (the one under the fixed bars), kept while the page scrolls, the header
@@ -72,61 +71,4 @@ export const useStickyBars = (rootRef, barRef, enabled = true) => {
       window.removeEventListener(HEADER_DOCK_EVENT, place)
     }
   }, [enabled])
-}
-
-/**
- * Scrolls the page until `bar` is where it sticks (under the header: `--categories-sticky-top` of `root`, written by
- * useStickyBars). Only when it is still below that place: a bar that is already stuck, or above it, stays. Instant,
- * whatever the page's scroll-behavior says.
- */
-export const stickBar = (root, bar) => {
-  if (!root || !bar) return
-  const top = parseFloat(root.style.getPropertyValue('--categories-sticky-top')) || 0
-  const delta = bar.getBoundingClientRect().top - top
-  if (delta > 1) window.scrollBy({ top: Math.ceil(delta), behavior: 'instant' })
-}
-
-/**
- * implementation notesthe store's search field (the one in `bar`) with the keyboard up. On a touch screen the keyboard
- * covers the lower half of the screen, so the results under a bar that is still down the page are behind it: on
- * focus the page scrolls to stick the bar under the header (stickBar), and the results fill what is left, which
- * lets the person read them.
- *   - It runs a frame after the focus (the browser has done its own scroll to the field by then; where the field
- *     is already in view it does none) and again once the keyboard has settled (SETTLE_MS, what useKeyboardOpen
- *     waits for): stickBar measures where the bar is at that moment and does nothing when it is stuck, so the
- *     second run is a no-op unless the browser moved the page after the first. Afterwards the field is whole in the
- *     visible area, so the hook's scrollFieldIntoView (it runs while `data-keyboard-open`) has nothing left to do.
- *   - `room`: the results keep at least the height of what is visible under the header while the field has the
- *     focus on a touch screen (the keyboard is up). A filter that leaves two products shortens the page, the
- *     browser clips the scroll and the bar would come down again. Without the focus (the keyboard closed, even with
- *     a search value) or with a mouse, no room: the store looks as it always did.
- * `handlers` go on a wrapper of the bar (React's focus events bubble).
- */
-export const useSearchStick = (rootRef, barRef) => {
-  const [focused, setFocused] = useState(false)
-  const timers = useRef({ frame: 0, settle: 0 })
-  const cancel = () => {
-    cancelAnimationFrame(timers.current.frame)
-    clearTimeout(timers.current.settle)
-  }
-  useEffect(() => cancel, [])
-  const isSearchField = (target) => !!target?.matches?.('input') && !!barRef.current?.contains(target)
-  const onFocus = (event) => {
-    const field = event.target
-    if (!isSearchField(field)) return
-    setFocused(true)
-    if (!touchInput()) return
-    cancel()
-    const stick = () => {
-      if (document.activeElement === field) stickBar(rootRef.current, barRef.current)
-    }
-    timers.current.frame = requestAnimationFrame(stick)
-    timers.current.settle = setTimeout(stick, SETTLE_MS)
-  }
-  const onBlur = (event) => {
-    if (!isSearchField(event.target)) return
-    setFocused(false)
-    cancel()
-  }
-  return { room: touchInput() && focused, handlers: { onFocus, onBlur } }
 }

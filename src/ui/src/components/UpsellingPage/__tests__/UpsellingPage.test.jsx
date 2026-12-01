@@ -1,6 +1,8 @@
+import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { UpsellingPage } from '../index'
+import { BrandMenuContext } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
 const upsellingProduct = vi.hoisted(() => ({
   id: 10,
@@ -52,5 +54,17 @@ describe('UpsellingPage', () => {
     expect(controllerSpy).toHaveBeenCalledWith(
       expect.objectContaining({ businessId: 5, useSuggestiveUpselling: true })
     )
+  })
+
+  it.each([true, false])('shows a provisional price only on a brand menu (custom mode %s)', isCustomMode => {
+    const { getByText, rerender } = renderWithProviders(<UpsellingPage isCustomMode={isCustomMode} />)
+    const price = getByText('$9.5').textContent
+    expect(price).not.toMatch(/From/)
+    rerender(
+      <BrandMenuContext.Provider value={{ name: 'Brand' }}>
+        <UpsellingPage isCustomMode={isCustomMode} />
+      </BrandMenuContext.Provider>
+    )
+    expect(getByText(`From ${price}`)).toBeInTheDocument()
   })
 })

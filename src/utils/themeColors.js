@@ -43,3 +43,14 @@ export const legibleOver = (color, background) => legible(color, background) ?? 
  * (complete and valid: a hex, rgb() or rgba(), or `transparent`).
  */
 export const themeColor = (theme, token) => theme.values.tokens.color[token]
+
+/**
+ * The dark band of a home (the footer, the catering and offer bands, the heroes of the inner pages): the theme's inverse surface
+ * and the color made for it, in light. In the dark theme they are not the light "inverse" of the page: the band stays dark, one
+ * step above the page (the alternate surface), with the page's text and a line on top (`inkLine`).
+ */
+export const inkSurface = (theme) => themeColor(theme, theme.light ? 'surface_alt' : 'inverse_surface')
+export const onInk = (theme) => themeColor(theme, theme.light ? 'text' : 'on_inverse')
+
+/** The line on top of a dark band in the dark theme, where it is not black against the page; nothing in light. */
+export const inkLine = (theme) => theme.light ? `border-top: ${theme.css.tokens.border.thin} solid ${themeColor(theme, 'border')};` : ''

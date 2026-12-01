@@ -4,8 +4,15 @@ import { fireEvent, waitFor, within } from '@testing-library/react'
 import { defaultTheme, renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { CouponControl } from '../index'
 import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
+import { primaryText, themeColor } from '~/utils/themeColors'
 import { themeSpace } from '~/utils/themeTokens'
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
+
+const asRgb = (color) => {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color || '')
+  if (!match) return color
+  return `rgb(${match.slice(1).map(part => parseInt(part, 16)).join(', ')})`
+}
 
 const mocks = vi.hoisted(() => ({
   setConfirm: vi.fn(),
@@ -13,7 +20,17 @@ const mocks = vi.hoisted(() => ({
   handleLoadOffers: vi.fn(),
   handleOfferApplyClick: vi.fn(),
   handleOfferRemoveClick: vi.fn(),
-  controllerProps: {}
+  controllerProps: {},
+  referralProgram: { conditions: null }
+}))
+
+vi.mock('../../ReferralDiscovery/useReferralProgram', () => ({
+  useReferralProgram: () => mocks.referralProgram,
+  isReferralProgramActive: (conditions) => conditions?.status === 'active'
+}))
+
+vi.mock('~components/contexts/ApiContext', () => ({
+  useApi: () => [{ root: 'https://api.ordering.test', project: 'demo' }, {}]
 }))
 
 vi.mock('~components/components/CouponControl', () => ({
@@ -47,7 +64,9 @@ vi.mock('~ui/src/components/Confirm', () => ({
 describe('CouponControl', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllGlobals()
     mocks.controllerProps = {}
+    mocks.referralProgram = { conditions: null }
   })
 
   it('opens the selector and loads saved offers; Close closes it', async () => {
@@ -57,7 +76,8 @@ describe('CouponControl', () => {
 
     expect(getByRole('dialog', { name: 'Offers and coupons' })).toHaveAttribute('data-doc-section', 'coupon-selector-dialog')
     expect(getByPlaceholderText('Discount coupon')).toBeInTheDocument()
-    expect(mocks.handleLoadOffers).toHaveBeenCalledOnce()
+    // the row asks once on its own, then opening the list asks again
+    expect(mocks.handleLoadOffers).toHaveBeenCalledTimes(2)
     fireEvent.click(getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(queryByRole('dialog')).toBeNull())
   })
@@ -166,7 +186,63 @@ describe('CouponControl', () => {
     fireEvent.click(getByRole('button', { name: /offers and coupons/i }))
     fireEvent.click(getByRole('button', { name: 'Retry' }))
 
-    expect(mocks.handleLoadOffers).toHaveBeenCalledTimes(2)
+    expect(mocks.handleLoadOffers).toHaveBeenCalledTimes(3)
+  })
+
+  it('says how many offers are waiting before the list is opened', () => {
+    mocks.controllerProps = {
+      offersState: {
+        offers: [
+          { id: 1, name: 'Lunch reward', applicable: true },
+          { id: 2, name: 'Dinner reward', applicable: true }
+        ],
+        loading: false,
+        error: null
+      }
+    }
+    const theme = themeWithValues()
+    const { getByRole } = renderWithProviders(<CouponControl />, { theme })
+    const row = getByRole('button', { name: /offers and coupons/i })
+
+    expect(row).toHaveAccessibleName(/2 offers available/i)
+    expect(within(row).getByText('2')).toHaveAttribute('aria-hidden', 'true')
+    expect(window.getComputedStyle(within(row).getByText('2 offers available')).color).toBe(asRgb(primaryText(theme)))
+    expect(mocks.handleLoadOffers).toHaveBeenCalledOnce()
+  })
+
+  it('names a single waiting offer, and keeps that count while the list reloads', () => {
+    mocks.controllerProps = {
+      offersState: { offers: [{ id: 1, name: 'Lunch reward', applicable: true }], loading: false, error: null }
+    }
+    const view = renderWithProviders(<CouponControl />)
+    expect(view.getByRole('button', { name: /1 offer available/i })).toBeInTheDocument()
+
+    mocks.controllerProps = { offersState: { offers: [], loading: true, error: null } }
+    view.rerender(<CouponControl />)
+    expect(view.getByRole('button', { name: /1 offer available/i })).toBeInTheDocument()
+  })
+
+  it('says what is applied and what is still waiting', () => {
+    mocks.controllerProps = {
+      offersState: { offers: [{ id: 1, name: 'Lunch reward', applicable: true }], loading: false, error: null },
+      cart: { uuid: 'cart-uuid', offers: [{ id: 9, name: 'Applied lunch' }] }
+    }
+    const { getByRole } = renderWithProviders(<CouponControl />)
+    expect(getByRole('button', { name: /1 applied · 1 available/i })).toBeInTheDocument()
+  })
+
+  it('keeps the idle hint while offers are loading and when none are waiting', () => {
+    mocks.controllerProps = { offersState: { offers: [], loading: true, error: null } }
+    const loading = renderWithProviders(<CouponControl />)
+    expect(loading.getByRole('button', { name: /add a coupon or offer/i })).toBeInTheDocument()
+    loading.unmount()
+
+    mocks.controllerProps = { offersState: { offers: [], loading: false, error: null } }
+    const theme = themeWithValues()
+    const empty = renderWithProviders(<CouponControl />, { theme })
+    const row = empty.getByRole('button', { name: /add a coupon or offer/i })
+    expect(within(row).queryByText('0')).not.toBeInTheDocument()
+    expect(window.getComputedStyle(within(row).getByText('Add a coupon or offer')).color).toBe(asRgb(themeColor(theme, 'text_muted')))
   })
 })
 
@@ -247,9 +323,10 @@ describe('CouponControl offer tabs', () => {
     expect(available.className).toContain('ui:flex-[1_1_0]')
     expect(current.className).toContain('ui:flex-[1_1_0]')
     // the count keeps its size beside the label, which ends in … instead
-    expect(getByText('Available offers').nextElementSibling).toHaveTextContent('1')
-    expect(window.getComputedStyle(getByText('1')).flexShrink).toBe('0')
-    expect(window.getComputedStyle(getByText('1')).minWidth).toBe('20px')
+    const tabCount = getByText('Available offers').nextElementSibling
+    expect(tabCount).toHaveTextContent('1')
+    expect(window.getComputedStyle(tabCount).flexShrink).toBe('0')
+    expect(window.getComputedStyle(tabCount).minWidth).toBe('20px')
   })
 
   // implementation notes B1: the bar and the panel were siblings of a section with space.lg between them; inside Tabs the panel keeps that distance
@@ -275,5 +352,80 @@ describe('CouponControl offer tabs', () => {
     expect(getByRole('tabpanel')).toHaveAccessibleName(/current offers/i)
     expect(queryByText('Choose an offer and apply it instantly.')).not.toBeInTheDocument()
     expect(getByText('Review or remove discounts applied to this cart.')).toBeInTheDocument()
+  })
+
+  const pendingDiscounts = [
+    { id: 11, participant: 'inviter', reward_type: 'discount', status: 'pending', value: 20, value_kind: 'amount', expires_at: '2026-12-12T04:02:18.000000Z', reserved: false, awaiting_verification: false },
+    { id: 22, participant: 'inviter', reward_type: 'discount', status: 'pending', value: 15, value_kind: 'amount', expires_at: '2026-12-12T13:24:53.000000Z', reserved: false, awaiting_verification: false }
+  ]
+
+  const openReferralCart = async (referral, extraProps = {}) => {
+    mocks.referralProgram = { conditions: { status: 'active', coupon_mode: 'combinable' } }
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      json: async () => ({ error: false, result: { benefits: { pending: pendingDiscounts, obtained: [] } } })
+    })))
+    mocks.controllerProps = {
+      useReferralDiscount: true,
+      ...extraProps,
+      cart: {
+        uuid: 'cart-uuid',
+        offers: [],
+        business: { name: 'Sixty' },
+        referral
+      }
+    }
+    const view = renderWithProviders(<CouponControl />)
+    fireEvent.click(view.getByRole('button', { name: /offers and coupons/i }))
+    await waitFor(() => expect(view.getByRole('dialog')).toBeInTheDocument())
+    return view
+  }
+
+  it('shows no referral discount as current when the cart sends no reward_id', async () => {
+    const { getByText, queryByText, getAllByText, getByRole } = await openReferralCart({ applied: true, role: 'inviter', reward_id: null })
+
+    await waitFor(() => expect(getByText('$20.00 off')).toBeInTheDocument())
+    expect(getByText('$15.00 off')).toBeInTheDocument()
+
+    fireEvent.click(getByRole('tab', { name: /current offers/i }))
+    expect(queryByText('Referral discount applied')).not.toBeInTheDocument()
+    expect(getAllByText('Referral discount')).toHaveLength(1)
+  })
+
+  it('shows no referral discount as current when reward_id is not in the list', async () => {
+    const { getByText, queryByText, getByRole } = await openReferralCart({ applied: true, role: 'inviter', reward_id: 99 })
+
+    await waitFor(() => expect(getByText('$20.00 off')).toBeInTheDocument())
+    fireEvent.click(getByRole('tab', { name: /current offers/i }))
+    expect(queryByText('Referral discount applied')).not.toBeInTheDocument()
+  })
+
+  it('marks the discount named by cart.referral.reward_id', async () => {
+    const { getByText, queryByText, getAllByText, getByRole } = await openReferralCart({ applied: true, role: 'inviter', reward_id: 22 })
+
+    await waitFor(() => expect(getByText('$20.00 off')).toBeInTheDocument())
+    expect(queryByText('$15.00 off')).not.toBeInTheDocument()
+
+    fireEvent.click(getByRole('tab', { name: /current offers/i }))
+    expect(getAllByText('Referral discount applied')).toHaveLength(1)
+  })
+
+  it('leaves every referral discount available when the quote did not apply', async () => {
+    const { getByText, queryByText, getByRole } = await openReferralCart({ applied: false, role: 'inviter' })
+
+    await waitFor(() => expect(getByText('$20.00 off')).toBeInTheDocument())
+    expect(getByText('$15.00 off')).toBeInTheDocument()
+
+    fireEvent.click(getByRole('tab', { name: /current offers/i }))
+    expect(queryByText('Referral discount applied')).not.toBeInTheDocument()
+    expect(getByText('Referral discount')).toBeInTheDocument()
+  })
+
+  it('lets the customer switch the flag off with Remove when it is on but not applied, without naming a reward', async () => {
+    const onUseReferralDiscountChange = vi.fn()
+    const view = await openReferralCart({ applied: false, role: 'inviter' }, { onUseReferralDiscountChange })
+    fireEvent.click(view.getByRole('tab', { name: /current offers/i }))
+    fireEvent.click(view.getByRole('button', { name: 'Remove' }))
+    expect(onUseReferralDiscountChange).toHaveBeenCalledTimes(1)
+    expect(onUseReferralDiscountChange).toHaveBeenCalledWith(false)
   })
 })

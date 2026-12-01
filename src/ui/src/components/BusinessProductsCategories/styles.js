@@ -84,7 +84,15 @@ export const CategoriesScrollport = styled.div`
   min-width: 0;
   box-sizing: border-box;
   overflow-x: auto;
+  /* overflow-x: auto makes overflow-y compute to auto: one extra pixel of
+     height would show a vertical scrollbar. The bar only scrolls sideways. */
+  overflow-y: hidden;
   scrollbar-width: none;
+  /* no scrollbar at any width: the theme's global rule only covers
+     min-width 578px, and WebKit paints its own below that */
+  &::-webkit-scrollbar {
+    display: none;
+  }
   ${props => barPadding(props.theme)}
 
   @media (pointer: coarse) {

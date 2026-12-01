@@ -4,8 +4,7 @@ import { useLanguage } from '~components/contexts/LanguageContext'
 import { Button } from '~ui/src/design-system/components/Button'
 import { FieldLabel } from '~ui/src/styles/Field'
 import { Input } from '~ui/src/design-system/components/Input'
-import { getSiteLogoUrl } from '~/utils/siteBranding'
-import { themeImage } from '~/utils/themeTokens'
+import { themeModeLogo } from '~/utils/siteBranding'
 import { Content, ErrorText, Form, Initials, LogoImage, Name, Row, Rule, Screen, Text, Title } from './styles'
 
 const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => Array.from(word)[0]).join('').toUpperCase()
@@ -27,7 +26,8 @@ export const StorePrivate = ({ name, onUnlock }) => {
   const [error, setError] = useState(null)
   const [empty, setEmpty] = useState(false)
   // the store's own logo only (never Ordering's on an Ordering host): without one, its initials
-  const logo = getSiteLogoUrl(themeImage(theme, 'logotype') || themeImage(theme, 'isotype'), '')
+  const logotype = themeModeLogo(theme, 'logotype', { fallback: '' })
+  const logo = logotype.src ? logotype : themeModeLogo(theme, 'isotype', { fallback: '' })
   const store = name || t('STORE_PRIVATE_THIS_STORE', 'This store')
   const errorId = `${id}-error`
   const errorText = {
@@ -64,8 +64,8 @@ export const StorePrivate = ({ name, onUnlock }) => {
   return (
     <Screen data-doc-section='store-private'>
       <Content>
-        {logo
-          ? <LogoImage src={logo} alt='' />
+        {logo.src
+          ? <LogoImage src={logo.src} data-logo-plate={logo.plate || undefined} alt='' />
           : name && <Initials aria-hidden='true'>{initialsOf(name)}</Initials>}
         {name && <Name>{name}</Name>}
         <Title>{t('STORE_PRIVATE_TITLE', 'We are getting ready to open')}</Title>

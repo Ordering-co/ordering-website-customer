@@ -15,17 +15,25 @@ const withMapStyle = (style) => themeWithValues((values) => {
 })
 
 describe('order map style (order_details.base.map_style)', () => {
-  it('light (the default), v1 and an unknown value: Google\'s own look', () => {
-    expect(orderMapStyle(themeWithValues())).toBeNull()
-    expect(orderMapStyle(withMapStyle('sepia'))).toBeNull()
-    expect(orderMapStyles(themeWithValues())).toBeNull()
-    expect(orderStaticMapStyle(themeWithValues())).toBe('')
+  it.each([
+    ['auto', 'light', false],
+    ['auto', 'dark', true],
+    ['auto', null, false],
+    ['light', 'light', false],
+    ['light', 'dark', false],
+    ['dark', 'light', true],
+    ['dark', null, true],
+    ['sepia', 'dark', true]
+  ])('map style %s with appearance %s', (style, appearance, dark) => {
+    const theme = withMapStyle(style)
+    expect(orderMapStyle(theme, appearance)).toBe(dark ? 'dark' : null)
+    expect(orderMapStyles(theme, appearance)).toBe(dark ? DARK_MAP_STYLES : null)
+    expect(orderStaticMapStyle(theme, appearance)).toBe(dark ? staticMapStyleParams(DARK_MAP_STYLES) : '')
   })
 
-  it('dark: Google\'s night style', () => {
-    const theme = withMapStyle('dark')
-    expect(orderMapStyle(theme)).toBe('dark')
-    expect(orderMapStyles(theme)).toBe(DARK_MAP_STYLES)
+  it('uses automatic styling when the site has no saved theme', () => {
+    expect(orderMapStyles(defaultTheme, 'dark')).toBe(DARK_MAP_STYLES)
+    expect(orderMapStyles(defaultTheme, 'light')).toBeNull()
   })
 
   it('static maps: one style= parameter per rule, colors as 0xRRGGBB', () => {
@@ -50,14 +58,13 @@ describe('order map style (order_details.base.map_style)', () => {
     expect(getGoogleMapImage(location, 'KEY', { zoom: 15 })).toBe(light)
   })
 
-  it('live map: the styles reach the map through its markers, only for dark', () => {
+  it('applies and clears live map styles through the markers during a mode change', () => {
     const setOptions = vi.fn()
     const markers = { centerMarker: { getMap: () => ({ setOptions }) } }
-    applyOrderMapStyles(themeWithValues(), markers)
-    applyOrderMapStyles(defaultTheme, markers)
-    expect(setOptions).not.toHaveBeenCalled()
-    applyOrderMapStyles(withMapStyle('dark'), markers)
-    expect(setOptions).toHaveBeenCalledWith({ styles: DARK_MAP_STYLES })
-    expect(() => applyOrderMapStyles(withMapStyle('dark'), null)).not.toThrow()
+    applyOrderMapStyles(defaultTheme, markers, 'dark')
+    expect(setOptions).toHaveBeenLastCalledWith({ styles: DARK_MAP_STYLES })
+    applyOrderMapStyles(defaultTheme, markers, 'light')
+    expect(setOptions).toHaveBeenLastCalledWith({ styles: [] })
+    expect(() => applyOrderMapStyles(defaultTheme, null, 'dark')).not.toThrow()
   })
 })

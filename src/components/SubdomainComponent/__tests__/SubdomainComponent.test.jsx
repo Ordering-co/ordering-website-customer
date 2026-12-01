@@ -50,6 +50,24 @@ describe('SubdomainComponent', () => {
     expect(screen.getByTestId('child-project').textContent).toBe('worker-project')
   })
 
+  // with blocked storage even reading window.localStorage throws
+  it('blocked storage does not stop the boot', async () => {
+    const storage = window.localStorage
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: () => { throw new Error('SecurityError') } })
+    try {
+      render(
+        <SubdomainComponent>
+          <Child />
+        </SubdomainComponent>
+      )
+      await waitFor(() => {
+        expect(screen.getByTestId('child-project').textContent).toBe('resolved-project')
+      })
+    } finally {
+      Object.defineProperty(window, 'localStorage', { configurable: true, writable: true, value: storage })
+    }
+  })
+
   it('does not mount children with a null project while /current is in flight', async () => {
     render(
       <SubdomainComponent>

@@ -1,3 +1,4 @@
+import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
@@ -65,7 +66,7 @@ vi.mock('~ui/src/components/CategoriesPopover', () => ({
   CategoriesPopover: () => null
 }))
 vi.mock('~ui/src/components/Cart', () => ({ Cart: () => null }))
-vi.mock('~ui/src/components/SearchProducts', () => ({ SearchProducts: () => null }))
+vi.mock('~ui/src/components/SearchScreen', () => ({ SearchField: () => null, LazySearchScreen: () => null }))
 vi.mock('~ui/src/components/Overlay/overlays', () => ({
   DialogOverlay: () => null
 }))
@@ -117,7 +118,8 @@ beforeEach(() => {
 describe('business page sections (pages.business)', () => {
   it('by default: the order of today, order it again and the near businesses hidden', () => {
     const { container } = renderClassic(<RenderProductsLayout {...props} />, { theme: themeWithValues() })
-    expect(paintedSections(container)).toEqual(['business_header', 'free_delivery_banner', 'student_selector', 'offers_banner', 'reviews', 'menu'])
+    // the reviews are the header's rating line (it opens them): the block over the menu is not painted while the header shows it
+    expect(paintedSections(container)).toEqual(['business_header', 'free_delivery_banner', 'student_selector', 'offers_banner', 'menu'])
   })
 
   it('the main group in the theme\'s order; the header first and the menu last', () => {
@@ -132,7 +134,7 @@ describe('business page sections (pages.business)', () => {
       { key: 'business_header', visible: true }
     ])
     const { container } = renderClassic(<RenderProductsLayout {...props} />, { theme })
-    expect(paintedSections(container)).toEqual(['business_header', 'reviews', 'order_it_again', 'student_selector', 'offers_banner', 'free_delivery_banner', 'menu'])
+    expect(paintedSections(container)).toEqual(['business_header', 'order_it_again', 'student_selector', 'offers_banner', 'free_delivery_banner', 'menu'])
   })
 
   it('hides the sections the theme hides, never the student selector or the menu; the store header stays (its section hides only its cover)', () => {

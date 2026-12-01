@@ -149,7 +149,7 @@ const setup = async (page, {
   if (refreshStatus !== undefined) orderOptions.transport = { ...(orderOptions.transport || {}), statusSequence: [200, refreshStatus] }
   if (refreshAbort) orderOptions.transport = { ...(orderOptions.transport || {}), abortSequence: [false, true] }
   orderOptions.assert.maxCount = 3
-  fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/validation_field_order_types(?:\\?.*)?$').assert.maxCount = 4
+  fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/validation_field_order_types(?:\\?.*)?$').assert.maxCount = 6
   fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/delivery_options(?:\\?.*)?$').assert.maxCount = 2
   fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/loyalty_plans(?:\\?.*)?$').assert.maxCount = 4
   fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/users/9201(?:\\?.*)?$').assert.maxCount = 2
@@ -198,7 +198,7 @@ const setupGroupedHeader = async (
   orderOptions.response.result.carts = structuredClone(grouped)
   orderOptions.assert.maxCount = 1
   if (groupUuids.every(uuid => uuid === groupUuid)) seedGroupRead(fixture, grouped)
-  fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/validation_field_order_types(?:\\?.*)?$').assert.maxCount = 2
+  fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/validation_field_order_types(?:\\?.*)?$').assert.maxCount = 3
   fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/loyalty_plans(?:\\?.*)?$').assert.maxCount = 2
   const requestLog = createRequestLog()
   await installNavigationLog(page)

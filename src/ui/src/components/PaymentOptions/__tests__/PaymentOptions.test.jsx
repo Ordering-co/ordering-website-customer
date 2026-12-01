@@ -214,22 +214,47 @@ describe('PaymentOptions', () => {
     expect(handlePaymethodClick).toHaveBeenCalledWith(connectV2Paymethod, true)
   })
 
-  it('sends a guest to sign up instead of opening stripe_connect_v2', () => {
-    session.user = { guest_id: 'guest-1' }
-    const handlePaymethodClick = vi.fn()
-    const handleOpenGuestSignup = vi.fn()
-    const { getByText } = renderWithProviders(
-      <PaymentOptions
-        cart={{ total: 20, balance: 20 }}
-        paymethodsList={connectV2List}
-        paymethodSelected={null}
-        handlePaymethodClick={handlePaymethodClick}
-        handleOpenGuestSignup={handleOpenGuestSignup}
-      />
-    )
-    fireEvent.click(getByText('Stripe Connect v2'))
-    expect(handleOpenGuestSignup).toHaveBeenCalled()
-    expect(handlePaymethodClick).not.toHaveBeenCalled()
+  // a guest pays with the four Stripe methods without signing up
+  describe.each([
+    ['stripe', stripePaymethod, true],
+    ['stripe_connect', { id: 86, name: 'Stripe Connect', gateway: 'stripe_connect', credentials: { publishable: 'pk_c' } }, true],
+    ['stripe_connect_v2', connectV2Paymethod, true],
+    ['stripe_redirect', { id: 87, name: 'Stripe Redirect', gateway: 'stripe_redirect', credentials: { publishable: 'pk_r' } }, true]
+  ])('guest and %s', (_gateway, paymethod, isPopup) => {
+    const list = { loading: false, paymethods: [paymethodFixture, paymethod] }
+
+    it('selects the method and never opens the sign up', () => {
+      session.user = { guest_id: 'guest-1' }
+      const handlePaymethodClick = vi.fn()
+      const setOpenModal = vi.fn()
+      const { getByText } = renderWithProviders(
+        <PaymentOptions
+          cart={{ total: 20, balance: 20 }}
+          paymethodsList={list}
+          paymethodSelected={null}
+          handlePaymethodClick={handlePaymethodClick}
+          setOpenModal={setOpenModal}
+        />
+      )
+      fireEvent.click(getByText(paymethod.name))
+      expect(handlePaymethodClick).toHaveBeenCalledWith(paymethod, isPopup)
+      expect(setOpenModal).not.toHaveBeenCalled()
+    })
+
+    it('selects it the same for a registered account', () => {
+      session.user = { id: 5 }
+      const handlePaymethodClick = vi.fn()
+      const { getByText } = renderWithProviders(
+        <PaymentOptions
+          cart={{ total: 20, balance: 20 }}
+          paymethodsList={list}
+          paymethodSelected={null}
+          handlePaymethodClick={handlePaymethodClick}
+        />
+      )
+      fireEvent.click(getByText(paymethod.name))
+      expect(handlePaymethodClick).toHaveBeenCalledWith(paymethod, isPopup)
+    })
   })
 
   it('lists the saved cards of stripe_connect_v2 inline with its own key', () => {
@@ -390,6 +415,58 @@ describe('PaymentOptions (folding in the checkout)', () => {
     expect(handlePaymethodClick).toHaveBeenCalledWith(method, true)
     expect(onListOpenChange).toHaveBeenCalledWith(false)
     expect(onListOpenChange).not.toHaveBeenCalledWith(true)
+  })
+
+  // a window that places the cart by itself waits for the customer's details (the one page's payment is
+  // never locked behind them)
+  it.each([
+    { id: 6, name: 'Square', gateway: 'square' },
+    { id: 7, name: 'PayPal', gateway: 'paypal' },
+    { id: 5, name: 'Google Pay', gateway: 'google_pay' }
+  ])('picking $gateway with details still missing opens the details first and not its window', (method) => {
+    const handlePaymethodClick = vi.fn()
+    const openUserModal = vi.fn()
+    const setPaymethodClicked = vi.fn()
+    const rendered = renderWithProviders(
+      <PaymentOptions
+        listOpen
+        cart={{ balance: 20 }}
+        requiredFields={['name']}
+        openUserModal={openUserModal}
+        setPaymethodClicked={setPaymethodClicked}
+        paymethodsList={{ loading: false, paymethods: [paymethodFixture, method] }}
+        paymethodSelected={null}
+        paymethodData={{}}
+        handlePaymethodClick={handlePaymethodClick}
+        onListOpenChange={vi.fn()}
+      />,
+      { theme: completeTheme() }
+    )
+    fireEvent.click(methodRows(rendered).find((row) => row.textContent.includes(method.name)))
+    expect(openUserModal).toHaveBeenCalledWith(true)
+    expect(setPaymethodClicked).toHaveBeenCalledWith({ confirmed: false, paymethod: method })
+    // (the list preselects its cash on its own; what must not happen is the window of this method)
+    expect(handlePaymethodClick).not.toHaveBeenCalledWith(method, expect.anything())
+  })
+
+  it('picking Square with the details complete opens its window', () => {
+    const handlePaymethodClick = vi.fn()
+    const method = { id: 6, name: 'Square', gateway: 'square' }
+    const rendered = renderWithProviders(
+      <PaymentOptions
+        listOpen
+        cart={{ balance: 20 }}
+        requiredFields={[]}
+        paymethodsList={{ loading: false, paymethods: [paymethodFixture, method] }}
+        paymethodSelected={null}
+        paymethodData={{}}
+        handlePaymethodClick={handlePaymethodClick}
+        onListOpenChange={vi.fn()}
+      />,
+      { theme: completeTheme() }
+    )
+    fireEvent.click(methodRows(rendered).find((row) => row.textContent.includes('Square')))
+    expect(handlePaymethodClick).toHaveBeenCalledWith(method, true)
   })
 
   it('picking the shown Stripe again only opens the list: its cards stay chosen below', () => {

@@ -1,12 +1,20 @@
 import { complete } from '@orderingco/ordering-theme-engine/runtime'
 import { fonts, toCss } from '@orderingco/ordering-theme-engine/css'
 import THEME_COMPILED from '../theme.compiled.json'
+import DARK_MAP from '../theme.dark-map.json'
 import { THEME_IMAGE_DEFAULTS } from './bundledImages'
+import { applyDevThemeOverride } from './devThemeOverride'
+import { darkColors, readableOverlay, remapColors } from './darkPalette.mjs'
 
 /**
  * Builds the styled-components theme of the app:
  *
- *   { values: <complete values>, css: <its CSS view>, themeMeta: { productType, schemaVersion, preset, siteThemeId, updatedAt } }
+ *   { values: <complete values>, css: <its CSS view>, themeMeta: { productType, schemaVersion, preset, siteThemeId, updatedAt }, dark? }
+ *
+ * `dark` is the same theme in dark mode (`{ values, css, themeMeta, light }`,
+ * `light` being the light theme: its presence says a theme is the dark one, and
+ * art without a dark version sits on its surfaces; see themeForAppearance); a
+ * theme whose appearance is `light` has none.
  *
  * `values` is the remote theme's values (`{ version: 2, values }`) completed
  * by the theme engine's runtime (`complete` of
@@ -59,7 +67,24 @@ export const buildThemeValues = (values, images = THEME_IMAGE_DEFAULTS) => {
   const completed = complete(THEME_COMPILED, values ?? null)
   // (an image of the theme is an http(s) URL, or '' for none)
   completed.images = Object.fromEntries(Object.entries(completed.images).map(([key, url]) => [key, url || images[key] || '']))
-  return completed
+  return readableValues(completed)
+}
+
+// `values`, with the veil darkened as little as the text on it (`on_overlay`) needs to read at AA
+const readableValues = (values) => {
+  const { color } = values.tokens
+  const overlay = readableOverlay(color.overlay, color.on_overlay, color.background)
+  return overlay === color.overlay ? values : remapColors(values, color, { ...color, overlay }, DARK_MAP.follow)
+}
+
+// The dark mode of a theme: its colors derived (darkColors: tonal OKLCH, then
+// `modes.dark.color`, then the schema's derived colors) and every component,
+// page and platform color moved with them
+const darkTheme = (theme) => {
+  const light = theme.values.tokens.color
+  const dark = darkColors(light, theme.values.modes?.dark?.color, DARK_MAP.derive)
+  const values = remapColors(theme.values, light, dark, DARK_MAP.follow)
+  return { values, css: toCss(THEME_COMPILED, values), themeMeta: theme.themeMeta, light: theme }
 }
 
 const themeMeta = (remoteTheme) => ({
@@ -70,7 +95,22 @@ const themeMeta = (remoteTheme) => ({
   updatedAt: remoteTheme?.updated_at ?? null
 })
 
-const appTheme = (values, envelope) => ({ values, css: toCss(THEME_COMPILED, values), themeMeta: themeMeta(envelope) })
+const appTheme = (values, envelope) => {
+  const theme = { values, css: toCss(THEME_COMPILED, values), themeMeta: themeMeta(envelope) }
+  // a theme forced to light has no dark mode
+  return themeAppearance(theme) === 'light' ? theme : { ...theme, dark: darkTheme(theme) }
+}
+
+/**
+ * The theme of a mode: `theme.dark` for `'dark'`, else the theme itself (also
+ * for a theme without a dark mode). Every helper reads the theme it is given,
+ * so themeColor, getThemeCss and the rest answer that mode's values. Which
+ * mode is active is not decided here.
+ */
+export const themeForAppearance = (theme, appearance) => appearance === 'dark' && theme?.dark ? theme.dark : theme
+
+/** Whether this is the dark mode variant, independent of the palette's colors. */
+export const isDarkTheme = (theme) => Boolean(theme?.light)
 
 // The app's theme of each envelope (and of none: the defaults), built once:
 // src/index.js builds it at boot from first_load and App.js gets the same
@@ -90,13 +130,21 @@ export const buildAppTheme = (local, remoteTheme) => {
   if (key && builtThemes.has(key)) return builtThemes.get(key)
   let theme
   try {
-    theme = appTheme(buildThemeValues(envelope?.values, images), envelope)
+    // Dev only (DEV_THEME_OVERRIDE, src/utils/devThemeOverride.js): the build drops the branch and the module
+    const siteValues = import.meta.env.DEV ? applyDevThemeOverride(envelope?.values) : envelope?.values
+    theme = appTheme(buildThemeValues(siteValues, images), envelope)
   } catch (_) {
     // A theme this cannot read keeps the defaults instead of taking the app down.
     theme = appTheme(buildThemeValues(null, images), null)
   }
   if (key) builtThemes.set(key, theme)
   return theme
+}
+
+/** The appearance option of a resolved theme, with the schema default as a fallback. */
+export const themeAppearance = (theme) => {
+  const appearance = theme?.values?.components?.theme?.base?.appearance
+  return appearance === 'light' || appearance === 'dark' ? appearance : THEME_DEFAULTS.components.theme.base.appearance
 }
 
 // ── Fonts ────────────────────────────────────────────────────────────────

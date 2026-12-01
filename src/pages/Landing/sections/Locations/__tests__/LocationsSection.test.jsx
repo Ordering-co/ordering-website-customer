@@ -75,7 +75,7 @@ describe('LocationsSection', () => {
     const order = await screen.findByRole('link', { name: 'Order here Downtown' })
     expect(order).toHaveAttribute('href', '/store/downtown')
     expect(screen.getByRole('link', { name: 'Order here Tomball' })).toHaveAttribute('href', '/store/casa-lupita')
-    expect(screen.getByRole('link', { name: 'Preorder Katy' })).toHaveAttribute('href', '/store/katy')
+    expect(screen.getByRole('link', { name: /^Preorder for \d{1,2}:\d{2}.* Katy$/ })).toHaveAttribute('href', '/store/katy')
     expect(screen.queryByRole('link', { name: /Order here Katy/ })).toBeNull()
   })
 
@@ -85,7 +85,7 @@ describe('LocationsSection', () => {
     const cards = (await screen.findAllByRole('listitem')).map((card) => card.textContent)
     expect(cards[0]).toMatch(/Closed/)
     expect(cards[0]).not.toMatch(/Open|opens|until/)
-    expect(screen.getByRole('link', { name: 'Preorder Downtown' })).toHaveAttribute('href', '/store/downtown')
+    expect(screen.getByRole('link', { name: /^Preorder Downtown$/ })).toHaveAttribute('href', '/store/downtown')
   })
 
   it('the link follows the site\'s store URL template', async () => {
@@ -99,12 +99,12 @@ describe('LocationsSection', () => {
     global.fetch = franchiseFetch({ stores: franchiseStores.map((store) => (store.id === 2 ? { ...store, slug: 'order' } : store)) })
     draw()
     expect(await screen.findByRole('link', { name: 'Order here Downtown' })).toHaveAttribute('href', '/store/order')
-    expect(screen.getByRole('link', { name: 'Preorder Katy' })).toHaveAttribute('href', '/katy')
+    expect(screen.getByRole('link', { name: /^Preorder for \d{1,2}:\d{2}.* Katy$/ })).toHaveAttribute('href', '/katy')
   })
 
   it('a plain click goes to the store inside the app; a click for a new tab is the browser\'s', async () => {
     draw()
-    const link = await screen.findByRole('link', { name: 'Preorder Katy' })
+    const link = await screen.findByRole('link', { name: /^Preorder for \d{1,2}:\d{2}.* Katy$/ })
     // what the app left of the click (jsdom cannot navigate: the spy stops it after looking)
     const left = []
     const spy = (event) => { left.push(event.defaultPrevented); event.preventDefault() }
@@ -117,25 +117,50 @@ describe('LocationsSection', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/store/katy')
   })
 
-  it('draws one map with every store that has a point, as a lazy image', async () => {
-    state.configs = { ...state.configs, google_maps_api_key: { value: 'g-key' } }
-    draw()
-    const map = await screen.findByAltText('Map of our locations')
-    expect(map).toHaveAttribute('loading', 'lazy')
-    const src = map.getAttribute('src')
-    expect(src).toContain('maps.googleapis.com/maps/api/staticmap')
-    expect(src).not.toContain('center=')
-    expect(['29.76,-95.37', '30.09,-95.62', '29.79,-95.82'].every((point) => src.includes(point))).toBe(true)
+  describe('a store that takes phone orders only (online_ordering: false)', () => {
+    const phoneOnly = (id, extra) => franchiseStores.map((store) => (store.id === id ? { ...store, online_ordering: false, ...extra } : store))
+
+    it('has a Call link to its phone and a quiet "Phone orders only", and no way to order online; the others keep theirs', async () => {
+      global.fetch = franchiseFetch({ stores: phoneOnly(2) })
+      draw()
+      const call = await screen.findByRole('link', { name: 'Call Downtown' })
+      expect(call).toHaveAttribute('href', 'tel:7135550100')
+      expect(screen.queryByRole('link', { name: /Order here Downtown|Preorder Downtown/ })).toBeNull()
+      const card = screen.getAllByRole('listitem')[0]
+      expect(within(card).getByText('Phone orders only')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Order here Tomball' })).toBeInTheDocument()
+      expect(screen.getAllByText('Phone orders only')).toHaveLength(1)
+    })
+
+    it('without a phone it is only the label: nothing to press', async () => {
+      global.fetch = franchiseFetch({ stores: phoneOnly(5, { phone: '' }) })
+      draw()
+      await screen.findByRole('link', { name: 'Order here Downtown' })
+      const card = screen.getAllByRole('listitem')[1]
+      expect(within(card).getByText('Phone orders only')).toBeInTheDocument()
+      expect(within(card).queryByRole('link')).toBeNull()
+      expect(within(card).queryByRole('button')).toBeNull()
+    })
+
+    it('a store without the field is ordered from online (api-core does not send it yet)', async () => {
+      draw()
+      await screen.findByRole('link', { name: 'Order here Downtown' })
+      expect(screen.queryByText('Phone orders only')).toBeNull()
+      expect(screen.queryByRole('link', { name: /^Call/ })).toBeNull()
+    })
   })
 
-  it('without a map key the map is gone and the cards stay; Mapbox alone draws its own', async () => {
-    const first = draw()
+  it('paints no map, with or without the site\'s map keys, and no request to a map service; "See all locations" opens /locations', async () => {
+    state.configs = { ...state.configs, google_maps_api_key: { value: 'g-key' }, map_box_token: { value: 'pk.test' } }
+    const { container } = draw()
     await screen.findByRole('link', { name: 'Order here Downtown' })
     expect(screen.queryByAltText('Map of our locations')).toBeNull()
-    first.unmount()
-    state.configs = { ...state.configs, map_box_token: { value: 'pk.test' } }
-    draw()
-    expect((await screen.findByAltText('Map of our locations')).getAttribute('src')).toContain('api.mapbox.com')
+    expect(container.querySelector('img, svg[role="img"], [data-mosaic-map], [data-party-map]')).toBeNull()
+    expect(global.fetch.mock.calls.some(([url]) => /maps\.googleapis\.com|api\.mapbox\.com/.test(String(url)))).toBe(false)
+    const all = screen.getByRole('link', { name: 'See all locations' })
+    expect(all).toHaveAttribute('href', '/locations')
+    fireEvent.click(all)
+    expect(screen.getByTestId('where')).toHaveTextContent('/locations')
   })
 
   it('a failed read is a message with a retry that asks again', async () => {

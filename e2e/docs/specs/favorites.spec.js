@@ -9,21 +9,25 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('favorites.manifest')
-const favoriteBusinessesPattern = '^/v400/en/docsmarket/users/9301/favorite_businesses\\?page=1&page_size=10$'
+const favoriteBusinessesPattern = '^/v400/en/docsmarket/users/9301/favorite_businesses\\?page=1&page_size=20$'
 const businessesPattern = '^/v400/en/docsmarket/businesses(?:\\?.*)?$'
-const favoriteProductsPattern = '^/v400/en/docsmarket/users/9301/favorite_products\\?page=1&page_size=10$'
-const favoriteOrdersPattern = '^/v400/en/docsmarket/users/9301/favorite_orders\\?page=1&page_size=10$'
+const favoriteProductsPattern = '^/v400/en/docsmarket/users/9301/favorite_products\\?page=1&page_size=20$'
+const favoriteOrdersPattern = '^/v400/en/docsmarket/users/9301/favorite_orders\\?page=1&page_size=20$'
 const ordersPattern = '^/v400/en/docsmarket/orders(?:\\?.*)?$'
-const favoriteUsersPattern = '^/v400/en/docsmarket/users/9301/favorite_users\\?page=1&page_size=10$'
+const favoriteUsersPattern = '^/v400/en/docsmarket/users/9301/favorite_users\\?page=1&page_size=20$'
 const removeBusinessPattern = '^/v400/en/docsmarket/users/9301/favorite_businesses/8102$'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 const routeFor = (fixture, method, pattern) => fixture.routes.find(route => route.method === method && route.pattern === pattern)
 const matches = (requestLog, method, pattern) => requestLog.matched.filter(request => request.method === method && request.pattern === pattern)
+
+// the page's own names for the kinds of favorite (the captures keep the documentation's)
+const KIND = { businesses: 'stores', products: 'dishes', orders: 'orders', professionals: 'professionals' }
 
 const tabForCapture = capture => {
   if (capture.id.includes('products')) return 'products'
@@ -45,10 +49,18 @@ const fixtureFor = async ({ tab = 'businesses', empty = false, remove = false } 
     routeFor(fixture, 'GET', favoriteBusinessesPattern).response.pagination = { current_page: 1, page_size: 10, total_pages: 1, total: 0, from: 0, to: 0 }
     routeFor(fixture, 'GET', businessesPattern).response.result = []
     routeFor(fixture, 'GET', businessesPattern).response.pagination.total = 0
+    // nothing saved at all: the page says so only when no kind has a favorite
+    for (const pattern of [favoriteProductsPattern, favoriteOrdersPattern, ordersPattern]) {
+      const route = routeFor(fixture, 'GET', pattern)
+      route.response.result = []
+      if (route.response.pagination) route.response.pagination = { ...route.response.pagination, total: 0, from: 0, to: 0 }
+    }
   }
-  routeFor(fixture, 'GET', favoriteProductsPattern).assert = { count: tab === 'products' ? 1 : 0 }
-  routeFor(fixture, 'GET', favoriteOrdersPattern).assert = { count: tab === 'orders' ? 1 : 0 }
-  routeFor(fixture, 'GET', ordersPattern).assert = { count: tab === 'orders' ? 1 : 0 }
+  // the page asks for every kind at once (one request each) and draws once all have answered; the professionals are an
+  // appointments site's
+  routeFor(fixture, 'GET', favoriteProductsPattern).assert = { count: 1 }
+  routeFor(fixture, 'GET', favoriteOrdersPattern).assert = { count: 1 }
+  routeFor(fixture, 'GET', ordersPattern).assert = { count: 1 }
   routeFor(fixture, 'GET', favoriteUsersPattern).assert = { count: tab === 'professionals' ? 1 : 0 }
   routeFor(fixture, 'DELETE', removeBusinessPattern).assert = { count: remove ? 1 : 0 }
   assertFixturePrivacy(fixture)
@@ -135,11 +147,11 @@ const storageShape = page => page.evaluate(() => {
 const verifyHydrationQuery = (request, expectedIds) => {
   const url = new URL(request.url, 'https://api.docs.invalid')
   expect([...url.searchParams.keys()].sort()).toEqual(['location', 'order_type_id', 'params', 'where'])
-  expect(JSON.parse(url.searchParams.get('location'))).toEqual({ lat: 0, lng: 0 })
+  expect(JSON.parse(url.searchParams.get('location'))).toEqual({ lat: 30.2672, lng: -97.7431 })
   expect(url.searchParams.get('order_type_id')).toBe('2')
   const where = JSON.parse(url.searchParams.get('where'))
   expect(where).toEqual({ conditions: [{ attribute: 'id', value: expectedIds }], conector: 'AND' })
-  expect(url.searchParams.get('params')?.split(',')).toEqual(['id', 'name', 'header', 'logo', 'location', 'address', 'ribbon', 'timezone', 'schedule', 'open', 'delivery_price', 'distance', 'delivery_time', 'pickup_time', 'reviews', 'featured', 'offers', 'food', 'laundry', 'alcohol', 'groceries', 'slug', 'description', 'today', 'enabled', 'disabled_reason', 'available_drivers_count', 'activated_orders'])
+  expect(url.searchParams.get('params')?.split(',')).toEqual(['id', 'name', 'header', 'logo', 'location', 'address', 'ribbon', 'timezone', 'schedule', 'open', 'delivery_price', 'distance', 'delivery_time', 'pickup_time', 'reviews', 'featured', 'offers', 'food', 'laundry', 'alcohol', 'groceries', 'slug', 'description', 'today', 'enabled', 'disabled_reason', 'available_drivers_count', 'activated_orders', 'types'])
 }
 
 const verifyOrderHydrationQuery = request => {
@@ -157,6 +169,7 @@ const setup = async (page, capture, options = {}) => {
   const browserEvents = { pageErrors: [], failedRequests: [], attachedFrames: [], extraPages: [], deleteHeaders: [] }
   page.on('pageerror', error => browserEvents.pageErrors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browserEvents.failedRequests.push({ origin: target.origin, pathname: target.pathname })
   })
@@ -191,17 +204,25 @@ const setup = async (page, capture, options = {}) => {
   await disableMotion(page)
 
   const root = page.locator("[data-doc-section='favorites']")
-  const list = page.locator("[data-doc-section='favorites-list']")
+  // (the tabs keep their panels: the list is the one of the open tab)
+  const list = page.locator("[data-doc-section='favorites-list']:visible")
   await expect(root).toBeVisible({ timeout: 30_000 })
   await expect(page).toHaveURL(`${APP_ORIGIN}/favorite`)
-  await expect(list).toHaveAttribute('data-doc-kind', 'businesses')
-  await expect(list).toHaveAttribute('data-doc-state', empty ? 'empty' : 'results')
+  if (empty) {
+    // nothing saved: the page says so (no list at all)
+    await expect(root.locator("[data-doc-state='empty']")).toBeVisible()
+    await expect(list).toHaveCount(0)
+  } else {
+    await expect(list).toHaveAttribute('data-doc-kind', KIND.businesses)
+    await expect(list).toHaveAttribute('data-doc-state', 'results')
+  }
   await expect.poll(() => matches(requestLog, 'GET', businessesPattern).length).toBe(1)
   verifyHydrationQuery(matches(requestLog, 'GET', businessesPattern)[0], empty ? [] : [8101, 8102])
 
   if (tab !== 'businesses') {
-    await root.locator(`[data-doc-control='favorites-tab'][data-doc-tab='${tab}']`).click()
-    await expect(list).toHaveAttribute('data-doc-kind', tab)
+    await root.locator(`[data-doc-control='favorites-tab'][data-doc-tab='${KIND[tab]}']`).click()
+    await expect(list).toHaveCount(1)
+    await expect(list).toHaveAttribute('data-doc-kind', KIND[tab])
     await expect(list).toHaveAttribute('data-doc-state', 'results')
   }
   if (tab === 'businesses' && !empty) {
@@ -210,7 +231,7 @@ const setup = async (page, capture, options = {}) => {
     await expect(list.locator("[data-doc-section='favorite-business-card'][data-doc-business-open='false']")).toHaveCount(1)
   }
   if (tab === 'products') {
-    await expect(list.locator("[data-doc-section='favorite-product-card']")).toHaveCount(2)
+    await expect(list.locator("[data-doc-section='favorite-dish-card']")).toHaveCount(2)
   }
   if (tab === 'orders') {
     await expect(list.locator("[data-doc-section='favorite-order-card']")).toHaveCount(1)
@@ -226,7 +247,9 @@ const setup = async (page, capture, options = {}) => {
     const queryKeys = [...target.searchParams.keys()].sort()
     request.url = target.pathname + (queryKeys.length > 0 ? `?${queryKeys.join('&')}` : '')
   }
-  await waitForDocumentationReady(page, manifest.readiness, capture.selector, {
+  // the empty page has no list to wait for
+  const readiness = empty ? { ...manifest.readiness, selectors: ["[data-doc-section='favorites']"] } : manifest.readiness
+  await waitForDocumentationReady(page, readiness, capture.selector, {
     imageScope: capture.capture_mode === 'viewport' ? 'viewport' : 'section'
   })
   const baseline = await storageShape(page)
@@ -249,9 +272,9 @@ const assertIsolation = async (page, runtime, { allowedWrites = [], deleteHeader
   assertFixtureRequests(fixture, requestLog)
   expect(matches(requestLog, 'GET', favoriteBusinessesPattern)).toHaveLength(1)
   expect(matches(requestLog, 'GET', businessesPattern)).toHaveLength(1)
-  expect(matches(requestLog, 'GET', favoriteProductsPattern)).toHaveLength(tab === 'products' ? 1 : 0)
-  expect(matches(requestLog, 'GET', favoriteOrdersPattern)).toHaveLength(tab === 'orders' ? 1 : 0)
-  expect(matches(requestLog, 'GET', ordersPattern)).toHaveLength(tab === 'orders' ? 1 : 0)
+  expect(matches(requestLog, 'GET', favoriteProductsPattern)).toHaveLength(1)
+  expect(matches(requestLog, 'GET', favoriteOrdersPattern)).toHaveLength(1)
+  expect(matches(requestLog, 'GET', ordersPattern)).toHaveLength(1)
   expect(matches(requestLog, 'GET', favoriteUsersPattern)).toHaveLength(tab === 'professionals' ? 1 : 0)
   expect(requestLog.matched.filter(({ method }) => method !== 'GET').map(({ method, pattern }) => ({ method, pattern }))).toEqual(allowedWrites)
   expect(browserEvents.deleteHeaders).toEqual(deleteHeaders)
@@ -303,7 +326,8 @@ test.describe('Favorites documentation', () => {
     await closed.locator("[data-doc-control='favorite-business-toggle']").click()
     await expect(runtime.list.locator("[data-doc-section='favorite-business-card']")).toHaveCount(1)
     await expect(runtime.list.locator("[data-doc-section='favorite-business-card'][data-doc-business-id='8101']")).toBeVisible()
-    await expect(page.getByText('Favorite removed')).toBeVisible()
+    // the removed row stays under its own strip, with Undo, until the customer leaves the page
+    await expect(runtime.list.locator("[data-doc-state='removed']")).toHaveCount(1)
     const removals = matches(runtime.requestLog, 'DELETE', removeBusinessPattern)
     expect(removals).toHaveLength(1)
     expect(removals[0].body).toBeNull()

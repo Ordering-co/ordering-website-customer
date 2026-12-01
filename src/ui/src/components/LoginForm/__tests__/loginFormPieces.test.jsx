@@ -6,7 +6,9 @@ import { baseLoginUIProps } from '../../__tests__/helpers/authTestUtils'
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 
-// implementation notesthe buttons of the form (submit, SMS / WhatsApp, cancel, the
+import { LoginForm } from '../index'
+
+// the buttons of the form (submit, SMS / WhatsApp, cancel, the
 // eye of the password) and its fields are the design system's pieces. The
 // social logins, the tabs, "Send again", the OTP boxes and the phone field are
 // not (they keep their own controls).
@@ -36,8 +38,6 @@ vi.mock('~ui/src/components/SmsLogin', () => ({
   SmsLoginButton: ({ handleSmsLogin, disabled }) => <button type='button' disabled={disabled} onClick={handleSmsLogin}>sms</button>
 }))
 
-import { LoginForm } from '../index'
-
 const render = (uiProps = {}, theme = themeWithValues()) => {
   loginUIPropsRef.current = { ...baseLoginUIProps, isCustomerMode: false, ...uiProps }
   return renderWithProviders(<LoginForm />, { theme })
@@ -50,9 +50,9 @@ const withSlot = (slot, value) => themeWithValues((values) => {
 
 describe('LoginForm — fields are the base Input', () => {
   it('email and password', () => {
-    const { getByPlaceholderText } = render()
+    const { getByLabelText } = render()
     ;['Email', 'Password'].forEach((name) => {
-      expect(getByPlaceholderText(name)).toHaveAttribute('data-slot', 'input')
+      expect(getByLabelText(name)).toHaveAttribute('data-slot', 'input')
     })
   })
 
@@ -61,9 +61,9 @@ describe('LoginForm — fields are the base Input', () => {
       email: { type: 'required', message: 'The field Email is required' },
       password: { type: 'required', message: 'The field Password is required' }
     }
-    const { getByPlaceholderText, getByText } = render()
-    ;[['Email', /The field Email is required/], ['Password', /The field Password is required/]].forEach(([name, message]) => {
-      const field = getByPlaceholderText(name)
+    const { getByLabelText, getByText } = render()
+    ;[['Email', /Enter your email/], ['Password', /Enter your password/]].forEach(([name, message]) => {
+      const field = getByLabelText(name)
       expect(field).toHaveAttribute('aria-invalid', 'true')
       expect(field.getAttribute('aria-describedby')).toBe(getByText(message).id)
     })
@@ -71,29 +71,29 @@ describe('LoginForm — fields are the base Input', () => {
   })
 
   it('without errors they are not invalid', () => {
-    const { getByPlaceholderText } = render()
+    const { getByLabelText } = render()
     ;['Email', 'Password'].forEach((name) => {
-      expect(getByPlaceholderText(name)).not.toHaveAttribute('aria-invalid')
-      expect(getByPlaceholderText(name)).not.toHaveAttribute('aria-describedby')
+      expect(getByLabelText(name)).not.toHaveAttribute('aria-invalid')
+      expect(getByLabelText(name)).not.toHaveAttribute('aria-describedby')
     })
   })
 
   it('the project field carries its icon as the Input\'s prefix (a base Icon)', () => {
-    const { getByPlaceholderText } = render({ useRootPoint: true })
-    const group = getByPlaceholderText('Project').closest('[data-slot="input-group"]')
+    const { getByLabelText } = render({ useRootPoint: true })
+    const group = getByLabelText('Project').closest('[data-slot="input-group"]')
     expect(group.querySelector('[data-slot="input-prefix"] svg.lucide')).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('the email keeps blocking the space key', () => {
-    const { getByPlaceholderText } = render()
-    expect(fireEvent.keyDown(getByPlaceholderText('Email'), { key: ' ' })).toBe(false)
+    const { getByLabelText } = render()
+    expect(fireEvent.keyDown(getByLabelText('Email'), { key: ' ' })).toBe(false)
   })
 })
 
 describe('LoginForm — the eye of the password', () => {
   it('is a base icon Button (xs ghost neutral) in the field\'s suffix with a base Icon, named and pressed as before', () => {
-    const { getByPlaceholderText, getByLabelText } = render()
-    const password = getByPlaceholderText('Password')
+    const { getByLabelText } = render()
+    const password = getByLabelText('Password')
     const eye = getByLabelText('Show password')
     expect(eye.tagName).toBe('BUTTON')
     expect(eye).toHaveAttribute('data-slot', 'button')
@@ -126,9 +126,9 @@ describe('LoginForm — the eye of the password', () => {
 describe('LoginForm — the submit (slots.submit)', () => {
   const submit = (container) => container.querySelector('[data-doc-control="authentication-submit"]')
 
-  it('is the base Button, the form\'s submit, named Login', () => {
+  it('is the base Button, the form\'s submit, named Sign in', () => {
     const { container, getByRole } = render()
-    expect(getByRole('button', { name: 'Login' })).toBe(submit(container))
+    expect(getByRole('button', { name: 'Sign in' })).toBe(submit(container))
     expect(submit(container)).toHaveAttribute('data-slot', 'button')
     expect(submit(container)).toHaveAttribute('type', 'submit')
   })
@@ -137,7 +137,7 @@ describe('LoginForm — the submit (slots.submit)', () => {
     const theme = withSlot('submit', { size: 'lg', appearance: 'solid', color: 'primary', shape: 'icon' })
     const { container } = render({}, theme)
     const login = submit(container)
-    expect(login).toHaveTextContent('Login')
+    expect(login).toHaveTextContent('Sign in')
     expect(login.className).not.toContain('ui:p-none')
     expect(login.className).toContain('ui:px-(--ui-button-padding-x)')
   })
@@ -166,7 +166,7 @@ describe('LoginForm — the submit (slots.submit)', () => {
   it('while it sends: busy, keeps its name, shows no "Loading..." text', () => {
     const { container, queryByText } = render({ formState: { loading: true, result: null } })
     expect(submit(container)).toHaveAttribute('aria-busy', 'true')
-    expect(submit(container)).toHaveAccessibleName('Login')
+    expect(submit(container)).toHaveAccessibleName('Sign in')
     expect(submit(container).querySelector('[data-slot="button-spinner"]')).not.toBeNull()
     expect(queryByText('Loading...')).toBeNull()
   })
@@ -221,9 +221,10 @@ describe('LoginForm — "Send by SMS" and "Send by WhatsApp" (slots.submit, one 
 })
 
 describe('LoginForm — "Cancel" (slots.cancel)', () => {
-  const openSmsStep = (theme) => {
-    const view = render({ loginTab: 'cellphone', useLoginByCellphone: true }, theme)
-    fireEvent.click(view.getByText('sms'))
+  // the step of the code: "Get verify code" on the code method of the email
+  const openSmsStep = (theme, props = {}) => {
+    const view = render({ loginTab: 'otp', otpType: 'email', useLoginOtpEmail: true, ...props }, theme)
+    fireEvent.click(view.getByText('Get verify code'))
     return view
   }
 
@@ -249,8 +250,9 @@ describe('LoginForm — "Cancel" (slots.cancel)', () => {
   })
 
   it('is disabled while the form sends', () => {
-    const view = render({ loginTab: 'cellphone', useLoginByCellphone: true, formState: { loading: true, result: null } })
-    fireEvent.click(view.getByText('sms'))
+    const view = openSmsStep(themeWithValues())
+    loginUIPropsRef.current = { ...loginUIPropsRef.current, formState: { loading: true, result: null } }
+    view.rerender(<LoginForm />)
     expect(view.getByRole('button', { name: 'Cancel' })).toBeDisabled()
   })
 })

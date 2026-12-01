@@ -1,10 +1,10 @@
 import styled from 'styled-components'
 import { themeColor } from '~/utils/themeColors'
-import { themeMedia, themePart, themeRadius, themeSpace } from '~/utils/themeTokens'
+import { themePart, themeSpace, themeText } from '~/utils/themeTokens'
 import { cardBoxCss } from '~ui/src/styles/Card'
 
 // One card per store, as many columns as fit a card's measure: one on a phone, three in the column of a
-// desktop (the column is 120ch wide).
+// desktop (the column is CONTENT_WIDTH wide).
 export const Cards = styled.ul`
   list-style: none;
   margin: 0;
@@ -45,24 +45,28 @@ export const Status = styled.p`
   gap: ${({ theme }) => themeSpace(theme, 'xs')};
 `
 
-// the buttons of a row line up at the bottom of their cards
+// the buttons of a row line up at the bottom of their cards; a store that takes phone orders only has its Call and its tag in the row
 export const Action = styled.div`
   margin-top: auto;
   padding-top: ${({ theme }) => themeSpace(theme, 'xs')};
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${({ theme }) => themeSpace(theme, 'sm')} ${({ theme }) => themeSpace(theme, 'md')};
 `
 
-export const MapBox = styled.div`
-  margin-top: ${({ theme }) => themeSpace(theme, 'xl')};
-  min-height: ${({ theme }) => themeMedia(theme, '4xl')};
-  overflow: hidden;
-  border-radius: ${({ theme }) => themeRadius(theme, 'lg')};
-  background: ${({ theme }) => themeColor(theme, 'surface')};
+// how far a store is from the visitor (the nearest stores)
+export const Distance = styled.p`
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+`
 
-  img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    min-height: inherit;
-    object-fit: cover;
-  }
+// "Phone orders only": quiet, next to the Call button
+export const PhoneOnly = styled.p`
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: ${({ theme }) => themeSpace(theme, 'xs')};
+  color: ${({ theme }) => themeColor(theme, 'text_muted')};
+  ${({ theme }) => themeText(theme, 'caption')}
 `

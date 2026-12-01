@@ -42,6 +42,15 @@ const ordersRhythm = (theme) => {
     ${OrdersContainer} {
       gap: ${md};
     }
+    /* the refined cards (classic design): a grid, one column and two from the tablet up (not the column the legacy
+       cards stack in, which is reversed) */
+    ${OrdersContainer}[data-doc-section='order-history-cards'] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      @media (min-width: 769px) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
     ${OrderCard} {
       margin: 0;
     }

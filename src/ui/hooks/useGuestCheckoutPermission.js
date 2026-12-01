@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { isGuestCheckoutAllowed } from '../../utils/guestCheckout'
 
-export const useGuestCheckoutPermission = ({ configs, orderType, user, requiresAccount = false, guestStore = false }) => {
-  const guestCheckoutAllowed = !requiresAccount && isGuestCheckoutAllowed(configs, orderType, { guestStore })
+export const useGuestCheckoutPermission = ({ configs, orderType, user, requiresAccount = false }) => {
+  const guestCheckoutAllowed = !requiresAccount && isGuestCheckoutAllowed(configs, orderType)
   const guestOrderBlocked = !!user?.guest_id && !guestCheckoutAllowed
   const permission = useRef(null)
   const mounted = useRef(true)

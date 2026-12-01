@@ -105,21 +105,61 @@ describe('integrationIds', () => {
     })
   })
 
-  it('single business active and the store ids are valid: the store ids', () => {
+  it('single business active: the project ids still win over the store ids', () => {
     expect(integrationIds({ configs, settings, singleBusiness: true })).toEqual({
+      gaId: 'G-CONFIG1',
+      pixelId: '1122334455',
+      segmentKey: 'config-segment-key'
+    })
+  })
+
+  it('single business active and the project has none (absent or placeholder): the store ids of config.json', () => {
+    const expected = { gaId: 'G-STORE1', pixelId: '9988776655', segmentKey: 'store-segment-key' }
+    expect(integrationIds({ configs: {}, settings, singleBusiness: true })).toEqual(expected)
+    expect(integrationIds({
+      configs: {
+        track_id_google_analytics: { value: 'Add your Google Analytics ID' },
+        facebook_id: { value: '0' },
+        segment_track_id: { value: '' }
+      },
+      settings,
+      singleBusiness: true
+    })).toEqual(expected)
+  })
+
+  it('each id falls back on its own', () => {
+    expect(integrationIds({ configs: { facebook_id: { value: '1122334455' } }, settings, singleBusiness: true })).toEqual({
       gaId: 'G-STORE1',
-      pixelId: '9988776655',
+      pixelId: '1122334455',
       segmentKey: 'store-segment-key'
     })
   })
 
-  it('single business active but the store id is empty: null (not mounted), even though the config has one', () => {
-    const emptyStoreSettings = { store_google_analytics_id: '', store_facebook_pixel_id: '', store_segment_id: '' }
-    expect(integrationIds({ configs, settings: emptyStoreSettings, singleBusiness: true })).toEqual({
+  it('single business active, no project id and a placeholder or empty store id: null (not mounted)', () => {
+    const emptyStoreSettings = { store_google_analytics_id: '', store_facebook_pixel_id: null, store_segment_id: '0' }
+    expect(integrationIds({ configs: {}, settings: emptyStoreSettings, singleBusiness: true })).toEqual({
       gaId: null,
       pixelId: null,
       segmentKey: null
     })
+    expect(integrationIds({ configs: {}, settings: { store_google_analytics_id: 'Add your Google Analytics ID', store_facebook_pixel_id: 'not-digits' }, singleBusiness: true })).toEqual({
+      gaId: null,
+      pixelId: null,
+      segmentKey: null
+    })
+  })
+
+  it('single business active with the project ids and empty store ids: the project ids load', () => {
+    const emptyStoreSettings = { store_google_analytics_id: null, store_facebook_pixel_id: null, store_segment_id: null }
+    expect(integrationIds({ configs, settings: emptyStoreSettings, singleBusiness: true })).toEqual({
+      gaId: 'G-CONFIG1',
+      pixelId: '1122334455',
+      segmentKey: 'config-segment-key'
+    })
+  })
+
+  it('marketplace without a project id: the store ids of config.json are not used', () => {
+    expect(integrationIds({ configs: {}, settings, singleBusiness: false })).toEqual({ gaId: null, pixelId: null, segmentKey: null })
   })
 
   it('marketplace with a placeholder config: null (not mounted)', () => {

@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('saved-cards.manifest')
@@ -137,6 +138,7 @@ const setup = async (page, capture, options = {}) => {
   const browserEvents = { pageErrors: [], failedRequests: [], attachedFrames: [], extraPages: [], deleteHeaders: [] }
   page.on('pageerror', error => browserEvents.pageErrors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browserEvents.failedRequests.push({ origin: target.origin, pathname: target.pathname })
   })
@@ -175,15 +177,15 @@ const setup = async (page, capture, options = {}) => {
   await expect(target).toHaveAttribute('data-doc-state', state)
   if (state === 'ready') {
     await expect(target.locator("[data-doc-control='saved-card-item']")).toHaveCount(2)
-    await expect(target).toContainText('visa')
+    await expect(target).toContainText('Visa')
     await expect(target).toContainText('0000')
-    await expect(target).toContainText('mastercard')
+    await expect(target).toContainText('Mastercard')
     await expect(target).toContainText('0011')
     await expect(target).not.toContainText('docs-fixture-card-reference')
   }
   if (capture.id === 'saved-card-delete-confirm-desktop') {
     await target.locator("[data-doc-control='saved-card-delete']").nth(1).click()
-    await expect(page.locator("[data-doc-section='saved-card-delete-confirmation']")).toContainText('Are you sure')
+    await expect(page.locator("[data-doc-section='saved-card-delete-confirmation']")).toContainText('cannot be undone')
   }
   await waitForDocumentationReady(page, manifest.readiness, capture.selector, {
     imageScope: capture.capture_mode === 'viewport' ? 'viewport' : 'section'
@@ -258,7 +260,7 @@ test.describe('Saved cards documentation', () => {
     await runtime.target.locator("[data-doc-control='saved-card-delete']").nth(1).click()
     const confirmation = page.locator("[data-doc-section='saved-card-delete-confirmation']")
     await expect(confirmation).toBeVisible()
-    await confirmation.getByRole('button', { name: 'Accept' }).click()
+    await confirmation.getByRole('button', { name: 'Remove card' }).click()
     await expect(runtime.target.locator("[data-doc-control='saved-card-item']")).toHaveCount(1)
     await expect(runtime.target).toContainText('0000')
     await expect(runtime.target).not.toContainText('0011')

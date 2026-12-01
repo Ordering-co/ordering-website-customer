@@ -1,5 +1,6 @@
 import React from 'react'
 import { getFeeAmount, getFeeKey, shouldShowFeeItem, shouldShowFeeRateDetails } from '../../../utils/feeBillUtils'
+import { labelFromApi } from '../../../utils/labelFromApi'
 
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { Button } from '~ui/src/design-system/components/Button'
@@ -32,7 +33,7 @@ export const FeeBillRows = (props) => {
     <tr key={getFeeKey(fee, index)} className={rowClassName}>
       <td className={iconVariant === 'icon' ? 'icon' : undefined}>
         {fee?.name
-          ? t(fee.name.toUpperCase().replace(/ /g, '_'), fee.name)
+          ? labelFromApi(t, fee.name)
           : t('INHERIT_FROM_BUSINESS', 'Inherit from business')}
         {shouldShowFeeRateDetails(fee) && (
           <span>

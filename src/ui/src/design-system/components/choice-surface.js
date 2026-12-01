@@ -1,3 +1,4 @@
+import { themeColor } from '~/utils/themeColors'
 import { getThemeCss } from '~/utils/themeCss'
 import { themeBorderWidth } from '~/utils/themeTokens'
 import { componentVars } from '../lib/componentVars'
@@ -25,8 +26,8 @@ export const choiceIconClass = 'ui:inline-flex ui:justify-center ui:px-md ui:py-
 
 // The border keeps its width in every state, so choosing an option does not
 // resize it: the resting border's, else the selected one's (else the thin one);
-// with no resting border that width is reserved, transparent; the selected
-// state changes style and color only. (A border is `<width> <style> <color>`.)
+// with no resting border that width is reserved, in the theme's line color; the
+// selected state changes style and color only. (A border is `<width> <style> <color>`.)
 export const choiceVars = (theme, size) => {
   const { base, variants } = getThemeCss(theme, 'choice')
   const own = (border) => (border && border !== 'none' ? border : null)
@@ -36,7 +37,8 @@ export const choiceVars = (theme, size) => {
   return {
     ...componentVars(theme, 'choice', { size, variant: 'default', radius: 'md' }),
     '--ui-choice-border-width': width,
-    '--ui-choice-rest-border': resting ?? `${width} solid transparent`,
+    // a choice the theme gives no line still has its edge, in the theme's line color: on a modal of the same surface (dark) it would not be seen
+    '--ui-choice-rest-border': resting ?? `${width} solid ${themeColor(theme, 'border')}`,
     '--ui-choice-chosen-border': chosen ? `${width} ${chosen.slice(chosen.indexOf(' ') + 1)}` : (resting ?? `${width} solid transparent`)
   }
 }

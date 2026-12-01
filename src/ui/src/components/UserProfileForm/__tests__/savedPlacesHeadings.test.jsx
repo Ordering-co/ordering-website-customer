@@ -5,8 +5,8 @@ import { formStateFixture, userFixture } from '../../__tests__/helpers/profileWa
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { UserProfileForm } from '../index'
 
-// /profile?view=savedPlaces: the profile form with the real address list (its
-// controller stubbed with a default and a saved address)
+// /profile?view=savedPlaces: the profile with the real address list (its controller stubbed with a default and a saved
+// address), in the design the theme chose for it (the list, by default)
 const ADDRESSES = [
   { id: 1, address: '123 Main St', tag: 'home', location: { lat: 1, lng: 1 } },
   { id: 2, address: '9 Elm Rd', tag: 'office', default: true, location: { lat: 2, lng: 2 } }
@@ -62,30 +62,26 @@ vi.mock('~components/components/AddressList', () => ({
   )
 }))
 
-const renderSavedPlaces = (theme) => renderWithProviders(<UserProfileForm view='savedPlaces' />, { theme })
+// the address list is a lazy part of the profile: it is drawn once its chunk has loaded (the first time, the transform of
+// everything it imports is part of the wait)
+const LAZY_WAIT = 15000
+vi.setConfig({ testTimeout: 30000 })
 
-// The outline of the page: one h1 (the page's title), its one section h2
-// (Saved addresses), nothing deeper
-const PAGE_SECTIONS = ['Saved addresses']
-const expectOutline = ({ getAllByRole, queryAllByRole }, sections) => {
-  const h1 = getAllByRole('heading', { level: 1 })
-  expect(h1).toHaveLength(1)
-  expect(h1[0]).toHaveTextContent('Addresses')
-  expect(getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(sections)
-  expect(queryAllByRole('heading', { level: 3 })).toHaveLength(0)
-  return h1[0]
+const renderSavedPlaces = async (theme) => {
+  const view = renderWithProviders(<UserProfileForm view='savedPlaces' />, { theme })
+  await view.findAllByRole('heading', { level: 1 }, { timeout: LAZY_WAIT })
+  return view
 }
 
 describe('saved places page headings', () => {
-  it('the title is the h1 with the theme\'s h1 typography, its one section (no "Explore nearby") h2 with the h2 one', () => {
+  it('the title is the one h1, with the theme\'s h1 typography, and the page has no other heading', async () => {
     const theme = themeWithValues()
-    const view = renderSavedPlaces(theme)
-    const h1 = expectOutline(view, PAGE_SECTIONS)
+    const view = await renderSavedPlaces(theme)
+    const h1 = view.getAllByRole('heading', { level: 1 })
+    expect(h1).toHaveLength(1)
+    expect(h1[0]).toHaveTextContent('Addresses')
+    expect(h1[0]).toHaveStyle({ fontSize: `${theme.values.tokens.typography.h1.size}px` })
+    expect(view.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
     expect(view.queryByText('Explore nearby')).toBeNull()
-    const { h1: h1Type, h2: h2Type } = theme.values.tokens.typography
-    expect(h1).toHaveStyle({ fontSize: `${h1Type.size}px` })
-    view.getAllByRole('heading', { level: 2 }).forEach((h2) => {
-      expect(h2).toHaveStyle({ fontSize: `${h2Type.size}px` })
-    })
   })
 })

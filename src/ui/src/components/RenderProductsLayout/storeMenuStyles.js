@@ -5,7 +5,7 @@ import { themeBorderWidth, themeMedia, themeOpacity, themePart, themeRadius, the
 import { layerBackground } from '~ui/src/styles/Layer'
 import { WrapAllCategories, productsGridCss } from '../BusinessProductsList/styles'
 import { productImageCss, productInfoGap } from '../SingleProductCard/styles'
-import { cardBoxCss, cardInnerControlCss, stretchedCardCss } from '~ui/src/styles/Card'
+import { cardBoxCss, stretchedCardCss } from '~ui/src/styles/Card'
 import { BusinessCartContent } from './styles'
 import { badgeCss } from '~ui/src/styles/Badge'
 import { focusRingCss } from '~ui/src/styles/Focus'
@@ -47,15 +47,10 @@ export const MenuMain = styled.div`
   min-width: 0;
 `
 
-/* The sections under the bar. It has no box of its own (the layout is the sections' as ever) until the search field has
-   the focus on a touch screen (implementation notes, useSearchStick): then it is as tall as what is visible under the header, so the bar can
-   stay stuck there with the keyboard up even when the filter leaves one product. */
+/* The sections under the bar: no box of its own (the layout is the sections'). The search is typed on its own screen
+   , so the bar no longer has to stay stuck over the keyboard . */
 export const MenuResults = styled.div`
   display: contents;
-  ${({ $room }) => $room && css`
-    display: block;
-    min-height: calc(var(--visual-viewport-height, 100dvh) - var(--categories-sticky-top, 0px));
-  `}
 `
 
 /* A bar that sticks under the header: its background is the layer's (opaque), and once it touches what is above
@@ -149,8 +144,46 @@ export const CartAside = styled.aside`
   }
 `
 
-/* The showcase's chips: a row that scrolls sideways under the header, the search first */
+/* The showcase's chips: the search stays at the start of the bar, outside what scrolls, and the categories scroll
+   sideways beside it under the header (so the search is always in view, whatever category the row has moved to) */
 export const ChipsBar = styled(StickyBar)`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => themeSpace(theme, 'sm')};
+`
+
+/* The fixed part: the search button and, next to it, the applied search as a chip (cut with an ellipsis when long, so
+   it never takes the whole bar). Its own background and a gap keep what scrolls from running under it. */
+export const ChipsStart = styled.div`
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 60%;
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => themeSpace(theme, 'sm')};
+  padding-inline-end: ${({ theme }) => themeSpace(theme, 'xs')};
+  background: ${({ theme }) => layerBackground(theme)};
+  position: relative;
+  z-index: 1;
+  > button:first-child {
+    flex: none;
+  }
+  > :not(button:first-child) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .search-field {
+    width: ${({ theme }) => themeMedia(theme, '4xl')};
+    ${desktop(css`
+      width: ${({ theme }) => themeMedia(theme, '5xl')};
+    `)}
+  }
+`
+
+/* The scrolling part: its own padding keeps the chips' focus ring inside the clipped box */
+export const ChipsScroll = styled.div`
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: ${({ theme }) => themeSpace(theme, 'sm')};
@@ -162,12 +195,6 @@ export const ChipsBar = styled(StickyBar)`
   }
   > * {
     flex: none;
-  }
-  .search-field {
-    flex: 1 0 ${({ theme }) => themeMedia(theme, '4xl')};
-    ${desktop(css`
-      flex: 0 0 ${({ theme }) => themeMedia(theme, '5xl')};
-    `)}
   }
 `
 
@@ -218,16 +245,22 @@ export const FeaturedStrip = styled.div`
     scroll-snap-align: start;
     ${({ $showcase, theme }) => $showcase
       ? desktop(css`
-          flex: 0 0 calc((100% - 2 * ${themeSpace(theme, 'lg')}) / 3);
+          flex: 0 0 calc((100% - 3 * ${themeSpace(theme, 'lg')}) / 4);
         `)
       : desktop(css`
           flex: 0 0 ${themeMedia(theme, '3xl')};
         `)}
   }
   --tile-ratio: ${({ $showcase }) => $showcase ? '16 / 10' : '4 / 3'};
-  ${({ $showcase }) => $showcase && desktop(css`
+  /* more to scroll: the row fades out at its end (the direction is the page's) */
+  &[data-more] {
+    mask-image: linear-gradient(to ${({ theme }) => theme.rtl ? 'left' : 'right'}, currentColor calc(100% - ${({ theme }) => themeSpace(theme, 'xxxl')}), transparent);
+  }
+  /* the showcase's featured tiles have the rhythm of its categories' (four across, the same gaps) */
+  ${({ $showcase, theme }) => $showcase && desktop(css`
     flex-wrap: wrap;
     overflow: visible;
+    gap: ${themeSpace(theme, 'xl')} ${themeSpace(theme, 'lg')};
   `)}
 `
 
@@ -300,10 +333,6 @@ export const ProductCard = styled.div`
 `
 
 /* The favorite's place in a card: over the stretched button, as the "+" is */
-export const FavoriteSlot = styled.span`
-  ${({ theme }) => cardInnerControlCss(theme)}
-`
-
 /* A tile: a large photo, the name (two lines) and the price */
 export const ProductTile = styled.div`
   position: relative;
@@ -374,6 +403,15 @@ export const AddSlot = styled.span`
   inset-block-end: ${({ theme }) => themeSpace(theme, 'sm')};
   inset-inline-end: ${({ theme }) => themeSpace(theme, 'sm')};
   z-index: 1;
+  /* the glyph stays small; under a finger its target reaches a space beyond it on every side (a small control is 32 px: 48
+     with it). With a mouse the photo beside the "+" is the card's own click, so the target is the glyph's. */
+  @media (pointer: coarse) {
+    button::after {
+      content: '';
+      position: absolute;
+      inset: calc(-1 * ${({ theme }) => themeSpace(theme, 'sm')});
+    }
+  }
 `
 
 export const SoldOutTag = styled.span`

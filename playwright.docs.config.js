@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 import { APP_HOST, APP_ORIGIN, APP_PORT } from './e2e/docs/lib/server.cjs'
 
+// the documentation fixtures pin the designs they document (e2e/docs/lib/fixtures.js); the other suites do not
+process.env.E2E_DOCS_SUITE = '1'
+
 export default defineConfig({
   testDir: './e2e/docs/specs',
   outputDir: './e2e/docs/test-results',

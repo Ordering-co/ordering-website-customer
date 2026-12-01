@@ -120,7 +120,9 @@ export const Input = React.forwardRef(({ className, style, invalid, prefix, suff
   if (trackBorder) {
     Object.assign(vars, fieldBorderDeltas(vars), {
       '--ui-field-start-space': searchBar && prefix ? SEARCH_ICON_SPACE : undefined,
-      '--ui-field-end-space': textual ? clear ? 'var(--ot-space-xxxl)' : SEARCH_ICON_SPACE : undefined
+      // the room of the decoration at the end: the textual Clear or the magnifier, or the icon Clear's slot (without it the
+      // `all` border's padding rule above wins over the class `pe-…` and a long text ran under the X)
+      '--ui-field-end-space': textual ? clear ? 'var(--ot-space-xxxl)' : SEARCH_ICON_SPACE : iconClear ? 'calc(var(--ui-input-action-size) + var(--ui-input-icon-gap))' : undefined
     })
   }
   const grouped = search || prefix || suffix
@@ -133,6 +135,8 @@ export const Input = React.forwardRef(({ className, style, invalid, prefix, suff
     end: !!suffix && !clear && !wide,
     endWide: wide
   })
+  // The search field's icon is drawn over its box. Keep an ellipsis on long placeholders and values.
+  const inputStyle = search ? { textOverflow: 'ellipsis' } : !grouped ? { ...vars, ...style } : undefined
   const input = (
     <InputPrimitive
       ref={setField}
@@ -142,7 +146,7 @@ export const Input = React.forwardRef(({ className, style, invalid, prefix, suff
       id={inputId}
       aria-invalid={invalid || undefined}
       {...props}
-      {...(!grouped && { style: { ...vars, ...style } })}
+      style={inputStyle}
       className={cn(classes,
         vars['--ui-input-text-letter-spacing'] != null && 'ui:[letter-spacing:var(--ui-input-text-letter-spacing)]',
         vars['--ui-input-text-transform'] != null && 'ui:[text-transform:var(--ui-input-text-transform)]',
@@ -161,7 +165,7 @@ export const Input = React.forwardRef(({ className, style, invalid, prefix, suff
     ], className)}>
       {search && <label htmlFor={inputId} aria-hidden='true' className={cn(FIELD_HIT, !clear && 'ui:col-span-full')} />}
       {prefix && (
-        <span data-slot='input-prefix' aria-hidden='true' className={cn(SLOT, 'ui:pointer-events-none', searchBar ? 'ui:start-md' : 'ui:start-(--ui-input-padding-x)')}>
+        <span data-slot='input-prefix' aria-hidden='true' className={cn(SLOT, 'ui:pointer-events-none', searchBar ? 'ui:start-md' : 'ui:start-(--ui-input-padding-x)', search && 'ui:z-1')}>
           {prefix}
         </span>
       )}

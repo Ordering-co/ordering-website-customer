@@ -4,7 +4,7 @@ import { CompleteProfile as CompleteProfileController } from '~ui/src/components
 import { useProfileCompletion } from '../../contexts/CheckoutFieldsContext'
 
 export const CompleteProfile = (props) => {
-  const { missingFields, checkoutFields, canSkip, skip } = useProfileCompletion()
+  const { missingFields, checkoutFields } = useProfileCompletion()
 
   return (
     <>
@@ -13,8 +13,6 @@ export const CompleteProfile = (props) => {
         {...props}
         missingFields={missingFields}
         checkoutFields={checkoutFields}
-        canSkip={canSkip}
-        onSkip={skip}
       />
     </>
   )

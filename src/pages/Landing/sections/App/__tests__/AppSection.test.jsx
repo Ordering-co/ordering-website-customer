@@ -14,6 +14,7 @@ describe('AppSection', () => {
   it('a link to each store with the id the site has, opened safely', () => {
     renderWithProviders(<AppSection />, { theme: withIds('123456789', 'com.demo.orders') })
     expect(screen.getByRole('heading', { name: 'Get our app' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Order with App' })).toHaveAttribute('href', '/app')
     const apple = screen.getByRole('link', { name: 'Download on the App Store' })
     const play = screen.getByRole('link', { name: 'Get it on Google Play' })
     expect(apple).toHaveAttribute('href', 'https://apps.apple.com/app/id123456789')

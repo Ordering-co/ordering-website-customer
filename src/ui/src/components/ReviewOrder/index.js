@@ -29,6 +29,7 @@ import { reviewCommentList } from '~ui/utils'
 
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { businessLogoPlaceholder } from '~/utils/themeTokens'
+import { entityLogo } from '~/utils/siteBranding'
 import { useImageFallback } from '~ui/hooks/useImageFallback'
 import { modalSectionLevel } from '~ui/src/components/Overlay/titleLevel'
 
@@ -42,9 +43,10 @@ const ReviewOrderUI = (props) => {
   // the business's logo, the theme's placeholder when it has none or it
   // fails to load (a background image fails silently: an empty box)
   const placeholderLogo = businessLogoPlaceholder(theme)
-  const businessLogo = useImageFallback(order?.business?.logo && optimizeImage(order?.business?.logo, 'h_200,c_limit'), placeholderLogo && optimizeImage(placeholderLogo, 'h_200,c_limit'))
+  const ownLogo = entityLogo(theme, order?.business)
+  const businessLogo = useImageFallback(ownLogo.src && optimizeImage(ownLogo.src, 'h_200,c_limit'), placeholderLogo && optimizeImage(placeholderLogo, 'h_200,c_limit'))
   const hasAnyBusinessLogo = order?.business?.length > 1
-    ? order?.business?.some((business) => business?.logo || placeholderLogo)
+    ? order?.business?.some((business) => entityLogo(theme, business).src || placeholderLogo)
     : !!businessLogo
   // two thumbs or the scale of five points: the prop, else the theme's
   // (components.rating_scale.base.mode)
@@ -132,13 +134,13 @@ const ReviewOrderUI = (props) => {
             <WrapperBusinessLogo isMulti={order?.business?.length > 1}>
               {order?.business?.length > 1
                 ? <MultiLogosContainer>
-                    {order?.business?.map((business, i) => (business?.logo || placeholderLogo) && (
+                    {order?.business?.map((business, i) => (entityLogo(theme, business).src || placeholderLogo) && (
                       <React.Fragment key={business?.id}>
-                        <BusinessLogo isMulti bgimage={optimizeImage(business?.logo || placeholderLogo, 'h_200,c_limit')} />
+                        <BusinessLogo isMulti bgimage={optimizeImage(entityLogo(theme, business).src || placeholderLogo, 'h_200,c_limit')} plate={entityLogo(theme, business).plate} />
                       </React.Fragment>
                     ))}
                   </MultiLogosContainer>
-                : <BusinessLogo bgimage={businessLogo} />}
+                : <BusinessLogo bgimage={businessLogo} plate={ownLogo.src ? ownLogo.plate : null} />}
             </WrapperBusinessLogo>
           )}
         </div>

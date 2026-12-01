@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('profile.manifest')
@@ -23,6 +24,8 @@ const routeFor = (fixture, method, pattern) => fixture.routes.find(route => rout
 const fixtureFor = async ({ update = false } = {}) => {
   const fixture = clone(await loadFixture(manifest.fixture))
   routeFor(fixture, 'POST', userSavePattern).assert = update ? { count: 1 } : { count: 0 }
+  // (the page and the form it holds each read the order's required fields)
+  routeFor(fixture, 'GET', validationPattern).assert = { count: 2 }
   assertFixturePrivacy(fixture)
   return fixture
 }
@@ -126,6 +129,7 @@ const setup = async (page, capture, options = {}) => {
   const browserEvents = { pageErrors: [], failedRequests: [], attachedFrames: [], extraPages: [] }
   page.on('pageerror', error => browserEvents.pageErrors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browserEvents.failedRequests.push({ origin: target.origin, pathname: target.pathname })
   })
@@ -154,8 +158,12 @@ const setup = async (page, capture, options = {}) => {
   await expect(target.locator("input[name='name']")).toHaveValue('Synthetic Profile')
   await expect(target.locator("input[name='lastname']")).toHaveValue('Synthetic Customer')
   await expect(target.locator("input[name='email']")).toHaveValue('docs@e.invalid')
-  await expect(target.locator("input[name='password']")).toHaveValue('')
-  await expect(target.locator("[data-doc-control='profile-save']")).toHaveCount(0)
+  // the password is its own row: a saved one with its Change, never a field with a value
+  await expect(target.locator("input[name='password']")).toHaveCount(0)
+  await expect(target.getByRole('button', { name: 'Change password' })).toBeVisible()
+  // Save says there is nothing to save until something changes
+  await expect(target.locator("[data-doc-control='profile-save']")).toBeDisabled()
+  await expect(target.locator("[data-doc-control='profile-save']")).toHaveText('No changes')
   await waitForDocumentationReady(page, manifest.readiness, capture.selector, {
     imageScope: capture.capture_mode === 'viewport' ? 'viewport' : 'section'
   })
@@ -179,7 +187,7 @@ const assertIsolation = async (page, runtime, { allowedWrites = [] } = {}) => {
   assertFixtureRequests(fixture, requestLog)
   expect(requestLog.matched.filter(({ method }) => method !== 'GET').map(({ method, pattern }) => ({ method, pattern }))).toEqual(allowedWrites)
   expect(requestLog.matched.filter(request => request.method === 'GET' && request.pattern === userGetPattern)).toHaveLength(2)
-  expect(requestLog.matched.filter(request => request.method === 'GET' && request.pattern === validationPattern)).toHaveLength(1)
+  expect(requestLog.matched.filter(request => request.method === 'GET' && request.pattern === validationPattern)).toHaveLength(2)
 
   const sockets = await assertWebSocketIsolation(page)
   expect(sockets.some(({ origin, pathname }) => origin === 'wss://sockets-v3.orderingplus.com' && pathname === '/socket.io/')).toBe(true)
@@ -243,13 +251,15 @@ test.describe('Profile documentation', () => {
     const name = runtime.target.locator("input[name='name']")
     await name.fill('Synthetic Updated Name')
     const save = runtime.target.locator("[data-doc-control='profile-save']")
-    await expect(save).toBeVisible()
+    await expect(save).toBeEnabled()
+    await expect(save).toHaveText('Save changes')
     await save.click()
     await expect.poll(() => runtime.requestLog.matched.filter(request => request.method === 'POST' && request.pattern === userSavePattern).length).toBe(1)
     const writes = runtime.requestLog.matched.filter(request => request.method === 'POST' && request.pattern === userSavePattern)
     expect(writes[0].body).toEqual({ name: 'Synthetic Updated Name' })
     await expect(name).toHaveValue('Synthetic Updated Name')
-    await expect(save).toHaveCount(0)
+    await expect(save).toBeDisabled()
+    await expect(save).toHaveText('No changes')
     await assertIsolation(page, runtime, { allowedWrites: [{ method: 'POST', pattern: userSavePattern }] })
     const userShape = await storageShape(page)
     expect(userShape.user).toEqual({

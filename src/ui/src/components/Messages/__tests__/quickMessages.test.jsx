@@ -86,6 +86,7 @@ const renderChat = async (theme, dictionary) => {
 }
 
 const shownTheme = () => themeWithValues((values) => { values.visibility['messages.quick_messages'] = true; return values })
+const hiddenTheme = () => themeWithValues((values) => { values.visibility['messages.quick_messages'] = false; return values })
 
 const REAL = {
   WEBSITE_CUSTOMER_MESSAGE_1: 'On my way',
@@ -99,12 +100,18 @@ describe('chat quick messages', () => {
     handlers.setMessage = vi.fn()
   })
 
-  it('the schema: hidden by default', () => {
-    expect(schemaDefault('visibility.messages.quick_messages')).toBe(false)
+  it('the schema: visible by default', () => {
+    expect(schemaDefault('visibility.messages.quick_messages')).toBe(true)
   })
 
-  it('by default: none, even translated', async () => {
+  it('by default: the translated ones show', async () => {
     await renderChat(themeWithValues(), REAL)
+    expect(screen.getByText('On my way')).toBeInTheDocument()
+    expect(screen.getByText('Please call me')).toBeInTheDocument()
+  })
+
+  it('a theme that hides them: none, even translated', async () => {
+    await renderChat(hiddenTheme(), REAL)
     expect(screen.queryByText('On my way')).toBeNull()
     expect(screen.queryByText('Please call me')).toBeNull()
   })

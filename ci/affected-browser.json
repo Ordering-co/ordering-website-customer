@@ -19,24 +19,32 @@
         "src/ui/src/components/Address*",
         "src/ui/src/components/Delivery*",
         "src/pages/Address*",
-        "src/utils/guestCheckout.js"
+        "src/utils/guestCheckout.js",
+        "src/pages/OrderDetails/",
+        "src/ui/src/components/OrderDetails/"
       ],
       "specs": [
+        "address-form-spacing.spec.js",
+        "address-list-skeleton.spec.js",
         "address-suggestions.spec.js",
         "bottom-bars.spec.js",
         "button-review-cart.spec.js",
         "button-review-order.spec.js",
         "cart-tooltip.spec.js",
         "checkout-rtl.spec.js",
-        "delivery-reload.spec.js",
         "m9-maps.spec.js",
         "order-context.spec.js",
+        "order-details-layout.spec.js",
+        "order-details.spec.js",
+        "order-skeleton.spec.js",
+        "order-types-moment.spec.js",
         "pieces-choice.spec.js",
         "pieces-input-fields.spec.js",
         "pieces-overlay.spec.js",
         "product-modal-interaction.spec.js",
         "product-modal-regressions.spec.js",
         "product-modal.spec.js",
+        "product-skeleton.spec.js",
         "pz-c-regressions.spec.js",
         "store-page.spec.js",
         "store-sticky-width.spec.js",
@@ -56,6 +64,7 @@
       ],
       "specs": [
         "bottom-bars.spec.js",
+        "business-listing.spec.js",
         "button-review-busy.spec.js",
         "button-review-cart.spec.js",
         "button-review-field.spec.js",
@@ -65,9 +74,12 @@
         "button-review-store.spec.js",
         "cart-tooltip.spec.js",
         "copy-wrap.spec.js",
+        "home-skeleton.spec.js",
         "listing-filters.spec.js",
+        "listing-skeleton.spec.js",
         "m9-maps.spec.js",
         "order-context.spec.js",
+        "order-types-moment.spec.js",
         "piece-override.spec.js",
         "pieces-choice.spec.js",
         "pieces-input-fields.spec.js",
@@ -76,11 +88,14 @@
         "product-modal.spec.js",
         "product-share.spec.js",
         "product-sheet-top.spec.js",
+        "product-skeleton.spec.js",
         "pz-c-regressions.spec.js",
         "review-fix2.spec.js",
         "signup-width.spec.js",
+        "store-header-logo.spec.js",
         "store-page.spec.js",
         "store-search.spec.js",
+        "store-skeleton.spec.js",
         "store-sticky-width.spec.js"
       ]
     },
@@ -92,15 +107,20 @@
         "src/ui/src/components/Signup*",
         "src/ui/src/components/Login*",
         "src/ui/src/components/UserProfile*",
-        "src/ui/src/components/Inbox*"
+        "src/ui/src/components/UserFormDetails/",
+        "src/ui/src/components/Inbox*",
+        "src/pages/Access/",
+        "src/ui/src/components/AuthPage/",
+        "src/ui/src/components/ForgotPasswordForm/"
       ],
       "specs": [
+        "access-page.spec.js",
+        "auth-window-entries.spec.js",
         "button-review-busy.spec.js",
         "button-review-field.spec.js",
         "button-review-phone.spec.js",
         "cart-tooltip.spec.js",
         "checkout-rtl.spec.js",
-        "delivery-reload.spec.js",
         "inbox-viewport.spec.js",
         "input-code.spec.js",
         "pieces-choice.spec.js",
@@ -108,14 +128,20 @@
         "product-modal-interaction.spec.js",
         "product-modal-regressions.spec.js",
         "product-modal.spec.js",
+        "profile-skeleton.spec.js",
         "signup-width.spec.js",
         "store-page.spec.js",
         "submit-state.spec.js"
       ]
     },
     "foundation": {
-      "paths": [],
+      "paths": [
+        "src/utils/appearance.js",
+        "src/ui/hooks/useDocumentAppearance.js",
+        "src/ui/src/components/AppearanceToggle/"
+      ],
       "specs": [
+        "appearance.spec.js",
         "button-icon-slots.spec.js",
         "button-review-ratings.spec.js",
         "button-variants.spec.js",
@@ -139,7 +165,9 @@
         "rating-wide-gap.spec.js",
         "review-fix2.spec.js",
         "sdk-field-focus.spec.js",
+        "sheet-entrance.spec.js",
         "sidebar-focus.spec.js",
+        "store-header-logo.spec.js",
         "touch-areas.spec.js"
       ]
     },
@@ -147,13 +175,50 @@
       "paths": [
         "src/pages/Landing/",
         "src/components/MenuHomeRoutes/",
-        "src/utils/marketingHome.js"
+        "src/utils/marketingHome.js",
+        "worker/landingData.js",
+        "worker/landingSsr.js",
+        "worker/structuredData.js"
       ],
       "specs": [
-        "landing-franchise-flow.spec.js",
-        "landing-franchise.spec.js",
-        "landing-one-store-states.spec.js",
-        "landing-one-store.spec.js"
+        "landing-franchise-home.spec.js",
+        "landing-hero.spec.js"
+      ]
+    },
+    "home": {
+      "paths": [
+        "src/pages/Home/",
+        "src/ui/src/components/Home*",
+        "src/ui/src/components/AddressSheet/",
+        "src/components/MenuHomeRoutes/",
+        "src/utils/homeNavigation.js",
+        "src/pages/StoreSelector/",
+        "src/ui/src/components/StoreSelector/"
+      ],
+      "specs": [
+        "home-designs.spec.js",
+        "home-skeleton.spec.js",
+        "store-selector-skeleton.spec.js"
+      ]
+    },
+    "locations": {
+      "paths": [
+        "src/pages/Locations/",
+        "worker/locationsSsr.js"
+      ],
+      "specs": []
+    },
+    "custom_pages": {
+      "paths": [
+        "src/pages/CustomPage/",
+        "src/ui/src/components/PageSections/",
+        "src/utils/siteNavigation.js",
+        "src/pages/Landing/chrome/",
+        "worker/pageSsr.js",
+        "worker/siteNavigation.js"
+      ],
+      "specs": [
+        "custom-page-video.spec.js"
       ]
     }
   }

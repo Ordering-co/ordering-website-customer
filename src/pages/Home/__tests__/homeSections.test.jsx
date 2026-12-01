@@ -54,6 +54,9 @@ vi.mock('~ui/src/components/HomeHero', () => ({
     </div>
   )
 }))
+vi.mock('~ui/src/components/HomeBusinessTypes', () => ({
+  HomeBusinessTypes: () => <div data-testid='home-business-types' />
+}))
 vi.mock('~ui/src/components/PageBanner', () => ({
   PageBanner: ({ position }) => <div data-testid='page-banner' data-position={position} />
 }))
@@ -81,13 +84,16 @@ vi.mock('react-router-dom', async () => {
 
 // The home's main sections in the order of the page (hero, custom order
 // banner, content, promo banners)
-const ids = (container) => Array.from(container.querySelectorAll('[data-testid="home-hero"], [data-testid="custom-order-banner"], [data-testid="home-content"], [data-testid="page-banner"]'))
-  .map((el) => el.getAttribute('data-testid'))
+const ids = (container) => Array.from(container.querySelectorAll('[data-testid="home-hero"], [data-testid="custom-order-banner"], [data-doc-section="website-home-content"], [data-testid="page-banner"]'))
+  // the owner's HTML loses its data-* attributes when cleaned : the content box stands for it
+  .map((el) => el.getAttribute('data-testid') || 'home-content')
 
 const homeTheme = (sections) => {
   const theme = themeWithValues((values) => {
     values.pages.home = { footer: null, sections: sections.map(([key, visible]) => ({ key, visible })) }
-    values.site.home_html = '<p data-testid="home-content">Theme home content</p>'
+    values.site.home_html = '<p>Theme home content</p>'
+    // the banner design, fixed explicitly so the sections do not depend on the schema's default
+    values.components.home_hero.base.template = 'hero'
     return values
   })
   return theme
@@ -105,7 +111,7 @@ describe('home sections (pages.home)', () => {
   it('the hero first, the rest in the theme\'s order', async () => {
     const theme = homeTheme([['hero', true], ['login_account', true], ['promo_banners', true], ['content', true], ['custom_order_banner', true]])
     const { container } = renderWithProviders(<HomePage />, { theme })
-    await waitFor(() => expect(container.querySelector('[data-testid="home-content"]')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('[data-doc-section="website-home-content"]')).not.toBeNull())
     expect(ids(container)).toEqual(['home-hero', 'page-banner', 'home-content', 'custom-order-banner'])
   })
 

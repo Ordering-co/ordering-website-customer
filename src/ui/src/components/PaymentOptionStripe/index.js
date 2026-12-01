@@ -46,7 +46,7 @@ export const PaymentOptionStripeUI = (props) => {
     deleteBusinessUserPaymethod,
     foldOnSelect
   } = props
-  const [{ token }] = useSession()
+  const [{ token, user }] = useSession()
   const [, t] = useLanguage()
   const [validationFields] = useValidationFields()
   const [confirm, setConfirm] = useState({ open: false, content: null, handleOnAccept: null })
@@ -61,8 +61,17 @@ export const PaymentOptionStripeUI = (props) => {
   const [cardsOpen, setCardsOpen] = useState(!paymethodSelected)
   const cards = cardsList?.cards || []
   const hasActiveCard = cards.some(card => card.id === activeCardId)
-  const cardsFolded = canFold && !cardsOpen && hasActiveCard
-  const shownCards = cardsFolded ? cards.filter(card => card.id === activeCardId) : cards
+  // a guest has no saved cards. For these Stripe methods the API
+  // keeps the card in a Stripe Customer of the guest (the payment needs it),
+  // but the screen shows only the form and, once filled, the card this order
+  // pays with: no list, no title or "Change", no delete, and a card from an
+  // earlier visit is not offered
+  // (the Connect dialog of PaymentOptions and the multi-checkout pass the method, not `gateway`)
+  const isGuest = !!user?.guest_id && ['stripe', 'stripe_connect', 'stripe_connect_v2'].includes(gateway ?? props.paymethod?.gateway)
+  const cardsFolded = !isGuest && canFold && !cardsOpen && hasActiveCard
+  const shownCards = isGuest
+    ? cards.filter(card => card.id === activeCardId)
+    : cardsFolded ? cards.filter(card => card.id === activeCardId) : cards
   // Roving tabindex (implementation notes, B4): one Tab stop for the group, the card that has the focus, else the chosen one,
   // else the first
   const [focusedCardId, setFocusedCardId] = useState(null)
@@ -106,7 +115,8 @@ export const PaymentOptionStripeUI = (props) => {
   }
 
   useEffect(() => {
-    if (!cardsList?.loading && cardsList?.cards?.length === 0 && !paymethodsWithoutStripeForm.includes(gateway)) {
+    const noCardToPay = isGuest ? !hasActiveCard : cardsList?.cards?.length === 0
+    if (!cardsList?.loading && noCardToPay && !paymethodsWithoutStripeForm.includes(gateway)) {
       setAddCardOpen(true)
     }
   }, [cardsList?.loading])
@@ -115,19 +125,19 @@ export const PaymentOptionStripeUI = (props) => {
     <OptionStripeContainer>
       {!token && <WarningMessage>{t('NEED_LOGIN_TO_USE', 'Sorry, you need to login to use this method')}</WarningMessage>}
 
-      {token && !cardsList.loading && cardsList.cards && cardsList.cards.length === 0 && (
+      {token && !isGuest && !cardsList.loading && cardsList.cards && cardsList.cards.length === 0 && (
         <CardItem>
           <span>{t('NO_CARDS', 'No cards')}</span>
         </CardItem>
       )}
 
-      {token && cardsList.error && cardsList.error.length > 0 && (
+      {token && !isGuest && cardsList.error && cardsList.error.length > 0 && (
         <NotFoundSource
           icon='creditCardFront'
           content={cardsList?.error[0]?.message || cardsList?.error[0]}
         />
       )}
-      {canFold && token && cards.length > 0 && (
+      {canFold && token && !isGuest && cards.length > 0 && (
         <CardsHeader>
           <h3 id={titleId}>{t('SELECT_A_CARD', 'Select a card')}</h3>
           {hasActiveCard && (
@@ -137,7 +147,7 @@ export const PaymentOptionStripeUI = (props) => {
           )}
         </CardsHeader>
       )}
-      {token && cardsList.cards && cardsList.cards.length > 0 && (
+      {token && shownCards.length > 0 && (
         <CardsChoiceList {...(canFold && { role: 'radiogroup', 'aria-labelledby': titleId })} onKeyDown={handleCardsKeyDown}>
           {shownCards.map((card, i) =>
             <PaymentCard

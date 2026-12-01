@@ -4,6 +4,7 @@ import { fireEvent, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { formStateFixture, userFixture } from '../../__tests__/helpers/profileWalletTestMocks'
 import { UserProfileForm } from '../index'
+import { classicProfileTheme } from './profileThemes'
 
 vi.mock('~components/components/UserFormDetails', () => ({
   UserFormDetails: ({ UIComponent, ...rest }) => (
@@ -48,7 +49,7 @@ vi.mock('~ui/hooks/useCountdownTimer', () => ({
 
 describe('UserProfileForm: the verification code dialog', () => {
   it('is the base Dialog named by its title, lg, a centered card on a phone (the legacy height 420px), closed by its close', async () => {
-    const view = renderWithProviders(<UserProfileForm />)
+    const view = renderWithProviders(<UserProfileForm />, { theme: classicProfileTheme() })
     fireEvent.click(view.getByRole('button', { name: 'Verify phone' }))
     const dialog = await view.findByRole('dialog', { name: 'Enter verification code' })
     expect(dialog.getAttribute('data-slot')).toBe('dialog-content')

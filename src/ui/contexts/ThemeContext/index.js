@@ -7,6 +7,8 @@ import { focusRingGlobalCss } from '~ui/src/styles/Focus'
 import { linkColor } from '~ui/src/styles/Link'
 import { layerBackgroundCss } from '~ui/src/styles/Layer'
 import { usePlatformTheme } from '~ui/hooks/useThemePlatform'
+import { useDocumentAppearance } from '~ui/hooks/useDocumentAppearance'
+import { themeForAppearance } from '~/utils/appTheme'
 import { ThemeCssVariables } from '~ui/src/design-system/tokens/ThemeCssVariables'
 
 /**
@@ -160,9 +162,10 @@ export const ThemeProvider = ({ children, theme: sourceTheme, direction }) => {
     setState({ source: sourceTheme, theme: sourceTheme })
   }
   const stateTheme = state.source !== sourceTheme ? sourceTheme : state.theme
-  // The theme of the window's platform: below 576px themeVisible answers the
-  // phone's value (platforms.mobile_web.visibility over visibility).
-  const platformTheme = usePlatformTheme(stateTheme)
+  // The theme of the mode `<html data-appearance>` names, then of the window's
+  // platform: below 576px themeVisible answers the phone's value
+  // (platforms.mobile_web.visibility over visibility).
+  const platformTheme = usePlatformTheme(themeForAppearance(stateTheme, useDocumentAppearance()))
   // Direction belongs to the active language or preview selection. A newly
   // fetched theme can replace the store values while the direction stays put.
   const theme = useMemo(() => {
@@ -217,7 +220,7 @@ export const ThemeProvider = ({ children, theme: sourceTheme, direction }) => {
               <GlobalStyle />
               {/* the design system's `--ot-*` variables, on :root, so its pieces
                   paint the theme inside portals and when it changes */}
-              <ThemeCssVariables />
+              <ThemeCssVariables theme={stateTheme} />
             </>
           )}
           {children}

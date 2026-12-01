@@ -5,15 +5,16 @@ import { formStateFixture, userFixture } from '../../__tests__/helpers/profileWa
 import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { UserProfileForm } from '../index'
 
-// /profile?view=savedPlaces: the spacing of its section (Saved addresses
-// alone, over the single choice list of the addresses), the address list's controller stubbed with a
-// default and two saved addresses
+// /profile?view=savedPlaces: its list of addresses (the address list's controller stubbed with a default and two saved
+// addresses) and the page's containers around it
 const ADDRESSES = [
   { id: 1, address: '123 Main St', tag: 'home', location: { lat: 1, lng: 1 } },
   { id: 3, address: '7 Oak Ave', tag: 'favorite', location: { lat: 3, lng: 3 } },
   { id: 2, address: '9 Elm Rd', tag: 'office', default: true, location: { lat: 2, lng: 2 } }
 ]
 
+// the address list's designs load on demand (loadable), which setupTests draws as nothing: here they draw once loaded
+vi.mock('@loadable/component', async () => ({ default: (await import('../../AddressList/__tests__/loadableNow')).loadableNow }))
 vi.mock('~components/components/UserFormDetails', () => ({
   UserFormDetails: ({ UIComponent, ...rest }) => (
     <UIComponent
@@ -64,69 +65,38 @@ vi.mock('~components/components/AddressList', () => ({
   )
 }))
 
-const renderSavedPlaces = (theme) => {
+// the address list is a lazy part of the profile: it is drawn once its chunk has loaded (the first time, the transform of
+// everything it imports is part of the wait)
+const LAZY_WAIT = 15000
+vi.setConfig({ testTimeout: 30000 })
+
+const renderSavedPlaces = async (theme) => {
   const view = renderWithProviders(<UserProfileForm view='savedPlaces' />, { theme })
-  const sections = view.getAllByRole('heading', { level: 2 })
-  const items = Array.from(document.querySelectorAll('[data-doc-control="address-item"]'))
-  return {
-    sections,
-    explore: sections[0],
-    saved: sections[sections.length - 1],
-    items,
-    nearbyItem: items.find((li) => li.getAttribute('data-doc-default') === 'true'),
-    savedItems: items.filter((li) => li.getAttribute('data-doc-default') === 'false'),
-    divider: document.querySelector('.divider'),
-    searchButton: document.querySelector('.search-address-button')
-  }
+  await view.findAllByRole('heading', { level: 1 }, { timeout: LAZY_WAIT })
+  await view.findAllByRole('radio', {}, { timeout: LAZY_WAIT })
+  return view
 }
 
-// Spaces apart from the schema's defaults, so the values can only come from
-// the theme; the divider's section spacing is `{space.xl}`, resolved by the API
-const SPACE = { none: 0, xxs: 3, xs: 5, sm: 9, md: 14, lg: 19, xl: 27 }
-const spacedTheme = () => themeWithValues((values) => {
-  values.components.divider.variants.section.spacing = SPACE.xl
-  return { ...values, tokens: { ...values.tokens, space: SPACE } }
-})
-
-describe('saved places page spacing', () => {
-  it('one section title, no space above, tokens.space md down to the first address', () => {
-    const { sections, saved } = renderSavedPlaces(spacedTheme())
-    expect(sections.map((h) => h.textContent)).toEqual(['Saved addresses'])
-    expect(saved).toHaveStyle({ marginTop: '0px', marginBottom: `${SPACE.md}px` })
-  })
-
-  it('the addresses (the default one first) are 15px apart, whatever the theme\'s spaces; no divider; the search button xl over the section', () => {
-    const { items, divider, searchButton } = renderSavedPlaces(spacedTheme())
+describe('saved places page', () => {
+  it('the addresses (the default one first) are rows of one list, each with Edit and Delete in words', async () => {
+    const view = await renderSavedPlaces(themeWithValues())
+    const items = Array.from(document.querySelectorAll('[data-doc-control="address-item"]'))
     expect(items).toHaveLength(3)
     expect(items[0]).toHaveAttribute('data-doc-default', 'true')
-    // one list: all of them in the same radiogroup
     const group = items[0].closest('[role="radiogroup"]')
     expect(group).not.toBeNull()
-    items.forEach((li) => {
-      expect(li.closest('[role="radiogroup"]')).toBe(group)
-      expect(li).toHaveStyle({ marginBottom: '15px' })
-    })
-    expect(divider).toBeNull()
-    expect(document.querySelector('.explore-nearby')).toBeNull()
-    // over the section, the theme's xl (the button is in the flow on mobile)
-    expect(searchButton).toHaveStyle({ marginBottom: `${SPACE.xl}px` })
+    items.forEach((li) => expect(li.closest('[role="radiogroup"]')).toBe(group))
+    expect(view.getAllByRole('button', { name: /^Edit:/ })).toHaveLength(3)
+    expect(view.getAllByRole('button', { name: /^Delete:/ })).toHaveLength(3)
   })
 
-  it('md of the theme under the title, the addresses 15px apart', () => {
-    const theme = themeWithValues()
-    const { md } = theme.values.tokens.space
-    const { saved, items } = renderSavedPlaces(theme)
-    expect(saved).toHaveStyle({ marginTop: '0px', marginBottom: `${md}px` })
-    items.forEach((li) => expect(li).toHaveStyle({ marginBottom: '15px' }))
-  })
-
-  // the address list's buttons are base pieces: a `button { width / align-self }` rule of
-  // the page's container (unlayered, so it beats the piece's utilities) squeezed the search button
-  // (50% of its box, truncated) and the edit / delete icon buttons (not square)
-  it('no rule of the page\'s containers reaches the buttons of the address list', () => {
-    const { searchButton } = renderSavedPlaces(themeWithValues())
+  // the address list's buttons are base pieces : a `button { width / align-self }` rule of the page's
+  // containers (unlayered, so it beats the piece's utilities) squeezed them
+  it('no rule of the page\'s containers reaches the buttons of the address list', async () => {
+    const view = await renderSavedPlaces(themeWithValues())
+    const edit = view.getAllByRole('button', { name: /^Edit:/ })[0]
     const containers = []
-    for (let el = searchButton.parentElement; el && el !== document.body; el = el.parentElement) containers.push(el)
+    for (let el = edit.parentElement; el && el !== document.body; el = el.parentElement) containers.push(el)
     expect(containers.length).toBeGreaterThan(3)
     containers.forEach((el) => expect(cssFor(el)).not.toMatch(/\s+button\s*[{,]/))
   })

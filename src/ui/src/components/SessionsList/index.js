@@ -1,241 +1,170 @@
-import React, { useState, useEffect } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { useTheme } from 'styled-components'
+import loadable from '@loadable/component'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 
-import {
-  SessionsListContainer,
-  Title,
-  SessionItem,
-  DurationWrapper,
-  CurrentBadge,
-  SessionsWrapper,
-  ButtonsGroup
-} from './styles'
+import { SessionsListContainer, Title, SessionsWrapper, StateActions } from './styles'
 
 import { useLanguage } from '~components/contexts/LanguageContext'
-import { useUtils } from '~components/contexts/UtilsContext'
 import { useSession } from '~components/contexts/SessionContext'
-import { useSite } from '~components/contexts/SiteContext'
-import { getSiteName } from '~/utils/siteBranding'
 import { Sessions as SessionsController } from '~components/components/Sessions'
 import { Button } from '~ui/src/design-system/components/Button'
-import { Alert, Confirm } from '~ui/src/components/Confirm'
-import { Icon } from '~ui/src/design-system/components/Icon'
 import { NotFoundSource } from '~ui/src/components/NotFoundSource'
 import { themeImage } from '~/utils/themeTokens'
 import { usePageSections } from '~ui/hooks/usePageSections'
+import { lazyRetry } from '~/components/LazyRetry'
+import { SESSIONS_TEMPLATE_LIST, sessionsTemplate } from './sessionsTemplate'
+import { buildSessions, failureText } from './sessionData'
+import { ActionError, SessionConfirm } from './parts'
+
+const SessionsSkeleton = () => (
+  <SessionsWrapper aria-busy='true'>
+    {[...Array(3).keys()].map(i => <Skeleton key={i} height={56} />)}
+  </SessionsWrapper>
+)
+
+// The designs of the sessions load when the theme asks for one (only the chosen design is downloaded). While one loads,
+// the list's own skeleton.
+const designs = { fallback: <SessionsSkeleton /> }
+const ListSessions = loadable(() => lazyRetry(() => import('./layouts/ListSessions')), designs)
+const DeviceSessions = loadable(() => lazyRetry(() => import('./layouts/DeviceSessions')), designs)
 
 const SessionsListUI = (props) => {
   const {
     sessionsList,
     actionState,
     handleDeleteSession,
-    handleDeleteAllSessions
+    handleDeleteAllSessions,
+    onRetry
   } = props
 
-  const [, t] = useLanguage()
+  const [languageState, t] = useLanguage()
   const theme = useTheme()
-  // the site's name, the title of its dialogs
-  const [{ site }] = useSite()
   const [{ user }] = useSession()
-  const [{ parseDate }] = useUtils()
-  const [confirm, setConfirm] = useState({ open: false, content: null, handleOnAccept: null })
-  const [alertState, setAlertState] = useState({ open: false, content: [] })
-  // the "delete all" buttons under the list (pages.sessions section bulk_actions)
+  const template = sessionsTemplate(theme)
+  // the "sign out" buttons under the list (pages.sessions section bulk_actions)
   const { isVisible } = usePageSections('sessions')
-  const showBulkActions = isVisible('bulk_actions')
+  const showBulk = isVisible('bulk_actions')
+  // what the customer was asked ({ kind, view }); and the last sign out, which Retry runs again
+  const [pending, setPending] = useState(null)
+  const lastRun = useRef(null)
+  const locale = languageState?.language?.code || 'en'
 
-  const onDeleteSession = (session) => {
-    setConfirm({
-      open: true,
-      content: t('QUESTION_DELETE_SESSION', 'Are you sure to delete this session?'),
-      handleOnAccept: () => {
-        handleDeleteSession(session)
-        setConfirm({ ...confirm, open: false })
-      }
-    })
+  const sessions = useMemo(
+    () => buildSessions(sessionsList.sessions, { t, locale }),
+    [sessionsList.sessions, locale, t]
+  )
+  const current = sessions.find((view) => view.current)
+  const others = sessions.filter((view) => !view.current)
+
+  const run = (action) => {
+    lastRun.current = action
+    action()
+  }
+  const accept = () => {
+    const asked = pending
+    setPending(null)
+    if (!asked) return
+    if (asked.kind === 'one') run(() => handleDeleteSession(asked.view.raw))
+    else if (asked.kind === 'all') run(() => handleDeleteAllSessions(true))
+    // "the others" and the activation of an old account are the same call: the others go (and the account moves to sessions)
+    else run(() => handleDeleteAllSessions(false))
   }
 
-  const onDeleteAllSessions = (isOldUser, deleteCurrent) => {
-    setConfirm({
-      open: true,
-      content:
-        isOldUser
-          ? t('QUESTION_ENABLE_ALL_SESSIONS', 'Are you sure to enable all sessions?')
-          : deleteCurrent
-            ? t('QUESTION_DELETE_ALL_SESSIONS', 'Are you sure that you want to delete all sessions?')
-            : t('QUESTION_DELETE_ALL_SESSIONS_EXCEPT_CURRENT', 'Are you sure that you want to delete all sessions except current?'),
-      handleOnAccept: () => {
-        handleDeleteAllSessions(deleteCurrent)
-        setConfirm({ ...confirm, open: false })
-      }
-    })
+  const isActive = user?.session_strategy === 'jwt_session'
+  let documentationState = 'inactive'
+  if (isActive) {
+    if (sessionsList.loading) documentationState = 'loading'
+    else if (sessionsList.error) documentationState = 'error'
+    else if (sessions.length === 0) documentationState = 'empty'
+    else documentationState = 'ready'
   }
 
-  useEffect(() => {
-    if (actionState.error) {
-      setAlertState({
-        open: true,
-        content: actionState.error
-      })
-    }
-  }, [actionState.error])
+  const failed = !actionState.loading && actionState.error ? failureText(actionState.error) || ' ' : ''
+  const Design = template === SESSIONS_TEMPLATE_LIST ? ListSessions : DeviceSessions
+  const design = {
+    sessions,
+    current,
+    others,
+    busy: !!actionState.loading,
+    showBulk,
+    ask: (kind, view) => setPending({ kind, view }),
+    signOut: (view) => run(() => handleDeleteSession(view.raw))
+  }
 
   return (
     <SessionsListContainer
       data-doc-section='sessions-list'
-      data-doc-state={user?.session_strategy !== 'jwt_session'
-        ? 'inactive'
-        : sessionsList.loading
-          ? 'loading'
-          : sessionsList.error
-            ? 'error'
-            : sessionsList.sessions.length === 0
-              ? 'empty'
-              : 'ready'}
+      data-doc-state={documentationState}
+      data-doc-template={template}
     >
-      <Title>{t('SECURITY', 'Security')}</Title>
-      {user?.session_strategy === 'jwt_session'
-        ? (
-        <>
-          {sessionsList.loading
-            ? (
-              <SessionsWrapper>
-                {[...Array(5).keys()].map(i => (
-                  <SessionItem key={i}>
-                    <Skeleton width={200} height={16} />
-                    <Skeleton width={16} height={16} />
-                  </SessionItem>
-                ))}
-              </SessionsWrapper>
-              )
-            : (
-                sessionsList.sessions.length > 0
-                  ? (
-              <>
-              <SessionsWrapper>
-                {sessionsList.sessions.map(session => (
-                  <SessionItem
-                    key={session.id}
-                    data-doc-control='session-item'
-                    data-doc-current={session.current ? 'true' : 'false'}
-                  >
-                    <DurationWrapper>
-                      <p>{t('CREATED_AT', 'Created at')} {parseDate(session.created_at)}</p>
-                      <p className='bold'>{t('EXPIRES', 'Expires')} {parseDate(session.valid_thru)}</p>
-                    </DurationWrapper>
-                    {session.current && (
-                      <CurrentBadge $variant='primary' $size='sm'>{t('CURRENT', 'Current')}</CurrentBadge>
-                    )}
-                    <Button
-                      data-doc-control='session-delete'
-                      aria-label={t('DELETE_SESSION_CREATED_AT', 'Delete the session created at _DATE_').replace('_DATE_', parseDate(session.created_at))}
-                      shape='icon'
-                      color='neutral'
-                      appearance='ghost'
-                      size='md'
-                      type='button'
-                      onClick={() => onDeleteSession(session)}
-                    >
-                      <Icon name='closeMd' />
-                    </Button>
-                  </SessionItem>
-                ))}
-              </SessionsWrapper>
-                {showBulkActions && (
-                <ButtonsGroup>
-                  <Button
-                    data-doc-control='sessions-delete-all'
-                    color='primary'
-                    size='lg'
-                    type='button'
-                    disabled={actionState.loading}
-                    onClick={() => onDeleteAllSessions(false, true)}
-                  >
-                    {t('DELETE_ALL_SESSIONS', 'Delete all sessions')}
-                  </Button>
-                  <Button
-                    data-doc-control='sessions-delete-others'
-                    color='primary'
-                    size='lg'
-                    type='button'
-                    disabled={actionState.loading}
-                    onClick={() => onDeleteAllSessions(false, false)}
-                  >
-                    {t('DELETE_ALL_SESSIONS_EXCEPT_CURRENT', 'Delete all sessions except current')}
-                  </Button>
-                </ButtonsGroup>
-                )}
-              </>
-                    )
-                  : (
-                      /* the empty state of the app, a section of the page's
-                         h1: images.empty.sessions, else the theme's
-                         empty.not_found (no fixed illustration) */
-                      <NotFoundSource
-                        variant='empty'
-                        headingLevel='h2'
-                        icon='clockHistory'
-                        image={themeImage(theme, 'empty.sessions')}
-                        content={t('YOU_DONT_HAVE_ANY_SESSIONS', 'You don\'t have any sessions')}
-                      />
-                    )
-              )}
-        </>
-          )
-        : (
-        /* sessions not enabled: the empty state of the app, a section of the
-           page's h1, with its button (as NotFoundSource's own, here to keep
-           its data-doc-control) */
+      <Title>{t('SESSIONS', 'Sessions')}</Title>
+      {!isActive && (
+        /* sessions not enabled: the empty state of the app, a section of the page's h1, with what turning them on does
+           and its button */
         <NotFoundSource
           variant='empty'
           headingLevel='h2'
           icon='clockHistory'
           image={themeImage(theme, 'empty.sessions')}
-          content={t('YOU_DONT_HAVE_ENABLED_THE_SESSIONS', 'You don\'t have enabled the sessions, please activate them to have a better control of your sessions.')}
+          content={t('SESSIONS_ACTIVATE_TITLE', 'Control where your account is open')}
+          subtitle={t('SESSIONS_ACTIVATE_BODY', 'Turn on session control to see your devices and sign them out. Turning it on signs out your other devices.')}
         >
-          <Button
-            data-doc-control='sessions-activate'
-            appearance='outline'
-            color='primary'
-            size='md'
-            type='button'
-            onClick={() => onDeleteAllSessions(true, false)}
-          >
-            {t('ACTIVE_SESSIONS', 'Active sessions')}
-          </Button>
+          <StateActions>
+            <Button
+              data-doc-control='sessions-activate'
+              appearance='outline'
+              color='primary'
+              size='md'
+              type='button'
+              onClick={() => setPending({ kind: 'activate' })}
+            >
+              {t('SESSIONS_ACTIVATE', 'Turn on')}
+            </Button>
+          </StateActions>
         </NotFoundSource>
-          )}
-      <Confirm
-        data-doc-section='sessions-confirmation'
-        title={getSiteName({ theme, site })}
-        content={confirm.content}
-        acceptText={t('ACCEPT', 'Accept')}
-        open={confirm.open}
-        onClose={() => setConfirm({ ...confirm, open: false })}
-        onCancel={() => setConfirm({ ...confirm, open: false })}
-        onAccept={confirm.handleOnAccept}
-        closeOnBackdrop={false}
-      />
-      <Alert
-        data-doc-section='sessions-alert'
-        title={getSiteName({ theme, site })}
-        content={alertState.content}
-        acceptText={t('ACCEPT', 'Accept')}
-        open={alertState.open}
-        onClose={() => setAlertState({ open: false, content: [] })}
-        onAccept={() => setAlertState({ open: false, content: [] })}
-        closeOnBackdrop={false}
-      />
+      )}
+      {isActive && sessionsList.loading && <SessionsSkeleton />}
+      {isActive && !sessionsList.loading && sessionsList.error && (
+        /* a list that failed to load is not an empty list: it says so and can try again */
+        <NotFoundSource headingLevel='h2' icon='clockHistory' content={t('SESSIONS_LOAD_FAILED', 'We could not load your sessions.')}>
+          <StateActions>
+            <Button type='button' appearance='outline' data-doc-control='sessions-retry' onClick={onRetry}>
+              {t('RETRY', 'Retry')}
+            </Button>
+          </StateActions>
+        </NotFoundSource>
+      )}
+      {isActive && !sessionsList.loading && !sessionsList.error && sessions.length === 0 && (
+        /* the empty state of the app, a section of the page's h1: images.empty.sessions, else the theme's
+           empty.not_found (no fixed illustration) */
+        <NotFoundSource
+          variant='empty'
+          headingLevel='h2'
+          icon='clockHistory'
+          image={themeImage(theme, 'empty.sessions')}
+          content={t('YOU_DONT_HAVE_ANY_SESSIONS', 'You don\'t have any sessions')}
+        />
+      )}
+      {isActive && !sessionsList.loading && !sessionsList.error && sessions.length > 0 && (
+        <>
+          {failed && <ActionError message={failed.trim()} onRetry={() => lastRun.current?.()} />}
+          <Design d={design} />
+        </>
+      )}
+      <SessionConfirm pending={pending} onCancel={() => setPending(null)} onAccept={accept} />
     </SessionsListContainer>
   )
 }
 
 export const SessionsList = (props) => {
+  // The controller keeps its own state and exposes no way to ask again: a new `key` mounts it again, which asks
+  const [attempt, setAttempt] = useState(0)
   const sessionsProps = {
     ...props,
-    UIComponent: SessionsListUI
+    UIComponent: SessionsListUI,
+    onRetry: () => setAttempt((count) => count + 1)
   }
-  return <SessionsController {...sessionsProps} />
+  return <SessionsController key={attempt} {...sessionsProps} />
 }

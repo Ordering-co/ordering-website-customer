@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildGateCheckoutFields, computeMissingProfileFields } from '../profileFields'
+import { buildGateCheckoutFields, computeMissingProfileFields, resolveGateOrderTypeId } from '../profileFields'
 
 const field = (code, overrides = {}) => ({
   order_type_id: 1,
@@ -41,6 +41,13 @@ describe('computeMissingProfileFields', () => {
     const user = { id: 1 }
     const fields = [field('name', { order_type_id: 2 })]
     expect(computeMissingProfileFields({ user, fields, configs })).toEqual([])
+  })
+
+  it('usa el order type en uso en vez del default', () => {
+    const user = { id: 1 }
+    const fields = [field('name', { order_type_id: 1 }), field('lastname', { order_type_id: 2 })]
+    expect(computeMissingProfileFields({ user, fields, configs, orderTypeId: 2 })).toEqual(['lastname'])
+    expect(computeMissingProfileFields({ user, fields, configs, orderTypeId: undefined })).toEqual(['name'])
   })
 
   it('ignora campos deshabilitados o no requeridos', () => {
@@ -152,6 +159,13 @@ describe('buildGateCheckoutFields', () => {
     expect(codes).not.toContain('lastname')
   })
 
+  it('construye los campos del order type en uso', () => {
+    const fields = [field('name'), field('lastname', { order_type_id: 2 })]
+    const result = buildGateCheckoutFields({ fields, configs, missingFields: ['email'], orderTypeId: 2 })
+    expect(result.map((f) => f?.validation_field?.code)).toEqual(['lastname', 'email'])
+    expect(result.every((f) => f.order_type_id === 2)).toBe(true)
+  })
+
   it('no muta los objetos de entrada', () => {
     const original = field('mobile_phone', { enabled: false, required: false })
     buildGateCheckoutFields({ fields: [original], configs, missingFields: ['cellphone'] })
@@ -168,5 +182,14 @@ describe('buildGateCheckoutFields', () => {
   it('devuelve si el default order type no resuelve', () => {
     const fields = [field('name')]
     expect(buildGateCheckoutFields({ fields, configs: {}, missingFields: [] })).toEqual([])
+  })
+})
+
+describe('resolveGateOrderTypeId', () => {
+  it('prefiere el order type en uso y cae en default_order_type solo sin él', () => {
+    expect(resolveGateOrderTypeId({ orderTypeId: 2, configs })).toBe(2)
+    expect(resolveGateOrderTypeId({ orderTypeId: undefined, configs })).toBe(1)
+    expect(resolveGateOrderTypeId({ orderTypeId: null, configs: { default_order_type: { value: 'pickup' } } })).toBe(2)
+    expect(resolveGateOrderTypeId({ orderTypeId: 0, configs: { default_order_type: { value: 'nope' } } })).toBeUndefined()
   })
 })

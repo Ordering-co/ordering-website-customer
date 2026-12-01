@@ -101,17 +101,18 @@ describe('SignUpForm', () => {
     })
   })
 
-  it('shows alert on signup error', async () => {
+  it('tells a signup error inside the window, never a second dialog', async () => {
     signupUIPropsRef.current = {
       ...baseSignupUIProps,
       isCustomerMode: false,
       formState: { loading: false, result: { error: true, result: ['Email taken'] } }
     }
-    const { getByTestId } = renderWithProviders(<SignUpForm />)
+    const { getByRole, queryByTestId } = renderWithProviders(<SignUpForm />)
     await waitFor(() => {
-      expect(getByTestId('alert')).toHaveTextContent('Please try again')
-      expect(getByTestId('alert')).not.toHaveTextContent('Email taken')
+      expect(getByRole('alert')).toHaveTextContent('Please try again')
+      expect(getByRole('alert')).not.toHaveTextContent('Email taken')
     })
+    expect(queryByTestId('alert')).toBeNull()
   })
 
   it('renders business signup link when allowed', async () => {
@@ -136,6 +137,91 @@ describe('SignUpForm', () => {
     })
   })
 
+  describe('promotions opt-in ', () => {
+    const channels = (accepted) => ({
+      email: { newsletter: accepted, promotions: accepted },
+      notification: { newsletter: accepted, promotions: accepted },
+      sms: { newsletter: accepted, promotions: accepted }
+    })
+    const hidingPromotions = () => themeWithValues((values) => {
+      values.visibility['signup.promotions_optin'] = false
+      return values
+    })
+
+    const LABEL = 'Receive newsletters and exclusive promotions'
+
+    it('the box is checked when the form opens', () => {
+      signupUIPropsRef.current = { ...baseSignupUIProps, isCustomerMode: false }
+      const { getByRole } = renderWithProviders(<SignUpForm />)
+      expect(getByRole('checkbox', { name: LABEL })).toBeChecked()
+    })
+
+    it('untouched: submits settings with the three channels on, keeping the typed data', async () => {
+      const handleButtonSignupClick = vi.fn()
+      const handleChangePromotions = vi.fn()
+      signupUIPropsRef.current = {
+        ...baseSignupUIProps,
+        isCustomerMode: false,
+        signupData: { email: 'a@b.co', password: 'secret123' },
+        handleButtonSignupClick,
+        handleChangePromotions
+      }
+      const { getByText } = renderWithProviders(<SignUpForm />)
+      fireEvent.click(getByText('Create an account'))
+      await waitFor(() => expect(handleButtonSignupClick).toHaveBeenCalledTimes(1))
+      expect(handleButtonSignupClick).toHaveBeenCalledWith({
+        email: 'a@b.co',
+        password: 'secret123',
+        settings: channels(true)
+      })
+      expect(handleChangePromotions).not.toHaveBeenCalled()
+    })
+
+    it('unchecked by the guest: submits settings with the three channels off', async () => {
+      const handleButtonSignupClick = vi.fn()
+      signupUIPropsRef.current = { ...baseSignupUIProps, isCustomerMode: false, handleButtonSignupClick }
+      const { getByText, getByRole } = renderWithProviders(<SignUpForm />)
+      fireEvent.click(getByRole('checkbox', { name: LABEL }))
+      expect(getByRole('checkbox', { name: LABEL })).not.toBeChecked()
+      fireEvent.click(getByText('Create an account'))
+      await waitFor(() => expect(handleButtonSignupClick).toHaveBeenCalledTimes(1))
+      expect(handleButtonSignupClick.mock.calls[0][0].settings).toEqual(channels(false))
+    })
+
+    it('unchecked and then checked again: the three channels are on', async () => {
+      const handleButtonSignupClick = vi.fn()
+      signupUIPropsRef.current = { ...baseSignupUIProps, isCustomerMode: false, handleButtonSignupClick }
+      const { getByText, getByRole } = renderWithProviders(<SignUpForm />)
+      const box = getByRole('checkbox', { name: LABEL })
+      fireEvent.click(box)
+      fireEvent.click(box)
+      expect(box).toBeChecked()
+      fireEvent.click(getByText('Create an account'))
+      await waitFor(() => expect(handleButtonSignupClick).toHaveBeenCalledTimes(1))
+      expect(handleButtonSignupClick.mock.calls[0][0].settings).toEqual(channels(true))
+    })
+
+    it('the theme hides the box: nothing is sent', async () => {
+      const handleButtonSignupClick = vi.fn()
+      signupUIPropsRef.current = { ...baseSignupUIProps, isCustomerMode: false, handleButtonSignupClick }
+      const { getByText, queryByRole } = renderWithProviders(<SignUpForm />, { theme: hidingPromotions() })
+      expect(queryByRole('checkbox', { name: 'Receive newsletters and exclusive promotions' })).toBeNull()
+      fireEvent.click(getByText('Create an account'))
+      await waitFor(() => expect(handleButtonSignupClick).toHaveBeenCalledTimes(1))
+      expect(handleButtonSignupClick).toHaveBeenCalledWith()
+    })
+
+    it('customer mode (no box): nothing is sent', async () => {
+      const handleButtonSignupClick = vi.fn()
+      signupUIPropsRef.current = { ...baseSignupUIProps, isCustomerMode: true, handleButtonSignupClick }
+      const { getByRole, queryByRole } = renderWithProviders(<SignUpForm />)
+      expect(queryByRole('checkbox', { name: 'Receive newsletters and exclusive promotions' })).toBeNull()
+      fireEvent.click(getByRole('button', { name: /Create an account|Sign up/ }))
+      await waitFor(() => expect(handleButtonSignupClick).toHaveBeenCalledTimes(1))
+      expect(handleButtonSignupClick).toHaveBeenCalledWith()
+    })
+  })
+
   it('changes email input and toggles password visibility', async () => {
     const handleChangeInput = vi.fn()
     signupUIPropsRef.current = {
@@ -143,12 +229,15 @@ describe('SignUpForm', () => {
       isCustomerMode: false,
       handleChangeInput
     }
-    const { getByLabelText, getByRole } = renderWithProviders(<SignUpForm />)
-    fireEvent.change(getByLabelText('email'), { target: { value: 'user@test.com' } })
+    const { getByLabelText, getByRole, container } = renderWithProviders(<SignUpForm />)
+    fireEvent.change(getByLabelText(/^email/), { target: { value: 'user@test.com' } })
     expect(handleChangeInput).toHaveBeenCalled()
-    expect(getByLabelText('Password', { selector: 'input' })).toHaveAttribute('type', 'password')
+    expect(getByLabelText(/^email/)).toHaveAttribute('autocomplete', 'username')
+    // a new password: the manager offers one and saves it
+    const password = () => container.querySelector('input[autocomplete="new-password"]')
+    expect(password()).toHaveAttribute('type', 'password')
     fireEvent.click(getByRole('button', { name: 'Show password' }))
-    expect(getByLabelText('Password', { selector: 'input' })).toHaveAttribute('type', 'text')
+    expect(password()).toHaveAttribute('type', 'text')
     // the eye is the Lucide stroke glyph of the base Icon, and the button says the state
     const hide = getByRole('button', { name: 'Hide password' })
     expect(hide).toHaveAttribute('aria-pressed', 'true')
@@ -169,7 +258,7 @@ describe('SignUpForm', () => {
     expect(group.style.getPropertyValue('--ui-input-icon-color')).toBe('#333333')
   })
 
-  it('renders signup method tabs when multiple flows enabled', () => {
+  it('the full sign up is the way; the code without a password is a link, never a tab', () => {
     const setSignUpTab = vi.fn()
     signupUIPropsRef.current = {
       ...baseSignupUIProps,
@@ -179,9 +268,9 @@ describe('SignUpForm', () => {
       useSignUpOtpEmail: true,
       useSignUpOtpCellphone: false
     }
-    const { getByRole } = renderWithProviders(<SignUpForm />)
-    expect(getByRole('radio', { name: 'Default', checked: true })).toBeInTheDocument()
-    fireEvent.click(getByRole('radio', { name: 'by Otp Email', checked: false }))
+    const { getByRole, queryByRole } = renderWithProviders(<SignUpForm />)
+    expect(queryByRole('radiogroup')).toBeNull()
+    fireEvent.click(getByRole('button', { name: 'I’d rather get a code by email, no password' }))
     expect(setSignUpTab).toHaveBeenCalledWith('otpEmail')
   })
 
@@ -260,9 +349,9 @@ describe('SignUpForm', () => {
         result: { error: true, result: ['ERROR_AUTH_VERIFICATION_CODE'] }
       }
     }
-    const { getByTestId } = renderWithProviders(<SignUpForm />)
+    const { getByRole } = renderWithProviders(<SignUpForm />)
     await waitFor(() => {
-      expect(getByTestId('alert')).toBeInTheDocument()
+      expect(getByRole('alert')).toHaveTextContent('Please try again')
     })
   })
 
@@ -285,6 +374,61 @@ describe('SignUpForm', () => {
     expect(getByText('google')).toBeInTheDocument()
     expect(getByText('fb')).toBeInTheDocument()
     expect(getByText('apple')).toBeInTheDocument()
+  })
+
+  describe('the social buttons read the configs, the optimized load is only an early value', () => {
+    const enabled = { google_login_enabled: { value: '1' }, facebook_login_enabled: { value: '1' }, apple_login_enabled: { value: '1' } }
+    const withApple = () => { configTuple[0].configs.apple_login_client_id = { value: 'apple-id' } }
+
+    it('with the optimized load off (no result), the buttons the configs enable show', () => {
+      const result = optimizationTuple[0].result
+      optimizationTuple[0].result = null
+      try {
+        setSocialLoginConfigs({ facebookFlag: enabled.facebook_login_enabled, googleFlag: enabled.google_login_enabled })
+        Object.assign(configTuple[0].configs, { apple_login_enabled: enabled.apple_login_enabled })
+        withApple()
+        signupUIPropsRef.current = { ...baseSignupUIProps, isCustomerMode: false }
+        const { getByText } = renderWithProviders(<SignUpForm />)
+        expect(getByText('google')).toBeInTheDocument()
+        expect(getByText('fb')).toBeInTheDocument()
+        expect(getByText('apple')).toBeInTheDocument()
+      } finally {
+        optimizationTuple[0].result = result
+      }
+    })
+
+    it('the optimized load is the early value while the configs do not have the setting yet', () => {
+      const previous = optimizationTuple[0].result.configs
+      optimizationTuple[0].result.configs = enabled
+      try {
+        setSocialLoginConfigs({})
+        delete configTuple[0].configs.apple_login_enabled
+        withApple()
+        signupUIPropsRef.current = { ...baseSignupUIProps, isCustomerMode: false }
+        const { getByText } = renderWithProviders(<SignUpForm />)
+        expect(getByText('google')).toBeInTheDocument()
+        expect(getByText('fb')).toBeInTheDocument()
+        expect(getByText('apple')).toBeInTheDocument()
+      } finally {
+        optimizationTuple[0].result.configs = previous
+      }
+    })
+
+    it('the configs win over the optimized load once they have the setting', () => {
+      const previous = optimizationTuple[0].result.configs
+      optimizationTuple[0].result.configs = enabled
+      try {
+        setSocialLoginConfigs({ facebookFlag: { value: '0' }, googleFlag: { value: '0' } })
+        withApple()
+        signupUIPropsRef.current = { ...baseSignupUIProps, isCustomerMode: false }
+        const { queryByText } = renderWithProviders(<SignUpForm />)
+        expect(queryByText('google')).not.toBeInTheDocument()
+        expect(queryByText('fb')).not.toBeInTheDocument()
+        expect(queryByText('apple')).not.toBeInTheDocument()
+      } finally {
+        optimizationTuple[0].result.configs = previous
+      }
+    })
   })
 
   it.each([

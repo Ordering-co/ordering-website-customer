@@ -2,7 +2,6 @@ import React from 'react'
 import { describe, expect, it } from 'vitest'
 import { cssFor, renderWith, themeWithValues } from './themeTestUtils'
 import { CartGroupDivider } from '../../components/CartContent/styles'
-import { TabsContainer } from '../../components/Wallets/styles'
 
 // border is the soft line (separators, card and container edges).
 // (The spots painted by a component of the theme, a card, a divider or an
@@ -24,9 +23,5 @@ describe('separators and card borders are of the border token', () => {
     const css = cssOf(Component)
     expect(css).toContain(SOFT)
     expect(css).not.toContain(STRONG)
-  })
-
-  it('the wallet tabs draw no line of their own (the Tabs primitive draws its bar)', () => {
-    expect(cssOf(TabsContainer)).toContain('border-bottom:none;')
   })
 })

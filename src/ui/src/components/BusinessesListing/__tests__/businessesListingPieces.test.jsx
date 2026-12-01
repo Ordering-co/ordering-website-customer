@@ -19,7 +19,7 @@ vi.mock('~ui/utils', () => ({
   priceList: []
 }))
 vi.mock('../layouts/OriginalBusinessesListing/OrdersSection', () => ({ OrdersSection: () => null }))
-vi.mock('~ui/src/components/SearchBar', () => ({ SearchBar: () => <input data-testid='search' /> }))
+vi.mock('~ui/src/components/SearchScreen', () => ({ SearchField: () => <input data-testid='search' /> }))
 vi.mock('~ui/src/components/BusinessTypes', () => ({ BusinessTypes: () => null }))
 vi.mock('~ui/src/components/BusinessTypeFilter', () => ({ BusinessTypeFilter: () => null }))
 vi.mock('~ui/src/components/MomentControl', () => ({ MomentControl: () => null }))

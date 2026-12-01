@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import loadable from '@loadable/component'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 // Base UI's dialog and drawer (~20 to 30 kB gzip) load on the first opening: a screen of the
-// entry chunk (App, the header, the selects) opens them, and they are not in it (implementation notes, implementation notes).
-const DialogOverlay = loadable(() => import('./overlays').then((m) => m.DialogOverlay))
-const SheetOverlay = loadable(() => import('./overlays').then((m) => m.SheetOverlay))
+// entry chunk (App, the header, the selects) opens them, and they are not in it .
+const DialogOverlay = loadable(() => lazyRetry(() => import('./overlays')).then((m) => m.DialogOverlay))
+const SheetOverlay = loadable(() => lazyRetry(() => import('./overlays')).then((m) => m.SheetOverlay))
 
 // nothing drawn, or loaded, until it first opens; then mounted, so it can leave with its motion
 const useOpened = (open) => {

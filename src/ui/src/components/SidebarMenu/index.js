@@ -11,6 +11,8 @@ import {
   MenuLinkIcon,
   MenuLinkText,
   TextInfo,
+  InvitePill,
+  InviteRow,
   CustomerInfo,
   SidebarOverlay,
   sidebarOverlayColor,
@@ -24,32 +26,36 @@ import { useLanguage } from '~components/contexts/LanguageContext'
 import { useSession } from '~components/contexts/SessionContext'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useSite } from '~components/contexts/SiteContext'
-import { isWalletEnabled as isWalletConfigEnabled } from '~components/utils/configHelpers'
+import { walletSettings } from '~/utils/walletSettings'
 import { useWindowSize } from '~ui/hooks/useWindowSize'
+import { isReferralProgramActive, useReferralProgram } from '~ui/src/components/ReferralDiscovery/useReferralProgram'
 import { LogoutButton } from '~ui/src/components/LogoutButton'
 import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
 import { LoginForm } from '~ui/src/components/LoginForm'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { ForgotPasswordForm } from '~ui/src/components/ForgotPasswordForm'
 import { useEnabledLanguages } from '../../hooks/useEnabledLanguages'
 import { useSavedCardsGateway } from '../SavedCards/useSavedCardsGateway'
 import { ConnectionStatusRow } from './ConnectionStatusRow'
+import { MenuToggle } from './MenuToggle'
+import { AppearanceToggle } from '~ui/src/components/AppearanceToggle'
 
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { Button } from '~ui/src/design-system/components/Button'
 import { HeaderIcon } from '~ui/src/components/Icon/headerGlyphs'
 import { SIDEBAR_MENU_ID } from '~ui/src/components/SidebarMenu/menuId'
 import { themeVisible } from '~/utils/themeVisibility'
-import { slotButtonOptions } from '~/utils/themeGroups'
 import { isFranchise as isFranchiseSite, isFullWebsite, menuPath } from '~/utils/siteSettings'
 import { isSingleStorePathname, shortStorePath, singleStoreSlug, themeStorePath } from '~/utils/singleStore'
-import { ComponentScope } from '~ui/src/styles/ComponentScope'
+import { HOME_STATE, homeBackTarget } from '~/utils/homeNavigation'
 
 // what takes the focus inside the panel (its close button is the first)
 const PANEL_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export const SidebarMenu = (props) => {
-  const { auth, isHideSignup, userCustomer, isCustomerMode, notificationState, logoHomeTarget } = props
+  const { auth, isHideSignup, userCustomer, isCustomerMode, notificationState, logoHomeTarget, withPageGutter = true } = props
   const [{ user }, { login }] = useSession()
   const [events] = useEvent()
   const [{ configs }] = useConfig()
@@ -58,9 +64,9 @@ export const SidebarMenu = (props) => {
   const { hasMultiple: hasMultipleLanguages } = useEnabledLanguages()
   const { isAvailable: savedCardsAvailable } = useSavedCardsGateway()
   const theme = useTheme()
-  // the toggle is the header's menu_toggle piece; the close inside the panel
-  // has no slot (an icon button of the theme's default look)
-  const toggleOptions = slotButtonOptions(theme, 'header', 'menu_toggle', { color: 'neutral', appearance: 'ghost', size: 'md' })
+  const { openAuth } = useAuthEntry()
+  const { conditions } = useReferralProgram()
+  const referralOn = isReferralProgramActive(conditions)
   const { width } = useWindowSize()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [modalIsOpen, setModalIsOpen] = useState(false)
@@ -91,17 +97,22 @@ export const SidebarMenu = (props) => {
   const websiteThemeBusinessSlug = singleStoreSlug(theme, settings)
   const isSingleStore = !!websiteThemeBusinessSlug
   const isFranchise = isFranchiseSite(theme, settings)
+  // A marketplace's Home goes to the home itself, asking to stay on it: with an address the logo sends the customer to
+  // the listing (logoHomeTarget), and Home would land on the same listing (implementation notes, src/utils/homeNavigation.js).
+  // Not a single store, a franchise's store or the kiosk (`homeBackTarget`), nor a store the logo goes to.
+  const keepsHomeOnHome = !!homeBackTarget(theme, settings, { singleStore: isSingleStore, franchise: isFranchise }) &&
+    logoHomeTarget?.page !== 'business'
   const homePath = isSingleStore
     ? themeStorePath(theme, site, websiteThemeBusinessSlug)
-    : logoHomeTarget?.page === 'search'
+    : logoHomeTarget?.page === 'search' && !keepsHomeOnHome
       ? '/search'
       : logoHomeTarget?.page === 'business'
         ? shortStorePath(logoHomeTarget.params.business_slug, { fullWebsite: isFullWebsite(theme) })
         : isFullWebsite(theme) ? menuPath(theme, settings) : '/home'
 
   const isProjectEnterpricePlan = configs?.plan_enterprise && configs?.plan_enterprise?.value
-  const isWalletEnabled = configs?.cash_wallet?.value && isWalletConfigEnabled(configs)
-  const isGiftCardDisabled = configs?.platform_store_giftcard_enabled?.value === '0' || configs?.platform_store_giftcard_enabled?.value === false
+  // the wallets are a feature of the plan (cash_wallet); each link follows its own setting (src/utils/walletSettings.js). Never in the kiosk.
+  const wallets = configs?.cash_wallet?.value && !settings?.use_kiosk ? walletSettings(configs) : walletSettings()
   const isPromotionsEnabled = configs?.advanced_offers_module?.value === '1' || configs?.advanced_offers_module?.value === true
   // the theme shows or hides Browse & Search (visibility menu.browse, like
   // the user popover). A single store has no listing to browse: never there.
@@ -127,17 +138,18 @@ export const SidebarMenu = (props) => {
   // a guest's Sign in and Sign up (menu.login, menu.signup)
   const showLogin = themeVisible(theme, 'menu.login')
   const showSignup = !isHideSignup && themeVisible(theme, 'menu.signup')
-  // Rewards: the wallets (cash, loyalty points, gift cards) and the offers.
-  // Each wallet has its key: menu.wallet the cash wallet, menu.loyalty_points,
-  // menu.gift_cards
-  const showWallets = isWalletEnabled && themeVisible(theme, 'menu.wallet')
-  const showLoyaltyPoints = isWalletEnabled && themeVisible(theme, 'menu.loyalty_points')
-  const showGiftCards = isWalletEnabled && !isGiftCardDisabled && themeVisible(theme, 'menu.gift_cards')
+  // Rewards: the wallet (cash, loyalty points and gift cards, one page: /wallets) and the offers.
+  // The wallet is one link: it is there when the project has one of the three
+  // and the theme shows one of their keys (menu.wallet the cash wallet,
+  // menu.loyalty_points, menu.gift_cards)
+  const showWallets = (wallets.cash && themeVisible(theme, 'menu.wallet')) ||
+    (wallets.points && themeVisible(theme, 'menu.loyalty_points')) ||
+    (wallets.giftCards && themeVisible(theme, 'menu.gift_cards'))
   // the user's loyalty level, a link to the points wallet that shows it
   // (menu.loyalty_levels, off by default)
-  const showLoyaltyLevels = isWalletEnabled && themeVisible(theme, 'menu.loyalty_levels')
+  const showLoyaltyLevels = wallets.points && themeVisible(theme, 'menu.loyalty_levels')
   const showOffers = isPromotionsEnabled && !hidePromotions
-  const showRewards = showWallets || showLoyaltyPoints || showLoyaltyLevels || showGiftCards || showOffers
+  const showRewards = showWallets || showLoyaltyLevels || showOffers
   // the socket's state, a row of Information (visibility connection_status)
   const showConnection = themeVisible(theme, 'connection_status')
   const showAccount = showStudents || showAddresses || showCards || !hideMessages || showLanguage || showNotifications
@@ -164,6 +176,8 @@ export const SidebarMenu = (props) => {
   }
 
   const handleOpenLoginSignUp = (index) => {
+    // the access page when the theme uses it; else the window
+    if (openAuth(index)) return
     setModalPageToShow(index)
     setModalIsOpen(true)
   }
@@ -184,7 +198,7 @@ export const SidebarMenu = (props) => {
       handleGoToPage(e, { page: 'business', params: { business_slug: websiteThemeBusinessSlug } })
       return
     }
-    handleGoToPage(e, logoHomeTarget || { page: 'home' })
+    handleGoToPage(e, keepsHomeOnHome ? { page: 'home', state: HOME_STATE } : (logoHomeTarget || { page: 'home' }))
   }
 
   const actionSidebar = (value) => {
@@ -218,7 +232,8 @@ export const SidebarMenu = (props) => {
 
   const keepFocusInPanel = (event) => {
     if (event.key !== 'Tab') return
-    const options = Array.from(event.currentTarget.querySelectorAll(PANEL_FOCUSABLE))
+    // only what Tab reaches: a radio group keeps its other radios (and its hidden inputs) at tabindex -1
+    const options = Array.from(event.currentTarget.querySelectorAll(PANEL_FOCUSABLE)).filter((el) => el.tabIndex >= 0)
     const [first, last] = [options[0], options[options.length - 1]]
     if (!first) return
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
@@ -282,24 +297,10 @@ export const SidebarMenu = (props) => {
 
   const hasCustomerName = !!(userCustomer?.name || userCustomer?.lastname)
   const isWalletsPage = window.location.pathname === '/wallets'
-  const walletSearchParam = new URLSearchParams(window.location.search).get('wallet')
-  const currentWallet = isWalletsPage ? (walletSearchParam || 'cash') : null
 
   return (
-    <Container $auth={auth} ref={containerRef}>
-      <ComponentScope group='header'>
-        <Button
-          {...toggleOptions}
-          shape='icon'
-          ref={toggleRef}
-          aria-label={t('OPEN_SIDEBAR_MENU', 'Open menu')}
-          aria-expanded={isMenuOpen}
-          aria-controls={SIDEBAR_MENU_ID}
-          onClick={() => actionSidebar(true)}
-        >
-          <HeaderIcon name='menuBars' />
-        </Button>
-      </ComponentScope>
+    <Container $withPageGutter={withPageGutter} ref={containerRef}>
+      <MenuToggle ref={toggleRef} open={isMenuOpen} onClick={() => actionSidebar(true)} />
       {/* The panel and its overlay hang from document.body: the header is a
           stacking context (HEADER_LAYER, sticky), and inside it the panel's
           20500 would sit under the modals and the cookie banner. */}
@@ -439,6 +440,27 @@ export const SidebarMenu = (props) => {
                   </WrappContent>
                 </MenuLink>
               )}
+              {!isCustomerMode && referralOn && (
+                <MenuLink
+                  aria-current={currentPage(window.location.pathname === '/profile/invite')}
+                  onClick={(e) => handleGoToPage(e, { page: 'invite' })}
+                  href='/profile/invite'
+                >
+                  <WrappContent>
+                    <MenuLinkIcon active={window.location.pathname === '/profile/invite'}>
+                      <Icon name="giftOutline" />
+                    </MenuLinkIcon>
+                    <MenuLinkText>
+                      <InviteRow>
+                        <TextInfo active={window.location.pathname === '/profile/invite'}>
+                          {t('INVITE_AND_EARN', 'Invite and earn')}
+                        </TextInfo>
+                        <InvitePill>{t('GIVE_AND_GET', 'Give & Get')}</InvitePill>
+                      </InviteRow>
+                    </MenuLinkText>
+                  </WrappContent>
+                </MenuLink>
+              )}
               {!hideProfile && (
                 <MenuLink
                   aria-current={currentPage(isProfileView('account'))}
@@ -465,43 +487,21 @@ export const SidebarMenu = (props) => {
               {showTitles && showRewards && <h3>{t('REWARDS', 'Rewards')}</h3>}
               {showWallets && (
                 <MenuLink
-                  aria-current={currentPage(currentWallet === 'cash')}
-                  onClick={(e) => handleGoToPage(e, { page: 'wallets', search: '?wallet=cash' })}
-                  href='/wallets?wallet=cash'
+                  aria-current={currentPage(isWalletsPage)}
+                  onClick={(e) => handleGoToPage(e, { page: 'wallets' })}
+                  href='/wallets'
                 >
                   <WrappContent>
                     <MenuLinkIcon
-                      active={currentWallet === 'cash'}
+                      active={isWalletsPage}
                     >
-                      <Icon name="dollarCircle" />
+                      <Icon name="wallet" />
                     </MenuLinkIcon>
                     <MenuLinkText>
                       <TextInfo
-                        active={currentWallet === 'cash'}
+                        active={isWalletsPage}
                       >
-                        {t('CASH_WALLET', 'Cash wallet')}
-                      </TextInfo>
-                    </MenuLinkText>
-                  </WrappContent>
-                </MenuLink>
-              )}
-              {showLoyaltyPoints && (
-                <MenuLink
-                  aria-current={currentPage(currentWallet === 'credit_point')}
-                  onClick={(e) => handleGoToPage(e, { page: 'wallets', search: '?wallet=credit_point' })}
-                  href='/wallets?wallet=credit_point'
-                >
-                  <WrappContent>
-                    <MenuLinkIcon
-                      active={currentWallet === 'credit_point'}
-                    >
-                      <Icon name="book" />
-                    </MenuLinkIcon>
-                    <MenuLinkText>
-                      <TextInfo
-                        active={currentWallet === 'credit_point'}
-                      >
-                        {t('LOYALTY_POINTS', 'Loyalty points')}
+                        {t('WALLET', 'Wallet')}
                       </TextInfo>
                     </MenuLinkText>
                   </WrappContent>
@@ -525,28 +525,6 @@ export const SidebarMenu = (props) => {
                           {user.loyalty_level.name}
                         </TextInfo>
                       )}
-                    </MenuLinkText>
-                  </WrappContent>
-                </MenuLink>
-              )}
-              {showGiftCards && (
-                <MenuLink
-                  aria-current={currentPage(currentWallet === 'gift_card')}
-                  onClick={(e) => handleGoToPage(e, { page: 'wallets', search: '?wallet=gift_card' })}
-                  href='/wallets?wallet=gift_card'
-                >
-                  <WrappContent>
-                    <MenuLinkIcon
-                      active={currentWallet === 'gift_card'}
-                    >
-                      <Icon name="giftOutline" />
-                    </MenuLinkIcon>
-                    <MenuLinkText>
-                      <TextInfo
-                        active={currentWallet === 'gift_card'}
-                      >
-                        {t('GIFT_CARDS', 'Gift cards')}
-                      </TextInfo>
                     </MenuLinkText>
                   </WrappContent>
                 </MenuLink>
@@ -821,18 +799,18 @@ export const SidebarMenu = (props) => {
               )}
             </>
           )}
+          <AppearanceToggle />
         </SidebarContent>
         </>,
         document.body
       )}
       {modalIsOpen && !auth && (
         <DialogOverlay
-          legacyMaxWidth
           data-doc-section='sidebar-authentication-dialog'
           open={modalIsOpen}
           finalFocus={toggleRef}
           onClose={() => closeModal()}
-          width='50%'
+          width={AUTH_WINDOW_WIDTH}
         >
           {modalPageToShow === 'login' && (
             <LoginForm

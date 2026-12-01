@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { sampleOrder, pastOrder, activeOrder } from '../../__tests__/helpers/ordersTestMocks'
 import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
-import { MyOrders } from '../index'
+import { ClassicOrders as MyOrders } from '../layouts/ClassicOrders'
+import { PreviouslyOrdered } from '../layouts/PreviouslyOrdered'
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
 
 // /profile/orders as the theme lays it out (pages.orders): its tabs and its
@@ -83,17 +84,17 @@ const renderPage = (theme) => {
     page,
     groups: Array.from(document.querySelectorAll('[data-doc-section="order-history-group-title"]')).map((title) => title.getAttribute('data-doc-group')),
     titles: Array.from(document.querySelectorAll('[data-doc-section="order-history-group-title"]')),
-    tabs: document.querySelector('[data-slot=tabs-navigation]')
+    tabs: document.querySelector('[role=tablist]')
   }
 }
 
-// The children of the page that are the band between groups: an empty div right before or after a group's title
-const dividers = (page) => Array.from(page.children).filter((el) => el.tagName === 'DIV' && !el.children.length && !el.textContent && !el.getAttribute('data-doc-section') && !el.className.includes('category'))
+// The children of the page's orders panel that are the band between groups: an empty div right before or after a group's title
+const dividers = (page) => Array.from((page.querySelector('[data-slot=tabs-content]') ?? page).children).filter((el) => el.tagName === 'DIV' && !el.children.length && !el.textContent && !el.getAttribute('data-doc-section') && !el.className.includes('category'))
 
 describe('/profile/orders: sections of the theme (pages.orders)', () => {
-  it('the schema defaults: tabs, then upcoming, active, the band and past', () => {
+  it('the schema defaults: upcoming, active, the band and past (one thing to show: no tabs)', () => {
     const { groups, tabs, page } = renderPage(themeWithValues())
-    expect(tabs).not.toBeNull()
+    expect(tabs).toBeNull()
     expect(groups).toEqual(['upcoming', 'active', 'past'])
     // the band right before the past orders' title
     const past = page.querySelector('[data-doc-group="past"]')
@@ -128,8 +129,8 @@ describe('/profile/orders: sections of the theme (pages.orders)', () => {
     expect(mounted).not.toContain('pre')
     expect(mounted).not.toContain('past')
     expect(titles.map((title) => title.textContent)).toEqual(['Active'])
-    // loaded: the tabs (not their skeleton), no band without the past orders
-    expect(tabs).not.toBeNull()
+    // loaded, no band without the past orders
+    expect(tabs).toBeNull()
     expect(dividers(page)).toHaveLength(0)
   })
 
@@ -146,25 +147,17 @@ describe('/profile/orders: sections of the theme (pages.orders)', () => {
     expect(view.titles).toHaveLength(3)
   })
 
+  it('the stores and the products are not tabs of the page: the keys of the old tabs change nothing here', () => {
+    const tabsOf = (view) => Array.from(view.container.querySelectorAll('[data-doc-control="order-history-tab"]'))
+    expect(tabsOf(renderPage(themeWithValues()))).toHaveLength(0)
+    expect(tabsOf(renderPage(themeWithValues((values) => { values.visibility['orders.business_tab'] = false; return values })))).toHaveLength(0)
+  })
+
   it('every group hidden, the page\'s empty state', () => {
     const view = renderPage(withSections([['upcoming_orders', false], ['active_orders', false], ['past_orders', false]]))
     expect(mounted).toHaveLength(0)
     expect(view.getByText('You don\'t have any orders')).toBeInTheDocument()
   })
-
-  it('each tab follows its own key (orders.business_tab / orders.products_tab), no key hides both', () => {
-    const tabsOf = (view) => Array.from(view.container.querySelectorAll('[data-doc-control="order-history-tab"]')).map((tab) => tab.getAttribute('data-doc-tab'))
-    expect(tabsOf(renderPage(themeWithValues()))).toEqual(['orders', 'business', 'products'])
-    const noBusiness = renderPage(themeWithValues((values) => { values.visibility['orders.business_tab'] = false; return values }))
-    expect(tabsOf(noBusiness)).toEqual(['orders', 'products'])
-    const neither = renderPage(themeWithValues((values) => {
-      values.visibility['orders.business_tab'] = false
-      values.visibility['orders.products_tab'] = false
-      return values
-    }))
-    expect(tabsOf(neither)).toEqual(['orders'])
-  })
-
 })
 
 describe('/profile/orders: components.orders_page', () => {
@@ -203,15 +196,12 @@ describe('/profile/orders: components.orders_page', () => {
     expect(band).toHaveStyle({ marginTop: `${SPACE.xl}px`, marginBottom: `${SPACE.xl}px` })
   })
 
-  it('the tabs and load more of its slots', () => {
+  it('the load more of its slot', () => {
     const theme = withSections([], (values) => {
-      values.components.orders_page.slots.tabs = { component: 'tabs', size: 'lg', variant: 'underline' }
       values.components.orders_page.slots.load_more = { component: 'button', size: 'sm', appearance: 'solid', color: 'secondary', shape: null }
       return values
     })
     renderPage(theme)
-    // the bar of the slot's size
-    expect(document.querySelector('[data-slot=tabs-navigation]').style.getPropertyValue('--ui-tabs-height')).toBe(`${theme.values.components.tabs.sizes.lg.height}px`)
     const loadMore = document.querySelector('[data-doc-control="order-history-load-more"]')
     // a base Button: the slot reaches it as its --ui-button-* variables (jsdom does not compile its classes)
     expect(loadMore).toHaveAttribute('data-slot', 'button')
@@ -225,7 +215,7 @@ describe('"Previously ordered" in the search (hideOrders): the tabs\' keys', () 
   const renderEmbedded = (theme) => {
     tabContent.length = 0
     return renderWithProviders(
-      <MyOrders hideOrders isFromBusinessListingSearch onRedirectPage={vi.fn()} onProductRedirect={vi.fn()} businessesSearchList={{ loading: false, result: [] }} />,
+      <PreviouslyOrdered hideOrders isFromBusinessListingSearch onRedirectPage={vi.fn()} onProductRedirect={vi.fn()} businessesSearchList={{ loading: false, result: [] }} />,
       { theme }
     )
   }

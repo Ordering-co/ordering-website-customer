@@ -6,14 +6,16 @@ import { useToast, ToastType } from '~components/contexts/ToastContext'
 /**
  * Hook to mangage Recaptcha version
  * @param {boolean} enableRecaptcha
+ * @param {{ type: string, site_key: string }} [challenge] Site form challenge configuration
  */
-export const useRecaptcha = (enableRecaptcha) => {
+export const useRecaptcha = (enableRecaptcha, challenge) => {
   const [{ configs }] = useConfig()
   const [reCaptchaConfig, setRecaptchaConfig] = useState({ version: 'v3', siteKey: '' })
   const [, { showToast }] = useToast()
   const [, t] = useLanguage()
 
   useEffect(() => {
+    if (challenge) return
     if (configs && Object.keys(configs).length > 0 && enableRecaptcha && reCaptchaConfig?.siteKey === '') {
       if (configs?.security_recaptcha_type?.value === 'v3' &&
         configs?.security_recaptcha_score_v3?.value > 0 &&
@@ -36,7 +38,7 @@ export const useRecaptcha = (enableRecaptcha) => {
       }
       showToast(ToastType.Error, t('CONFIG_DOESNOT_RECAPTCHA_KEY', 'the config doesn\'t have recaptcha site key'))
     }
-  }, [configs, enableRecaptcha])
+  }, [configs, enableRecaptcha, challenge])
 
-  return [reCaptchaConfig]
+  return [challenge ? { version: challenge.type, siteKey: challenge.site_key } : reCaptchaConfig]
 }

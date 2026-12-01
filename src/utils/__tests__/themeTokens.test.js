@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { rebuildTheme, themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
-import { accordionChevronCss, blockStill, cardHoverCss, buttonStill, headingText, headingsCss, themeBorderStyle, themeBorderWidth, themeControlHeight, themeDropShadow, themeFontFamily, themeIconSize, themeRadius, themeShadow, themeShadowDown, themeShadowUp, themeOpacity, themePart, themePartText, themeMedia, themeSize, themeText, themeTextParts, themeTextStyle, themeValue, themeSpace, chipCss, themeImage, businessLogoPlaceholder } from '../themeTokens'
+import { accordionChevronCss, blockStill, cardHoverCss, buttonStill, headingText, headingsCss, themeBorderStyle, themeBorderWidth, themeControlHeight, themeDropShadow, themeFontFamily, themeIconSize, radiusBelowPill, themeRadius, themeShadow, themeShadowDown, themeShadowUp, themeOpacity, themePart, themePartText, themeMedia, themeSize, themeText, themeTextParts, themeTextStyle, themeValue, themeSpace, chipCss, themeImage, businessLogoPlaceholder } from '../themeTokens'
 
 const SHADOW_LG = { x: 0, y: 4, blur: 12, spread: 0, color: '#000000', opacity: 0.15, elevation: 6 }
 
@@ -38,6 +38,19 @@ describe('themeShadow / themeDropShadow', () => {
 
   it('drop-shadow drops the spread', () => {
     expect(themeDropShadow(withShadowSize('sm'), 'lg')).toBe('drop-shadow(0px 1px 4px rgba(0,0,0,0.1))')
+  })
+})
+
+describe('radiusBelowPill', () => {
+  const withCardRadius = (radius) => rebuildTheme(theme, (values) => { values.components.card.base.radius = radius })
+
+  it('cuts the pill (tokens.radius.full) to the limit and leaves any other radius as it is, even a big one', () => {
+    const pill = withCardRadius(9999)
+    expect(radiusBelowPill(pill, themeRadius(pill, 'lg', 'card'), '20px')).toBe('min(9999px, 20px)')
+    const xxl = withCardRadius(30)
+    expect(themeRadius(xxl, 'lg', 'card')).toBe('30px')
+    expect(radiusBelowPill(xxl, themeRadius(xxl, 'lg', 'card'), '20px')).toBe('30px')
+    expect(radiusBelowPill(theme, themeRadius(theme, 'lg', 'card'), '20px')).toBe('12px')
   })
 })
 

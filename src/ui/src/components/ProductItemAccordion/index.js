@@ -154,7 +154,7 @@ const ProductItemAccordionUI = (props) => {
 
   const getFormattedSubOptionName = ({ quantity, name, position, price }) => {
     const pos = position ? `(${position})` : ''
-    return `${quantity} x ${name} ${pos} +${price}`
+    return `${quantity} x ${name} ${pos}${price == null ? '' : ` +${price}`}`
   }
 
   // the line a product add just touched (the cart beside the menu): kept in view, as it may be below the panel's fold
@@ -272,7 +272,7 @@ const ProductItemAccordionUI = (props) => {
                       </div>
                       {(!isCheckout && !isOrderDetails) && windowSize.width <= 410 && (
                         <span>
-                          <p>{parsePrice(product.total || product.price)}</p>
+                          {!props.hidePrice && <p>{parsePrice(product.total || product.price)}</p>}
                           {isCartProduct && !isCartPending && (
                             <div>
                               {onEditProduct && !isDisabledEdit && (
@@ -300,9 +300,7 @@ const ProductItemAccordionUI = (props) => {
                 {!product?.calendar_event && product.name}
               </ItemName>
               <ProductPrice className='prod-price' hideQuantitySelector={hideQuantitySelector}>
-                <span>
-                  {parsePrice(product.total || product.price)}
-                </span>
+                {!props.hidePrice && <span>{parsePrice(product.total || product.price)}</span>}
                 {updatingRing(false)}
               </ProductPrice>
               <ProductActions hideQuantitySelector={hideQuantitySelector}>
@@ -348,7 +346,7 @@ const ProductItemAccordionUI = (props) => {
               order's products (confirmation, details) carry no `valid`, and
               show it at every width (their row has no other price), the
               checkout's rows too (the name ends in … beside it) */}
-          {!hideQuantitySelector && (product?.valid || !isCartProduct) && (
+          {!props.hidePrice && !hideQuantitySelector && (product?.valid || !isCartProduct) && (
             <>
               {(windowSize.width > 410 || isOrderDetails || isCheckout) && (
                 <ProductPriceSection>
@@ -521,7 +519,7 @@ const ProductItemAccordionUI = (props) => {
                                 quantity: suboption.quantity,
                                 name: suboption.name,
                                 position: (suboption?.position !== 'whole') ? t(suboption.position.toUpperCase(), suboption.position) : '',
-                                price: (['left', 'right'].includes(suboption.position)) ? parsePrice(suboption.half_price ?? suboption.price) : parsePrice(suboption.price)
+                                price: props.hidePrice ? null : parsePrice(['left', 'right'].includes(suboption.position) ? suboption.half_price ?? suboption.price : suboption.price)
                               })}
                             </span>
                           </li>

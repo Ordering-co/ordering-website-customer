@@ -1,13 +1,7 @@
-import React, { useState } from 'react'
+import React from 'react'
 
 import { useLanguage } from '~components/contexts/LanguageContext'
-import { useSession } from '~components/contexts/SessionContext'
 import { useUtils } from '~components/contexts/UtilsContext'
-import { SingleProductCard as FavoriteController } from '~components/components/SingleProductCard'
-import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
-import { LoginForm } from '~ui/src/components/LoginForm'
-import { SignUpForm } from '~ui/src/components/SignUpForm'
-import { ForgotPasswordForm } from '~ui/src/components/ForgotPasswordForm'
 import { Button } from '~ui/src/design-system/components/Button'
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { themeImage } from '~/utils/themeTokens'
@@ -17,8 +11,9 @@ import Skeleton from 'react-loading-skeleton'
 
 import { CardLink } from '~ui/src/styles/Card'
 import { usePhotoWithFallback } from '~ui/src/components/Image/useImageLoad'
+import { useMenuPrice } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
-import { AddSlot, FavoriteSlot, ProductCard, ProductPhoto, ProductPrice, ProductRow, ProductTile, SoldOutTag } from './storeMenuStyles'
+import { AddSlot, ProductCard, ProductPhoto, ProductPrice, ProductRow, ProductTile, SoldOutTag } from './storeMenuStyles'
 
 const isSoldOut = (product) => !!(product?.inventoried && !product?.quantity)
 
@@ -73,6 +68,8 @@ const StorePhoto = ({ image, fallbackImage, children, ...rest }) => {
 const useProductParts = (product) => {
   const theme = useTheme()
   const [{ parsePrice, optimizeImage }] = useUtils()
+  const [, t] = useLanguage()
+  const menuPrice = useMenuPrice(parsePrice, t)
   const hideImage = themeHidden(theme, 'product.image') || (!product?.images && themeHidden(theme, 'product.dummy_image'))
   const placeholder = !themeHidden(theme, 'product.dummy_image') && themeImage(theme, 'placeholder.product')
   const showOffer = !themeHidden(theme, 'product.offer_price') && !!(product?.offer_price && product?.in_offer)
@@ -81,8 +78,8 @@ const useProductParts = (product) => {
     image: !hideImage && optimizeImage(product?.images || placeholder || '', 'h_200,c_limit'),
     // the theme's placeholder, for a photo that fails (already `image` when the product has no photo)
     fallbackImage: !hideImage && placeholder ? optimizeImage(placeholder, 'h_200,c_limit') : undefined,
-    price: product?.price ? parsePrice(product.price) : '',
-    offerPrice: showOffer ? parsePrice(product.offer_price) : null,
+    price: product?.price ? menuPrice(product.price) : '',
+    offerPrice: showOffer ? menuPrice(product.offer_price) : null,
     showDescription: !themeHidden(theme, 'product.description') && !!product?.description
   }
 }
@@ -143,63 +140,13 @@ export const StoreProductTile = ({ product, currentCart, onProductClick, onProdu
   )
 }
 
-// The heart of a product: the store's favorite (the card's controller does the request); a visitor without a
-// session is asked to log in first, as on the store's own favorite.
-const FavoriteUI = ({ product, handleFavoriteProduct }) => {
+/**
+ * A product as a card (the classic): name, description and price, the photo at the end with the "+". No heart on the card: in the four
+ * designs the store's favorite is the heart beside its name and a product's is the one of its detail (a card with a heart on each of
+ * them painted a pattern the other three do not have).
+ */
+export const StoreProductCard = ({ product, currentCart, onProductClick, onProductAdd }) => {
   const [, t] = useLanguage()
-  const [{ auth }, { login }] = useSession()
-  const [page, setPage] = useState(null)
-  const link = (to, label) => <a href='#' onClick={(event) => { event.preventDefault(); setPage(to) }}>{label}</a>
-  return (
-    <>
-      <Button
-        favorite
-        size='sm'
-        aria-label={t('FAVORITE', 'Favorite')}
-        aria-pressed={!!product?.favorite}
-        data-doc-control='business-product-favorite'
-        onClick={() => auth ? handleFavoriteProduct(!product?.favorite) : setPage('login')}
-      >
-        <Icon name={product?.favorite ? 'heartFilled' : 'heartOutline'} />
-      </Button>
-      {page && (
-        <DialogOverlay legacyMaxWidth open onClose={() => setPage(null)} width='50%'>
-          {page === 'login' && (
-            <LoginForm
-              handleSuccessLogin={(user) => user && setPage(null)}
-              elementLinkToSignup={link('signup', t('CREATE_ACCOUNT', 'Create account'))}
-              elementLinkToForgotPassword={link('forgotpassword', t('RESET_PASSWORD', 'Reset Password'))}
-              useLoginByCellphone
-              isPopup
-            />
-          )}
-          {page === 'signup' && (
-            <SignUpForm
-              elementLinkToLogin={link('login', t('LOGIN', 'Login'))}
-              useLoginByCellphone
-              useChekoutFileds
-              handleSuccessSignup={(user) => login({ user, token: user?.session?.access_token })}
-              isPopup
-              closeModal={() => setPage(null)}
-            />
-          )}
-          {page === 'forgotpassword' && (
-            <ForgotPasswordForm elementLinkToLogin={link('login', t('LOGIN', 'Login'))} isPopup />
-          )}
-        </DialogOverlay>
-      )}
-    </>
-  )
-}
-
-export const StoreProductFavorite = ({ product, handleUpdateProducts }) => (
-  <FavoriteController product={product} handleUpdateProducts={handleUpdateProducts} UIComponent={FavoriteUI} />
-)
-
-/** A product as a card (the classic): name, description and price with its heart, the photo at the end with the "+". */
-export const StoreProductCard = ({ product, currentCart, onProductClick, onProductAdd, handleUpdateProducts }) => {
-  const [, t] = useLanguage()
-  const theme = useTheme()
   const { image, fallbackImage, hideImage, price, offerPrice, showDescription } = useProductParts(product)
   const soldOut = isSoldOut(product)
   return (
@@ -209,7 +156,6 @@ export const StoreProductCard = ({ product, currentCart, onProductClick, onProdu
         {showDescription && <p className='description'>{product.description}</p>}
         <div className='bottom'>
           <Price price={price} offerPrice={offerPrice} />
-          {!themeHidden(theme, 'product.favorite') && <FavoriteSlot><StoreProductFavorite product={product} handleUpdateProducts={handleUpdateProducts} /></FavoriteSlot>}
         </div>
       </div>
       {!hideImage && (

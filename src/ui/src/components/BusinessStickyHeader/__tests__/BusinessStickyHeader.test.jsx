@@ -175,7 +175,7 @@ describe('BusinessStickyHeader', () => {
 
     it('without a logo (brand kind "name"), the name as text — exactly as today, no aria-label on the bar either', () => {
       const { container } = renderBar(
-        <BusinessStickyHeader name='Demo Store' brand={{ kind: 'name', name: 'Nabe & Don' }} />
+        <BusinessStickyHeader name='Demo Store' brand={{ kind: 'name', name: 'Demo Kitchen' }} />
       )
       const bar = container.querySelector('#business_name_bar')
       expect(bar.querySelector('img')).toBeNull()
@@ -326,7 +326,7 @@ describe('BusinessStickyHeader — with a fixed header', () => {
     expect(slot).toBeEmptyDOMElement()
   })
 
-  it('without the page\'s way back, no arrow; a single store\'s logo in place of the name', () => {
+  it('without the page\'s way back, no arrow; a single store\'s name, not a second logo (the header row keeps its own, implementation notes)', () => {
     stub()
     const plain = page()
     behind(true)
@@ -336,8 +336,28 @@ describe('BusinessStickyHeader — with a fixed header', () => {
     document.querySelectorAll('[data-app-header]').forEach((node) => node.remove())
     const branded = page({ brand: { kind: 'store', logoSrc: 'https://cdn.test/store.png' } })
     behind(true)
-    expect(branded.slot.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/store.png')
-    expect(branded.slot.querySelector('p')).toBeNull()
+    expect(branded.slot.querySelector('img')).toBeNull()
+    expect(branded.slot.querySelector('p')).toHaveTextContent('Demo Store')
+  })
+
+  it("the title is marked, and not painted when the header's logo is only that name (case and spaces aside); the arrow stays ", () => {
+    stub()
+    const first = page({ onBack: vi.fn() })
+    behind(true)
+    expect(first.slot.querySelector('p')).toHaveAttribute('data-store-title')
+    first.unmount()
+    document.querySelectorAll('[data-app-header]').forEach((node) => node.remove())
+    const same = page({ onBack: vi.fn() })
+    same.logo.setAttribute('data-header-logo-text', '  demo STORE ')
+    behind(true)
+    expect(same.slot.querySelector('p')).toBeNull()
+    expect(same.slot.querySelector('a')).not.toBeNull()
+    same.unmount()
+    document.querySelectorAll('[data-app-header]').forEach((node) => node.remove())
+    const other = page()
+    other.logo.setAttribute('data-header-logo-text', 'Demo Kitchen')
+    behind(true)
+    expect(other.slot.querySelector('p')).toHaveTextContent('Demo Store')
   })
 
   it('a name below the viewport is not behind the header', () => {

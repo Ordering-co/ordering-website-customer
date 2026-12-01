@@ -2,7 +2,7 @@ import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
-import { landingSectionsWithData, resetStoreLandingCache, seedStoreLanding, useStoreLanding } from '../useStoreLanding'
+import { galleryPhotos, landingSectionsWithData, resetStoreLandingCache, seedStoreLanding, useStoreLanding } from '../useStoreLanding'
 import { api, business, landingFetch, products, reviews as reviewsList, urlsOf } from './landingFixtures'
 
 vi.mock('~components/contexts/ApiContext', async () => {
@@ -42,8 +42,8 @@ describe('useStoreLanding', () => {
 
     expect(result.current.business.data).toMatchObject({ id: 5, name: 'Casa Lupita' })
     expect(result.current.featured.data).toEqual([
-      { id: 1, name: 'Birria Tacos', price: 14.99, image: 'https://img.test/p1.jpg', slug: 'birria', category_id: 3 },
-      { id: 3, name: 'Horchata', price: 4.5, image: null, slug: 'horchata', category_id: 4 }
+      { id: 1, name: 'Birria Tacos', description: null, price: 14.99, image: 'https://img.test/p1.jpg', slug: 'birria', category_id: 3 },
+      { id: 3, name: 'Horchata', description: null, price: 4.5, image: null, slug: 'horchata', category_id: 4 }
     ])
     expect(result.current.services.data).toEqual({
       delivery: { enabled: true, time: 30 },
@@ -53,10 +53,10 @@ describe('useStoreLanding', () => {
     expect(result.current.reviews.data).toMatchObject({ average: 4.8, count: 212 })
 
     const [businessUrl] = urlsOf(global.fetch, 'casa-lupita')
-    expect(businessUrl).toContain('/business/casa-lupita?params=id,name,slug,logo,header,description,about,address')
+    expect(businessUrl).toContain('/business/casa-lupita?params=id,name,slug,logo,logo_dark,header,description,about,address')
     expect(businessUrl).toContain('timezone')
     expect(urlsOf(global.fetch, '/menus')[0]).toContain('/business/5/menus?params=delivery,pickup,eatin,enabled')
-    expect(urlsOf(global.fetch, '/products')[0]).toContain('/business/5/products?type=1&params=')
+    expect(urlsOf(global.fetch, '/products')[0]).toContain('/business/5/products?type=1&version=v2&params=')
     expect(urlsOf(global.fetch, '/reviews')[0]).toContain('orderBy=-created_at&page=1&page_size=20')
     expect(global.fetch.mock.calls[0][1].headers['X-App-X']).toBe('marketplace-test')
   })
@@ -108,8 +108,9 @@ describe('useStoreLanding', () => {
     const { result } = renderHook(() => useStoreLanding(5))
     await settled(result)
     const { recent } = result.current.reviews.data
-    expect(recent.map((review) => review.author)).toEqual(['Laura S.', 'Daniel C.', 'Ana'])
-    expect(recent).toHaveLength(3) // the 2-star, the blank comment and the fourth good one are left out
+    expect(recent.map((review) => review.author)).toEqual(['Laura S.', 'Ana', 'Laura S.'])
+    // the best: the most stars, then the newest; the 2-star, the blank comment, the 4-star and the fourth 5-star are left out
+    expect(recent).toHaveLength(3)
     for (const review of recent) {
       expect(Object.keys(review).sort()).toEqual(['author', 'comment', 'createdAt', 'id', 'rating'])
     }
@@ -142,6 +143,19 @@ describe('useStoreLanding', () => {
     expect(result.current.featured.data).toHaveLength(8)
   })
 
+  it('featured.auto: false when the store flagged the dishes, true when the page picked them, never in the data', async () => {
+    const flagged = renderHook(() => useStoreLanding(5, ['featured']))
+    await waitFor(() => expect(flagged.result.current.featured.data).toHaveLength(2))
+    expect(flagged.result.current.featured.auto).toBe(false)
+    expect(flagged.result.current.featured.data).toEqual(expect.not.objectContaining({ auto: expect.anything() }))
+
+    resetStoreLandingCache()
+    global.fetch = landingFetch({ products: products.map((product) => ({ ...product, featured: false, images: product.images || 'https://img.test/x.jpg' })) })
+    const picked = renderHook(() => useStoreLanding(5, ['featured']))
+    await waitFor(() => expect(picked.result.current.featured.data?.length).toBeGreaterThan(0))
+    expect(picked.result.current.featured.auto).toBe(true)
+  })
+
   it('only the resources the caller names are requested (the business always)', async () => {
     const { result } = renderHook(() => useStoreLanding(5, ['featured']))
     await waitFor(() => expect(result.current.featured.data).toHaveLength(2))
@@ -149,6 +163,20 @@ describe('useStoreLanding', () => {
     expect(result.current.reviews).toMatchObject({ data: null, loading: false })
     expect(urlsOf(global.fetch, '/menus')).toHaveLength(0)
     expect(urlsOf(global.fetch, '/reviews')).toHaveLength(0)
+  })
+
+  it('menu and deals are read only by a caller that names them', async () => {
+    const all = renderHook(() => useStoreLanding(5))
+    await settled(all.result)
+    expect(all.result.current.menu).toMatchObject({ data: null, loading: false })
+    expect(all.result.current.deals).toMatchObject({ data: null, loading: false })
+    expect(urlsOf(global.fetch, '/categories')).toHaveLength(0)
+
+    const { result } = renderHook(() => useStoreLanding(5, ['menu', 'deals']))
+    await waitFor(() => expect(result.current.menu.loading || result.current.deals.loading).toBe(false))
+    expect(Array.isArray(result.current.menu.data)).toBe(true)
+    expect(Array.isArray(result.current.deals.data)).toBe(true)
+    expect(urlsOf(global.fetch, '/categories').length).toBeGreaterThan(0)
   })
 
   it('featured: an order type that fails is skipped like an empty one; an error only when all fail', async () => {
@@ -276,6 +304,14 @@ describe('landingSectionsWithData', () => {
     expect([...landingSectionsWithData(empty)]).toEqual(['hero'])
   })
 
+  it('leaves out the photos the API marks hidden, so a store with only hidden photos has no gallery section', () => {
+    const photo = (id, extra = {}) => ({ id, file: `https://img.test/g${id}.jpg`, ...extra })
+    const gallery = [photo(1), photo(2, { site_hidden: true }), photo(3, { site_hidden: false }), { id: 4, video: 'v' }, photo(5, { ai_label: 'other' })]
+    expect(galleryPhotos({ gallery }).map((item) => item.id)).toEqual([1, 3, 5]) // without `site_hidden` the API has not decided: shown
+    const hidden = { ...full, business: resource({ ...business, gallery: [photo(1, { site_hidden: true })] }) }
+    expect(landingSectionsWithData(hidden).has('gallery')).toBe(false)
+  })
+
   it('is empty before the business arrives', () => {
     expect(landingSectionsWithData({ business: { data: null }, featured: resource([{ id: 1 }]) }).size).toBe(0)
     expect(landingSectionsWithData(undefined).size).toBe(0)
@@ -310,6 +346,18 @@ describe('seedStoreLanding (what the Worker or the server already read)', () => 
     expect(result.current.featured.loading).toBe(false)
     await settled(result)
     expect(result.current.featured.data.map((dish) => dish.name)).toEqual(['Birria Tacos', 'Horchata'])
+  })
+
+  it('featuredAuto of the Worker is the hook\'s featured.auto; without it, it is unknown (undefined)', async () => {
+    seedStoreLanding(api.root, 'casa-lupita', { ...seeded, featuredAuto: false })
+    const known = renderHook(() => useStoreLanding('casa-lupita'))
+    expect(known.result.current.featured).toMatchObject({ data: seeded.featured, auto: false, loading: false })
+
+    resetStoreLandingCache()
+    seedStoreLanding(api.root, 'casa-lupita', seeded)
+    const unknown = renderHook(() => useStoreLanding('casa-lupita'))
+    expect(unknown.result.current.featured.data).toEqual(seeded.featured)
+    expect(unknown.result.current.featured.auto).toBeUndefined()
   })
 
   it('a resource that is null or missing is not seeded: it loads as usual', async () => {

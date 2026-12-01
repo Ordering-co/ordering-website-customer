@@ -230,10 +230,28 @@ export const SectionDivider = styled.div`
   ${props => dividerRules(props.theme, 'section')}
   ${props => `&&& { ${gapCss(props.theme, 'margin-top', 'margin-bottom')} }`}
 `
+/* the warnings (why the order cannot be placed as it is) and the button, one line each: the warnings
+   stand over the button, as wide as the container; with none, the button is alone and as wide as before */
 export const WrapperPlaceOrderButton = styled.div`
   width: 100%;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
+
+  /* the one page: the button, and what is missing under it, stay at the bottom of the screen while the order scrolls
+     (a column of several stores is taller than the window) */
+  ${props => props.$sticky && css`
+    @media (min-width: ${CHECKOUT_COLUMNS_MIN}px) {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      flex-direction: column;
+      align-items: stretch;
+      gap: ${themeSpace(props.theme, 'sm')};
+      padding-block: ${themeSpace(props.theme, 'md')};
+      background: ${themeColor(props.theme, 'surface_alt')};
+    }
+  `}
 `
 /* a warning alert of the theme (why a cart cannot be placed as
    it is), a status */
@@ -266,3 +284,6 @@ export const WarningMessage = styled.div.attrs(({ theme, $variant = 'warning' })
   /* its box, icon, text and colors (components.alert) */
   ${props => alertRules(props.theme, props.$variant || 'warning')}
 `
+
+// The bar fixed at the bottom of a phone (the one page design) and the room the page keeps for it: the checkout's own
+export { MobileWrapperPlaceOrderButton, CheckoutBottomRoom } from '~ui/src/components/Checkout/styles'

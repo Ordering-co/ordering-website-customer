@@ -7,6 +7,7 @@ import { HEADER_DOCKED, HEADER_LAYER } from '../../Header/styles'
 import { OrderContextUI } from '../index'
 import { ORDER_CONTEXT_DOCK_EVENT } from '../../Header/orderContextDock'
 import { themedScroll } from '../../Header/__tests__/scrollTheme'
+import { useConfig } from '~components/contexts/ConfigContext'
 
 // jsdom has no PointerEvent: a mouse event that carries the pointer's fields (the base Select opens from the keyboard)
 class FakePointerEvent extends MouseEvent {
@@ -93,7 +94,7 @@ describe('OrderContextUI', () => {
     expect(rules).toContain('#FAFAFA')
   })
 
-  // implementation notesthe bar is the dock of a revealing header. The header's root decides (what the page's header carries):
+  // the bar is the dock of a revealing header. The header's root decides (what the page's header carries):
   // computed styles on the real document, the way the browser applies `html:has(...)`
   describe('docked, by the header\'s scroll behavior', () => {
     const withHeader = (behavior, state = 'top') => {
@@ -293,7 +294,7 @@ describe('OrderContextUI — the controls the theme hides (visibility.order_cont
   })
 })
 
-describe('OrderContextUI — the customer\'s address by order type', () => {
+describe('OrderContextUI — the customer\'s address by order type ', () => {
   afterEach(() => {
     orderStateMock.options.type = undefined
     vi.clearAllMocks()
@@ -337,7 +338,7 @@ describe('OrderContextUI — the cart line (isCart)', () => {
     expect(getByText('We bring your order to your door')).toBeInTheDocument()
   })
 
-  // implementation notesthe base Dialog
+  // the base Dialog
   it('the moment link still opens its modal: a base Dialog; its close closes it', async () => {
     const { container, getByTestId } = renderWithProviders(<OrderContextUI isCart />, { theme: themeWithValues() })
     const momentLink = container.querySelector("[data-doc-control='order-moment-open']")
@@ -351,7 +352,7 @@ describe('OrderContextUI — the cart line (isCart)', () => {
     await waitFor(() => expect(screen.queryByTestId('moment-content')).toBeNull())
   })
 
-  // implementation notesclosing and reopening while the Save is in flight let the old Save close the new picker
+  // closing and reopening while the Save is in flight let the old Save close the new picker
   it('the moment modal cannot be closed while its Save is in flight: no X, Escape does nothing; after it, it closes', async () => {
     const { container, getByText } = renderWithProviders(<OrderContextUI isCart />, { theme: themeWithValues() })
     fireEvent.click(container.querySelector("[data-doc-control='order-moment-open']"))
@@ -381,7 +382,7 @@ describe('OrderContextUI — docked capsule: the theme\'s slot variant underline
   })
 })
 
-// coordinator verify: at 375px "ASAP" clipped to "AS…" on one
+// coordinator verify : at 375px "ASAP" clipped to "AS…" on one
 // line; the threshold moved from 360 to 420
 describe('OrderContextUI — docked capsule: when it stacks to two lines', () => {
   afterEach(() => {
@@ -408,7 +409,21 @@ describe('OrderContextUI — docked capsule: when it stacks to two lines', () =>
     expect(window.getComputedStyle(wideCapsule).flexDirection).not.toBe('column')
   })
 
-  // implementation noteswith the type and the address both in the bar it stacked at any
+  // the hook has no width on the first render; the capsule used to be one row then, overflow a 390 px phone and
+  // widen the window it measured, so it never stacked
+  it('stacks on the first render, before the hook has measured the window', () => {
+    vi.stubGlobal('innerWidth', 390)
+    const unmeasured = windowSize.width
+    windowSize.width = undefined
+    try {
+      const { container } = renderWithProviders(<OrderContextUI isDocked />, { theme: noAddressTheme })
+      expect(window.getComputedStyle(container.querySelector('[role="group"]')).flexDirection).toBe('column')
+    } finally {
+      windowSize.width = unmeasured
+    }
+  })
+
+  // with the type and the address both in the bar it stacked at any
   // width; from 576px (ORDER_CONTEXT_BAR_ONE_ROW) it is one row, the address the rest
   it('with the address, stacks under 576px and is one row from 576px', () => {
     const columnAt = (width) => {
@@ -445,7 +460,7 @@ describe('OrderContextUI — docked capsule: when it stacks to two lines', () =>
   })
 })
 
-// implementation notesthe type, the moment and the address read as one row: the
+// the type, the moment and the address read as one row: the
 // design system's Lucide icons at the tabs' size, the moment's text the tabs'
 describe('OrderContextUI — docked capsule: the items share the tabs\' icon size and text', () => {
   const dock = () => renderWithProviders(<OrderContextUI isDocked />, { theme: themeWithValues() })
@@ -470,7 +485,7 @@ describe('OrderContextUI — docked capsule: the items share the tabs\' icon siz
     expect([moment.fontSize, moment.fontWeight, moment.fontFamily]).toEqual([label.fontSize, label.fontWeight, label.fontFamily])
   })
 
-  it('ASAP has the color of an inactive tab, the address keeps the text\'s', () => {
+  it('ASAP has the color of an inactive tab , the address keeps the text\'s', () => {
     const { container } = dock()
     const inactive = container.querySelector('[role="radiogroup"]').style.getPropertyValue('--ui-tabs-inactive')
     const moment = container.querySelector("[data-doc-control='order-moment-open']")
@@ -490,7 +505,7 @@ describe('OrderContextUI — docked capsule: the items share the tabs\' icon siz
   })
 })
 
-// implementation noteswith a fixed header the bar tells the header's row when it leaves the view under it
+// with a fixed header the bar tells the header's row when it leaves the view under it
 describe('OrderContextUI — docked: it reports when it is out of view behind the header', () => {
   const observers = []
   class FakeObserver {
@@ -550,5 +565,37 @@ describe('OrderContextUI — docked: it reports when it is out of view behind th
     withHeader(64)
     renderWithProviders(<OrderContextUI isBusinessList />, { theme: themedScroll('fixed') })
     expect(live()).toHaveLength(0)
+  })
+})
+
+// the moment follows the one preorder rule (src/utils/preorder.js)
+describe('OrderContextUI — the moment and the preorder setting ', () => {
+  const [configState] = useConfig()
+  const original = configState.configs.preorder_status_enabled
+  const momentShown = (type, setting) => {
+    orderStateMock.options.type = type
+    if (setting === undefined) delete configState.configs.preorder_status_enabled
+    else configState.configs.preorder_status_enabled = { value: setting }
+    windowSize.width = 390
+    const view = renderWithProviders(<OrderContextUI isDocked />, { theme: themeWithValues() })
+    const shown = !!view.queryByRole('button', { name: /ASAP/ })
+    view.unmount()
+    return shown
+  }
+  afterEach(() => {
+    orderStateMock.options.type = undefined
+    configState.configs.preorder_status_enabled = original
+  })
+
+  it.each([7, 8])('catering (type %i) shows it with the setting off', (type) => {
+    expect(momentShown(type, '0')).toBe(true)
+    expect(momentShown(type, undefined)).toBe(true)
+  })
+
+  it('another type follows the setting: off or absent hides it, on shows it', () => {
+    expect(momentShown(1, '0')).toBe(false)
+    expect(momentShown(1, undefined)).toBe(false)
+    expect(momentShown(1, '1')).toBe(true)
+    expect(momentShown(2, '0')).toBe(false)
   })
 })

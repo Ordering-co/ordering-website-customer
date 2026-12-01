@@ -4,7 +4,6 @@ import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { cssFor, renderWith, themeWithValues } from '../../__tests__/themeTestUtils'
 import { getThemeLogoUrl } from '../../../../../utils/siteBranding'
 import { LogoHeader as HeaderLogo } from '../../../components/Header/styles'
-import { LogoHeader as SearchLogo } from '../../../components/SearchProducts/styles'
 import { FormSide } from '../../../components/ResetPassword/styles'
 import { LogoImg } from '../../../components/CancellationComponent/styles'
 import { LogoWrapper } from '../../../components/HomeHero/styles'
@@ -34,12 +33,14 @@ describe('logo boxes', () => {
     expect(themed).not.toMatch(/width:\s*150px/)
   })
 
-  it('SearchProducts: the header box, and the logo is a button', () => {
-    const { container } = renderWith(themeWithValues(), <SearchLogo><img alt='logo' src='/logo.png' /></SearchLogo>)
-    expect(container.querySelector('button')).toHaveAttribute('type', 'button')
-    const themed = cssFor(container.firstChild)
-    expect(themed).toMatch(/height:\s*45px/)
-    expect(themed).toMatch(/max-width:\s*200px/)
+  it('header: from 769px the rule that shows the logotype outweighs the one that hides it beside the isotype', () => {
+    css(themeWithValues(), HeaderLogo)
+    const all = Array.from(document.querySelectorAll('style')).map((style) => style.textContent).join('\n')
+    const shows = all.search(/@media \(min-width:\s*769px\)\{[^}]*img:first-of-type:not\(:only-of-type\)\{display:\s*block/)
+    // same specificity: it only wins by coming after the rule that hides
+    const hides = all.search(/img:first-of-type:not\(:only-of-type\)\{display:\s*none/)
+    expect(hides).toBeGreaterThan(-1)
+    expect(shows).toBeGreaterThan(hides)
   })
 
   it('ResetPassword and the site out of service: 60 tall, up to 240 wide', () => {
@@ -87,7 +88,7 @@ describe('logo sizes of the theme (header.base.logo_* / screen_logo_*)', () => {
 
   it('the header, its overlays, the standalone screens and the hero take them', () => {
     const theme = withLogoSizes({ logo_height: 40, logo_width: 160, screen_logo_height: 80, screen_logo_width: 300 })
-    ;[HeaderLogo, SearchLogo].forEach((Component) => {
+    ;[HeaderLogo].forEach((Component) => {
       const header = css(theme, Component)
       expect(header).toMatch(/height:\s*40px/)
       expect(header).toMatch(/max-width:\s*160px/)

@@ -13,6 +13,33 @@ const attrs = (link) => ({
 describe('applyFavicon', () => {
   afterEach(() => icons().forEach((link) => link.remove()))
 
+  describe('the favicon of dark tabs (darkUrl)', () => {
+    const dark = () => document.getElementById('favicon-dark')
+
+    it('adds link#favicon-dark for a dark color scheme, next to the light one', () => {
+      applyFavicon('https://cdn.test/icon.png', FALLBACK, '', { darkUrl: 'https://cdn.test/icon-dark.png' })
+      expect(document.getElementById('favicon').getAttribute('href')).toBe('https://cdn.test/icon.png')
+      expect(dark().getAttribute('rel')).toBe('icon')
+      expect(dark().getAttribute('media')).toBe('(prefers-color-scheme: dark)')
+      expect(dark().getAttribute('href')).toBe('https://cdn.test/icon-dark.png')
+    })
+
+    it('updates its href and never duplicates it', () => {
+      applyFavicon('https://cdn.test/icon.png', FALLBACK, '', { darkUrl: 'https://cdn.test/a.png' })
+      applyFavicon('https://cdn.test/icon.png', FALLBACK, '', { darkUrl: 'https://cdn.test/b.png' })
+      expect(document.querySelectorAll('#favicon-dark')).toHaveLength(1)
+      expect(dark().getAttribute('href')).toBe('https://cdn.test/b.png')
+    })
+
+    it('without darkUrl it adds none and leaves the worker\'s alone', () => {
+      applyFavicon('https://cdn.test/icon.png', FALLBACK)
+      expect(dark()).toBeNull()
+      applyFavicon('https://cdn.test/icon.png', FALLBACK, '', { darkUrl: 'https://cdn.test/a.png' })
+      applyFavicon('https://cdn.test/icon.png', FALLBACK)
+      expect(dark().getAttribute('href')).toBe('https://cdn.test/a.png')
+    })
+  })
+
   it('creates link#favicon with the type of its file', () => {
     applyFavicon('https://cdn.test/favicon.ico', FALLBACK)
     expect(icons().map(attrs)).toEqual([

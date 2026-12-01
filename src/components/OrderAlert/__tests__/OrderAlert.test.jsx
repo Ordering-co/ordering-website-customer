@@ -2,14 +2,17 @@ import React from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../__tests__/helpers/testUtils'
 import { markMomentSave } from '../../../ui/src/components/MomentControl/momentSave'
+import { useEvent } from '~components/contexts/EventContext'
+import { useConfig } from '~components/contexts/ConfigContext'
 
 vi.unmock('@loadable/component')
 vi.unmock('~ui/src/components/Confirm')
 vi.unmock('~ui/utils')
 
 let OrderAlert
+let apiText
 beforeAll(async () => {
-  ;({ OrderAlert } = await import('../index'))
+  ;({ OrderAlert, apiText } = await import('../index'))
 })
 afterEach(() => markMomentSave(false))
 
@@ -61,5 +64,46 @@ describe('OrderAlert', () => {
     view.rerender(<OrderAlert open={false} title='Error' content={[{ code: 'X' }]} onAccept={vi.fn()} onClose={vi.fn()} />)
     view.rerender(<OrderAlert open title='Error' content={[{ code: 'X' }]} onAccept={vi.fn()} onClose={vi.fn()} />)
     expect(await view.findByText('Something went wrong. Please try again.')).toBeInTheDocument()
+  })
+
+  // the store closed with the page open; the store page asks for it again
+  it('a product refused for want of a menu says the store is closed (schedule, with preorders) and tells the store page, once per opening', async () => {
+    const [events] = useEvent()
+    events.emit.mockClear()
+    const view = renderAlert(['Error adding product, no menus'])
+    expect(await view.findByText('Store closed')).toBeInTheDocument()
+    expect(view.getByText('The store is closed right now. Schedule your order for later to add it to your cart.')).toBeInTheDocument()
+    expect(view.queryByText('Error')).toBeNull()
+    view.rerender(<OrderAlert open title='Error' content={['Error adding product, no menus']} onAccept={vi.fn()} onClose={vi.fn()} />)
+    expect(events.emit.mock.calls.filter(([name]) => name === 'menu_unavailable')).toHaveLength(1)
+  })
+
+  it('without preorders the refusal only says the store is closed', async () => {
+    const [{ configs }] = useConfig()
+    const saved = configs.preorder_status_enabled
+    configs.preorder_status_enabled = { value: '0' }
+    try {
+      const view = renderAlert(['Error adding product, no menus'])
+      expect(await view.findByText('The business is closed at the moment')).toBeInTheDocument()
+      expect(view.queryByText(/Schedule your order/)).toBeNull()
+    } finally {
+      configs.preorder_status_enabled = saved
+    }
+  })
+
+  // the SDK hands each text of an error as one of its models: its characters under '0', '1'…
+  it('reads a text the SDK wrapped, for the refusal and for any other error', async () => {
+    const wrap = (text) => ({ ...text.split(''), hidden: ['original', 'api', 'hidden'], original: {}, api: {} })
+    const view = renderAlert([wrap('Selected time is unavailable')])
+    expect(await view.findByText('Selected time is unavailable')).toBeInTheDocument()
+    expect(apiText(wrap('Error adding product, no menus'))).toBe('Error adding product, no menus')
+    expect(apiText('plain')).toBe('plain')
+  })
+
+  it('another error does not ask for the store again', () => {
+    const [events] = useEvent()
+    events.emit.mockClear()
+    renderAlert(['Selected time is unavailable'])
+    expect(events.emit).not.toHaveBeenCalledWith('menu_unavailable')
   })
 })

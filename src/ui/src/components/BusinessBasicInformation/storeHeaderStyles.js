@@ -70,7 +70,8 @@ export const StoreCover = styled.div.attrs(({ $image }) => ({ style: $image ? { 
         content: '';
         position: absolute;
         inset: 0;
-        background: linear-gradient(to bottom, transparent 20%, ${themeColor(theme, 'overlay')});
+        /* the veil is whole where the name and its line are (the lower third), so they read over any photo */
+        background: linear-gradient(to bottom, transparent 10%, ${themeColor(theme, 'overlay')} 65%);
       }
       > * {
         position: relative;
@@ -119,6 +120,10 @@ export const NameRow = styled.div`
   display: flex;
   align-items: center;
   min-width: 0;
+  /* the loading placeholder takes the line of the name (it has no text to give it one) */
+  h1 .react-loading-skeleton {
+    line-height: inherit;
+  }
   h1 {
     margin: 0;
     min-width: 0;
@@ -142,7 +147,6 @@ export const Meta = styled.div`
   gap: ${({ theme }) => themeSpace(theme, 'xs')} ${({ theme }) => themeSpace(theme, 'md')};
   ${({ theme }) => themeText(theme, 'body', { props: ['size'] })}
   color: ${({ theme, $onCover }) => themeColor(theme, $onCover ? 'on_overlay' : 'text_muted')};
-
   /* the classic's line: status, address and Info on one line, the address giving way; a dot between them */
   ${({ $line }) => $line && css`
     flex-wrap: nowrap;
@@ -173,6 +177,10 @@ export const Meta = styled.div`
     }
   `}
 
+  .react-loading-skeleton {
+    line-height: inherit;
+  }
+
   .status {
     display: inline-flex;
     align-items: center;
@@ -180,6 +188,13 @@ export const Meta = styled.div`
     font-weight: 600;
     color: ${({ theme, $onCover }) => themeColor(theme, $onCover ? 'on_overlay' : 'text')};
   }
+`
+
+/* What the loading skeleton keeps the box of without painting it (the favorite and Info buttons): the line is as tall
+   as the loaded one, and nothing in it can be seen or focused */
+export const Unseen = styled.span`
+  display: contents;
+  visibility: hidden;
 `
 
 export const Actions = styled.div`

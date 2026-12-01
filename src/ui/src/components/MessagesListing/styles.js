@@ -1,15 +1,23 @@
 import React from 'react'
 import styled, { css } from 'styled-components'
 import { themeColor, primaryText } from '~/utils/themeColors'
-import { buttonStill, themeBorderStyle, themeBorderWidth, themeMedia, themePart, themeRadius, themeShadow, themeSize, themeSpace, themeText, headingText, blockStill, cardHoverCss } from '~/utils/themeTokens'
-import { dividerLineCss } from '~ui/src/styles/Divider'
-import { focusRingCss } from '~ui/src/styles/Focus'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
+import { themeBorderStyle, themeBorderWidth, themePart, themeRadius, themeShadow, themeSize, themeSpace, themeText, headingText, blockStill } from '~/utils/themeTokens'
 import { badgeCss } from '~ui/src/styles/Badge'
 import { themeSlot } from '~/utils/themeGroups'
 import { getThemeCss } from '~/utils/themeCss'
 import { bottomNavHeight } from '~ui/src/components/NavigationBar/styles'
 import { MOBILE_WEB_MAX_WIDTH } from '~/utils/themeBreakpoint.mjs'
 import { ACCOUNT_PAGE, pageContainerRules, pageTitleGap, pageTitleText } from '~ui/src/styles/Page'
+import { srOnlyCss } from '~ui/src/styles/Rules'
+
+// Below this width the list and the chat are two steps of one page (the list, then the chat full screen); from it,
+// side by side.
+const SPLIT_FROM = 1024
+// The room of the third column (the order beside the chat) is measured in ems, which follow the browser's text size: a
+// larger text gives the room back to the chat and, under it, the order is a strip under the chat's header.
+// (`@container` is not an option: this styled-components drops the selector of an unknown at-rule.)
+const PANEL_FROM = '87.5em'
 
 export const MessagesListingContainer = styled.div`
   display: flex;
@@ -26,8 +34,22 @@ export const MessagesListingContainer = styled.div`
   @media (width < ${MOBILE_WEB_MAX_WIDTH}px) {
     --inbox-bottom-nav-height: ${({ theme }) => bottomNavHeight(theme)}px;
   }
-  @media (min-width: 1024px) {
+  @media (min-width: ${SPLIT_FROM}px) {
     flex-direction: row;
+  }
+  /* on a phone the list is the page and the chat opens over it, full screen (nothing opens by itself) */
+  @media (width < ${SPLIT_FROM}px) {
+    &[data-view='chat'] [data-pane='list'],
+    &[data-view='list'] [data-pane='chat'] {
+      display: none;
+    }
+    &[data-view='chat'] [data-pane='chat'] {
+      margin-top: 0;
+    }
+    /* the chat full screen starts at the app's header, not under the page's top padding */
+    &[data-view='chat'] {
+      padding-top: 0;
+    }
   }
 
   /* The account page's padding is inside the space available to the inbox. */
@@ -39,11 +61,6 @@ export const OrderListItems = styled.div`
   min-height: 0;
   margin-top: ${props => themeSpace(props.theme, 'xl')};
   overflow: hidden;
-  /* The tabs' scrollport reserves its own touch room. On touch, the outer
-     list must let that room reach above the heading. The inner list still clips. */
-  @media (pointer: coarse) {
-    ${({ $sortTabs }) => $sortTabs && 'overflow: visible;'}
-  }
   /* the title on top, the list fills what is left. The list's
      lg at the sides (room for the cards' focus outline) is outside the
      page's box: the title and the cards line up with the box, as the other
@@ -59,7 +76,7 @@ export const OrderListItems = styled.div`
 
   @media (min-width: 1024px) {
     margin-top: 0px;
-    /* side by side, the list owns its width: the cards fill it */
+    /* side by side, the list owns its width: the rows fill it */
     flex: 0 0 auto;
     width: min(100%, 52ch);
   }
@@ -67,6 +84,12 @@ export const OrderListItems = styled.div`
   @media (min-width: 1300px){
     width: min(100%, 71ch);
   }
+  /* with the order in a column of its own, the list is a narrower reading measure */
+  ${({ $narrow }) => $narrow && css`
+    @media (min-width: 1024px) {
+      && { width: min(100%, 44ch); }
+    }
+  `}
   ${props => blockStill(props.theme)}
 `
 export const MessageContainer = styled.div`
@@ -75,6 +98,7 @@ export const MessageContainer = styled.div`
   min-height: 0;
   &:empty { display: none; }
   margin-top: ${props => themeSpace(props.theme, 'xl')};
+  display: flex;
 
   @media (min-width: 1024px) {
     margin-top: 0px;
@@ -87,6 +111,7 @@ export const ListHeader = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: ${props => themeSpace(props.theme, 'md')};
   box-sizing: border-box;
   /* the title at the top of the page's box, as on the other
      account pages; under it the page title's gap, less the list's top room
@@ -95,15 +120,6 @@ export const ListHeader = styled.div`
   min-height: 0;
   padding: 0 ${props => themeSpace(props.theme, 'lg')};
   margin-bottom: calc(${props => pageTitleGap(props.theme)} - ${props => themeSpace(props.theme, 'sm')});
-  ${props => blockStill(props.theme)}
-`
-export const InnerTabsContainer = styled.div`
-  display: flex;
-
-  > div {
-    white-space: nowrap;
-  }
-
   ${props => blockStill(props.theme)}
 `
 export const Title = styled.h1`
@@ -130,168 +146,100 @@ export const OrdersListContainer = styled.div`
   ${props => blockStill(props.theme)}
 `
 
-/* A conversation is a card of components.order_card that opens
-   on click: its border stays the card's on hover (no primary border: the
-   open one is its active background), lg inside and between its logo and
-   its text, md between the cards; a keyboard focus is the theme's focus
-   ring. */
-const orderCardCss = (theme) => {
-  const lg = themeSpace(theme, 'lg')
-  return css`
-    gap: ${lg};
-    padding: ${lg};
-    margin-bottom: ${themeSpace(theme, 'md')};
-    &:hover {
-      ${themePart(theme, 'order_card', { border: 'base.border' })}
-    }
-    &:focus-visible { ${focusRingCss(theme)} }
-  `
-}
-
-export const OrderCard = styled.div`
-  min-height: calc(1.25 * ${props => themeSize(props.theme, 'xl')});
-  /* the card fills the list at every width */
-  width: 100%;
-  box-sizing: border-box;
-  display: flex;
-  position: relative;
-  cursor: pointer;
-
-  p {
-    color: ${props => themeColor(props.theme, 'text')};
-    margin: 0px;
-    ${props => blockStill(props.theme)}
-  }
-
-  /* the business name: a line of text, not a heading */
-  .business-name {
-    ${props => themeText(props.theme, 'body_lg', { props: ['size', 'weight'], weight: 600 })}
-    ${props => blockStill(props.theme)}
-  }
-
-  .order-type-status {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-
-    p {
-      color: ${props => themeColor(props.theme, 'text')};
-      ${props => blockStill(props.theme)}
-    }
-    .green {
-      color: ${props => primaryText(props.theme)};
-      ${props => blockStill(props.theme)}
-    }
-    ${props => blockStill(props.theme)}
-  }
-
-  .order-header-left {
-    display: flex;
-    align-items: center;
-    ${props => blockStill(props.theme)}
-  }
-
-  .order-header-right {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    ${props => blockStill(props.theme)}
-  }
-  /* components.order_card (active: the open conversation) */
-  ${props => themePart(props.theme, 'order_card', { background: 'base.background', 'border-radius': 'base.radius', border: 'base.border', 'box-shadow': 'base.shadow', 'font-family': 'base.font_role' })}
-  ${props => props.active && themePart(props.theme, 'order_card', { background: 'variants.default.states.active.background' })}
-  /* see orderCardCss */
-  ${props => orderCardCss(props.theme)}
-  ${props => blockStill(props.theme)}
-  /* the hover of components.order_card (its shadow; faded when the theme animates it) */
-  ${props => cardHoverCss(props.theme, 'order_card')}
-  /* the card while loading is not a control: no pointer, no hover */
-  ${({ $skeleton }) => $skeleton && 'pointer-events: none; cursor: default;'}
-`
-
-export const OrderHeader = styled.div`
-
-  > div {
-    display: flex;
-    margin: ${props => themeSpace(props.theme, 'xs')} 0 ${props => themeSpace(props.theme, 'md')};
-    ${props => blockStill(props.theme)}
-  }
-
-  > p {
-    color: ${props => themeColor(props.theme, 'text_muted')};
-    margin-top: ${props => themeSpace(props.theme, 'xs')};
-    ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
-    ${props => blockStill(props.theme)}
-  }
+/* The two sections of the list (in progress, finished): a heading of the theme with the number of conversations
+   beside it, as small as a label, and the rows under it. */
+export const ListSection = styled.section`
+  margin-bottom: ${props => themeSpace(props.theme, 'lg')};
   ${props => blockStill(props.theme)}
 `
-export const ViewDetails = styled.a`
-  cursor: pointer;
-  color: ${props => primaryText(props.theme)};
-  ${props => themeText(props.theme, 'caption', { props: ['size'] })}
-
-  &:hover {
-    text-decoration: underline;
-    transform: translateX(${props => themeSpace(props.theme, 'xxs')});
-  }
-  margin: 0 ${props => themeSpace(props.theme, 'md')};
-  /* still, like every button */
-  ${props => buttonStill(props.theme)}
-`
-
-export const CardContent = styled.div`
-  display: flex;
-  flex-direction: column;
-
-  @media (min-width: 1300px) {
-    flex-direction: row;
-  }
-  ${props => blockStill(props.theme)}
-`
-export const BusinessInfo = styled.div`
-  width: 100%;
-  box-sizing: border-box;
-  /* the business name (p.bold) identifies the conversation: it wraps to 2
-     lines before it is cut, never on one line with "…"; the card's
-     min-height (not a fixed height) lets the row grow for it */
-  p {
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    ${props => blockStill(props.theme)}
-  }
+export const SectionHeading = styled.h2`
   display: flex;
   align-items: center;
-
-  div.info {
-    flex: 1;
-    min-width: 0;
-    ${props => props.theme?.rtl
-? css`
-      margin-right: ${props => themeSpace(props.theme, 'md')};
-    `
-: css`
-      margin-left: ${props => themeSpace(props.theme, 'md')};
-    `}
-    p {
-      margin: 0px;
-      color: ${props => themeColor(props.theme, 'text')};
-      ${props => themeText(props.theme, 'caption', { props: ['size'] })}
-      ${props => blockStill(props.theme)}
-    }
-    p.bold {
-      ${props => themeText(props.theme, 'body', { props: ['size', 'weight'], weight: 500 })}
-      ${props => blockStill(props.theme)}
-    }
-  }
-  @media (min-width: 1300px) {
-    width: 45%;
-  }
+  gap: ${props => themeSpace(props.theme, 'sm')};
+  margin: 0 0 ${props => themeSpace(props.theme, 'md')};
+  color: ${props => themeColor(props.theme, 'text')};
+  ${props => themeText(props.theme, 'label', { props: ['size', 'weight', 'line'], weight: 600 })}
   ${props => blockStill(props.theme)}
 `
+export const SectionCount = styled.span`
+  color: ${props => themeColor(props.theme, 'text_muted')};
+  ${props => themeText(props.theme, 'caption', { props: ['size', 'weight'], weight: 400 })}
+`
+export const RowList = styled.ul`
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  /* md between the cards */
+  li { margin-bottom: ${props => themeSpace(props.theme, 'md')}; }
+  ${props => blockStill(props.theme)}
+`
+
+/* A conversation is a card of components.order_card (the base button's order-card appearance: its look, its hover and
+   its keyboard focus are the theme's), lg between its logo and its text; the open one is its active background. */
+export const RowContents = styled.span`
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: ${props => themeSpace(props.theme, 'lg')};
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+  ${props => blockStill(props.theme)}
+`
+/* The row while loading: the same box as a conversation, not a control (no pointer, no hover) */
+export const SkeletonRowBox = styled.div`
+  min-height: calc(1.25 * ${props => themeSize(props.theme, 'xl')});
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: ${props => themeSpace(props.theme, 'lg')};
+  padding: ${props => themeSpace(props.theme, 'lg')};
+  margin-bottom: ${props => themeSpace(props.theme, 'md')};
+  ${props => themePart(props.theme, 'order_card', { background: 'base.background', 'border-radius': 'base.radius', border: 'base.border', 'box-shadow': 'base.shadow' })}
+  ${props => blockStill(props.theme)}
+`
+export const RowBody = styled.span`
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: ${props => themeSpace(props.theme, 'xs')};
+  /* the room of the unread count, at the end of the last line */
+  padding-inline-end: ${props => props.$unread ? themeSpace(props.theme, 'xl') : 0};
+`
+export const RowLine = styled.span`
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  min-width: 0;
+`
+/* the name identifies the conversation: it wraps before it is cut, never on one line with "…" */
+export const RowName = styled.span`
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  ${props => themeText(props.theme, 'body', { props: ['size', 'weight', 'line'], weight: props.$unread ? 700 : 600 })}
+`
+export const RowTime = styled.span`
+  flex: 0 0 auto;
+  color: ${props => themeColor(props.theme, 'text_muted')};
+  ${props => themeText(props.theme, 'caption', { props: ['size'] })}
+`
+export const RowMeta = styled.span`
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: ${props => themeColor(props.theme, 'text_muted')};
+  ${props => themeText(props.theme, 'caption', { props: ['size', 'line'] })}
+  /* the status in the theme's primary text, as the card of the orders */
+  .status { color: ${props => primaryText(props.theme)}; }
+`
+export const SrOnly = styled.span`
+  ${srOnlyCss}
+`
+
 export const WrapperImage = styled.div`
+  flex: 0 0 auto;
   max-width: ${props => themeSize(props.theme, 'lg')};
   max-height: ${props => themeSize(props.theme, 'lg')};
   height: ${props => themeSize(props.theme, 'lg')};
@@ -302,12 +250,6 @@ export const WrapperImage = styled.div`
     &, &:hover {
       box-shadow: ${props => themeShadow(props.theme, 'md')};
     }
-  `}
-  ${({ hideContent }) => hideContent && css`
-    max-width: ${props => themeMedia(props.theme, '3xs')};
-    max-height: ${props => themeMedia(props.theme, '3xs')};
-    height: ${props => themeMedia(props.theme, '3xs')};
-    width: ${props => themeMedia(props.theme, '3xs')};
   `}
   svg {
     width: 100%;
@@ -320,21 +262,23 @@ export const WrapperImage = styled.div`
   /* the logo is not a control: its shadow stays on hover */
   ${props => blockStill(props.theme)}
 `
+/* The unread count at the end of its row's last line (a count of components.badge: the variant and size of the chat's
+   unread piece, chat_bubble.slots.unread) */
 export const UnreadMessageCounter = styled.div`
   position: absolute;
-  top: ${props => themeSpace(props.theme, 'md')};
-  ${props => props.theme?.rtl
-? css`
-    left: ${props => themeSpace(props.theme, 'xl')};
-  `
-: css`
-    right: ${props => themeSpace(props.theme, 'xl')};
-  `}
+  bottom: 0;
+  inset-inline-end: 0;
   /* a badge has no shadow and does not react to the pointer */
   ${props => blockStill(props.theme)}
-  /* a count of components.badge, the variant and size of the
-     chat's unread piece (chat_bubble.slots.unread) */
   ${props => badgeCss(props.theme, unreadBadge(props.theme))}
+`
+/* Something new without saying whose it is (the order has a store and a driver and the list does not say who wrote):
+   a dot where the count would be */
+export const UnreadMark = styled.span`
+  position: absolute;
+  bottom: 0;
+  inset-inline-end: 0;
+  display: inline-flex;
 `
 
 const unreadBadge = (theme) => {
@@ -354,11 +298,14 @@ const ImageStyled = styled.div`
   background-position: center;
   border-radius: ${props => themeRadius(props.theme, 'md')};
   ${props => blockStill(props.theme)}
+  /* the store's logo without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateBackdropCss(props.theme)}
 `
-export const Image = (props) => {
+export const Image = ({ plate, ...props }) => {
   return (
     <ImageStyled
       {...props}
+      data-logo-plate={plate || undefined}
       style={{ backgroundImage: `url("${props.bgimage}")` }}
     >
       {props.children}
@@ -366,30 +313,6 @@ export const Image = (props) => {
   )
 }
 
-export const DriverSelectorWrapper = styled.div`
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: ${props => themeSpace(props.theme, 'md')};
-  > div {
-    > div:first-child {
-      border: none;
-      padding: 0px;
-      > div:first-child {
-        padding: 0px;
-        ${props => blockStill(props.theme)}
-      }
-      ${props => blockStill(props.theme)}
-    }
-  }
-
-  @media (min-width: 1300px) {
-    width: 55%;
-    margin-top: 0px;
-    /* components.divider vertical's line, its spacing beside it */
-    ${props => dividerLineCss(props.theme, 'vertical', { edge: 'inline-start', padding: true })}
-  }
-  ${props => blockStill(props.theme)}
-`
 export const LoadMoreButtonWrap = styled.div`
   display: flex;
   /* the button fills the box */
@@ -402,68 +325,6 @@ export const LoadMoreButtonWrap = styled.div`
   ${props => blockStill(props.theme)}
 `
 
-export const DriverInfo = styled.div`
-  display: flex;
-  align-items: center;
-  margin-top: ${props => themeSpace(props.theme, 'md')};
-
-  @media (min-width: 1300px) {
-    margin-top: 0px;
-  }
-  ${props => blockStill(props.theme)}
-`
-
-export const OptionContent = styled.div`
-  flex: 1;
-  display: flex;
-  align-items: center;
-   margin-left: ${props => themeSpace(props.theme, 'md')};
-
-  ${props => blockStill(props.theme)}
-`
-export const DriverNameContainer = styled.div`
-  line-height: 1.3;
-  color: ${props => themeColor(props.theme, 'text')};
-
-  ${({ small }) => small && css`
-    ${props => themeText(props.theme, 'caption', { props: ['size'] })}
-  `}
-  ${props => blockStill(props.theme)}
-`
-
-// Its text as a title, joining "{name} {lastname}"-style sibling children
-const textOf = (children) => Array.isArray(children)
-  ? (children.every((c) => typeof c === 'string' || typeof c === 'number') ? children.join('') : undefined)
-  : (typeof children === 'string' ? children : undefined)
-
-// The driver's name identifies them: it wraps to 2 lines before it is cut,
-// never on one line with "…" (no fixed caps: OptionContent is flex: 1)
-export const DriverName = styled.p.attrs(({ children, title }) => ({
-  title: title ?? textOf(children)
-}))`
-  ${props => themeText(props.theme, 'body', { props: ['size', 'weight', 'line'], weight: 500 })}
-  color: ${props => themeColor(props.theme, 'text')};
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  margin: 0px;
-
-  ${({ small }) => small && css`
-    ${props => themeText(props.theme, 'caption', { props: ['size'] })}
-  `}
-  ${props => blockStill(props.theme)}
-`
-export const DriverText = styled.span`
-  ${props => themeText(props.theme, 'caption', { props: ['size'] })}
-
-  ${({ small }) => small && css`
-    ${props => themeText(props.theme, 'caption', { props: ['size'] })}
-  `}
-  ${props => blockStill(props.theme)}
-`
-
 export const NotFoundSourceWrapper = styled.div`
   position: absolute;
   top: 50%;
@@ -473,4 +334,200 @@ export const NotFoundSourceWrapper = styled.div`
   height: 100%;
   /* not a control: no motion (its transform centers it) */
   transition: none;
+`
+
+/* ---- the chat's column: its header, who it is with, the order's state and the messages ---- */
+
+export const ChatColumn = styled.div`
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* the messages and the composer take what the header, the state and the choice leave */
+  > [data-doc-section='order-messages'] {
+    flex: 1 1 0%;
+    min-height: 0;
+    height: auto;
+  }
+  /* a phone: the messages start closer to what is over them */
+  @media (max-width: 768px) {
+    > [data-doc-section='order-messages'] #chat {
+      margin-top: ${props => themeSpace(props.theme, 'xs')};
+    }
+  }
+  ${props => blockStill(props.theme)}
+`
+export const ChatHeader = styled.header`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  padding: ${props => themeSpace(props.theme, 'lg')};
+  /* a bar the width of the chat, its shadow falls down only */
+  box-shadow: ${props => themeShadow(props.theme, 'sm')};
+  box-sizing: border-box;
+  /* a phone: the messages are what the screen is for, so the bar is closer to its content */
+  @media (max-width: 768px) {
+    padding-block: ${props => themeSpace(props.theme, 'sm')};
+  }
+  ${props => blockStill(props.theme)}
+`
+/* the way back to the list: only where the list and the chat are two steps */
+export const BackSlot = styled.span`
+  display: inline-flex;
+  @media (min-width: ${SPLIT_FROM}px) {
+    display: none;
+  }
+`
+export const ChatWho = styled.div`
+  /* a name keeps a measure of its own: what does not fit (the order's button) goes to the next line */
+  flex: 1 1 14ch;
+  min-width: 14ch;
+  h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+    ${props => headingText(props.theme, 'h3')}
+    ${props => blockStill(props.theme)}
+  }
+  p {
+    margin: 0;
+    color: ${props => themeColor(props.theme, 'text_muted')};
+    overflow-wrap: anywhere;
+    ${props => themeText(props.theme, 'caption', { props: ['size', 'line'] })}
+    ${props => blockStill(props.theme)}
+  }
+`
+/* the store and the driver, one conversation each, across the chat's width */
+export const ParticipantsBar = styled.div`
+  padding: ${props => themeSpace(props.theme, 'md')} ${props => themeSpace(props.theme, 'lg')} 0;
+  > * { width: 100%; }
+  ${props => blockStill(props.theme)}
+`
+export const TabUnread = styled.span`
+  display: inline-flex;
+  margin-inline-start: ${props => themeSpace(props.theme, 'sm')};
+`
+/* «Also in this order: Driver» (the context page): the way to the other person of the order */
+export const AlsoRow = styled.div`
+  padding: ${props => themeSpace(props.theme, 'sm')} ${props => themeSpace(props.theme, 'lg')} 0;
+  @media (max-width: 768px) {
+    padding-top: 0;
+  }
+  ${props => blockStill(props.theme)}
+`
+
+/* ---- the order's state (a strip over the messages) and the order itself (a column) ---- */
+
+export const StatusStripBox = styled.section`
+  display: flex;
+  flex-direction: column;
+  gap: ${props => themeSpace(props.theme, 'sm')};
+  margin: ${props => themeSpace(props.theme, 'md')} ${props => themeSpace(props.theme, 'lg')} 0;
+  padding: ${props => themeSpace(props.theme, 'md')} ${props => themeSpace(props.theme, 'lg')};
+  @media (max-width: 768px) {
+    margin-top: ${props => themeSpace(props.theme, 'xs')};
+    padding-block: ${props => themeSpace(props.theme, 'xs')};
+  }
+  border: ${props => themeBorderWidth(props.theme, 'thin')} ${props => themeBorderStyle(props.theme)} ${props => themeColor(props.theme, 'border')};
+  border-radius: ${props => themeRadius(props.theme, 'md')};
+  background: ${props => themeColor(props.theme, 'surface_alt')};
+  /* with the order's column beside the chat the strip is not needed */
+  @media (min-width: ${PANEL_FROM}) {
+    display: none;
+  }
+  ${props => blockStill(props.theme)}
+`
+export const StripTop = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  p { margin: 0; ${props => blockStill(props.theme)} }
+  /* folded (or over): one line, the state and its time, the way to the order and the fold */
+  ${({ $folded }) => $folded && css`
+    flex-wrap: nowrap;
+    gap: ${props => themeSpace(props.theme, 'sm')};
+    > div:first-child { display: flex; align-items: baseline; gap: ${props => themeSpace(props.theme, 'sm')}; flex: 1 1 0%; min-width: 0; }
+    p { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  `}
+`
+export const StripTime = styled.span`
+  flex: none;
+  color: ${props => themeColor(props.theme, 'text_muted')};
+  ${props => themeText(props.theme, 'caption', { props: ['size', 'line'] })}
+`
+export const StripTitle = styled.p`
+  color: ${props => themeColor(props.theme, 'text')};
+  ${props => themeText(props.theme, 'body', { props: ['size', 'line', 'weight'], weight: 600 })}
+`
+export const StripActions = styled.div`
+  display: flex;
+  align-items: center;
+  gap: ${props => themeSpace(props.theme, 'sm')};
+`
+
+export const OrderPanel = styled.aside`
+  display: none;
+  flex: 0 0 auto;
+  width: min(100%, 38ch);
+  min-height: 0;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: ${props => themeSpace(props.theme, 'lg')};
+  border-inline-start: ${props => themeBorderWidth(props.theme, 'thin')} ${props => themeBorderStyle(props.theme)} ${props => themeColor(props.theme, 'border')};
+  @media (min-width: ${PANEL_FROM}) {
+    display: flex;
+    flex-direction: column;
+    gap: ${props => themeSpace(props.theme, 'lg')};
+  }
+  ${props => blockStill(props.theme)}
+`
+export const PanelHead = styled.div`
+  display: flex;
+  align-items: center;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  h2 { margin: 0; overflow-wrap: anywhere; ${props => headingText(props.theme, 'h3')} ${props => blockStill(props.theme)} }
+  p { margin: 0; color: ${props => themeColor(props.theme, 'text_muted')}; ${props => themeText(props.theme, 'caption', { props: ['size', 'line'] })} ${props => blockStill(props.theme)} }
+`
+export const PanelItems = styled.ul`
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: ${props => themeSpace(props.theme, 'md')};
+    ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
+  }
+  li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  li span:last-child { flex: 0 0 auto; color: ${props => themeColor(props.theme, 'text_muted')}; }
+  ${props => blockStill(props.theme)}
+`
+export const PanelTotal = styled.p`
+  display: flex;
+  justify-content: space-between;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  margin: 0;
+  padding-top: ${props => themeSpace(props.theme, 'md')};
+  border-top: ${props => themeBorderWidth(props.theme, 'thin')} ${props => themeBorderStyle(props.theme)} ${props => themeColor(props.theme, 'border')};
+  ${props => themeText(props.theme, 'body', { props: ['size', 'line', 'weight'], weight: 700 })}
+`
+/* The order column's two actions: the order and ordering it again, side by side, md apart */
+export const Actions = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  ${props => blockStill(props.theme)}
+`
+export const PanelDriver = styled.p`
+  margin: 0;
+  color: ${props => themeColor(props.theme, 'text')};
+  ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
+  span { display: block; color: ${props => themeColor(props.theme, 'text_muted')}; ${props => themeText(props.theme, 'caption', { props: ['size'] })} }
 `

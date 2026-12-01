@@ -19,6 +19,7 @@ import { useConfig } from '~components/contexts/ConfigContext'
 import { useOrder } from '~components/contexts/OrderContext'
 import { createDayjsWithTimezone, parseBusinessDateTime, getPreorderMaxDate } from '~components/constants/timezones'
 import { businessCalendarDate, businessSlotForUser } from '~/utils/businessTime'
+import { getPreorderSlotInterval } from '~/utils/preorder'
 
 import { Button } from '~ui/src/design-system/components/Button'
 import { Choice } from '~ui/src/design-system/components/Choice'
@@ -75,10 +76,11 @@ const MomentControlUI = (props) => {
   const businessTimezone = business?.timezone
   const businessNow = () => businessTimezone ? createDayjsWithTimezone(businessTimezone) : moment()
 
-  // Slot interval (minutes) — configurable per business, defaults to 30.
-  const slotInterval = parseInt(configs?.preorder_slot_interval?.value, 10) > 0
-    ? parseInt(configs?.preorder_slot_interval?.value, 10)
-    : 30
+  // Slot interval (minutes): catering brings the business's own (preorderSlotInterval, MomentOption's 15 when none)
+  // or else the project's setting for the order type, 30 when there is none valid .
+  const slotInterval = cateringPreorder && props.preorderSlotInterval > 0
+    ? props.preorderSlotInterval
+    : getPreorderSlotInterval({ configs, orderType: orderState?.options?.type })
   // the time label follows the order type: Pickup (2) and catering pickup (8) say pickup, the rest delivery
   const isPickup = orderState?.options?.type === 2 || orderState?.options?.type === 8
   const timeLabel = isPickup ? t('PICKUP_TIME', 'Pickup time') : t('DELIVERY_TIME', 'Delivery time')
@@ -90,7 +92,7 @@ const MomentControlUI = (props) => {
    * (start + interval) for the range label. Robust to any source granularity
    * (the listing's slots come from the submodule at 15-min) and always keeps the
    * earliest available slot. Display-only — each slot's `value` (the moment that
-   * gets stored) is left untouched, so checkout/backend is unaffected.
+   * gets stored) is left untouched, so checkout/backend is unaffected .
    */
   const normalizeSlots = (list) => {
     if (!Array.isArray(list) || list.length === 0) return list
@@ -443,6 +445,10 @@ export const MomentControl = (props) => {
     ...props,
     UIComponent: MomentControlUI,
     maxDate
+  }
+  // a value that is not a number would override MomentOption's defaults and empty its hours
+  for (const key of ['preorderSlotInterval', 'preorderLeadTime', 'preorderTimeRange']) {
+    if (!Number.isFinite(momentProps[key])) delete momentProps[key]
   }
   return <MomentOption {...momentProps} />
 }

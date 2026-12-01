@@ -18,13 +18,13 @@ const section = (base) => themeWithValues((values) => {
 })
 
 describe('product_section: the grid of a category', () => {
-  it('by default 1 column on phones (its platforms.mobile_web value), 2 from 576px, 3 from 1000px and the md gap', () => {
+  it('by default 1 column on phones (its platforms.mobile_web value), 2 from 576px, 3 from 1100px and the md gap', () => {
     const theme = themeWithValues()
     const grid = flat(productsGridCss(theme, false))
     expect(grid).toContain(`gap:${theme.values.tokens.space.md}px`)
     expect(grid).toContain('grid-template-columns:repeat(1,minmax(0,1fr))')
     expect(grid).toMatch(/@media\(min-width:576px\)\{grid-template-columns:repeat\(2,/)
-    expect(grid).toMatch(/@media\(min-width:1000px\)\{grid-template-columns:repeat\(3,/)
+    expect(grid).toMatch(/@media\(min-width:1100px\)\{grid-template-columns:repeat\(3,/)
   })
 
   it('its columns per width and its gap', () => {
@@ -37,11 +37,11 @@ describe('product_section: the grid of a category', () => {
     expect(grid).toContain('gap:20px')
     expect(grid).toContain('grid-template-columns:repeat(2,minmax(0,1fr))')
     expect(grid).toMatch(/min-width:576px\)\{grid-template-columns:repeat\(3,/)
-    expect(grid).toMatch(/min-width:1000px\)\{grid-template-columns:repeat\(4,/)
+    expect(grid).toMatch(/min-width:1100px\)\{grid-template-columns:repeat\(4,/)
     // with the cart beside the list: the tablet columns from 576px, never the desktop ones
     const withCart = flat(productsGridCss(section({ columns: 4, columns_tablet: 3 }), true))
     expect(withCart).toMatch(/min-width:576px\)\{grid-template-columns:repeat\(3,/)
-    expect(withCart).not.toContain('min-width:1000px')
+    expect(withCart).not.toContain('min-width:1100px')
   })
 
   it('the space below a category: margin_bottom', () => {

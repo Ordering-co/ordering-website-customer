@@ -6,16 +6,20 @@ import { useTheme } from 'styled-components'
 import { HelmetTags } from '../../components/HelmetTags'
 import settings from '../../config'
 import { franchiseSlug, singleStoreSlug } from '../../utils/siteSettings'
+import { ownSiteName } from '../../utils/resolvePwaBranding'
 
 import { useApi } from '~components/contexts/ApiContext'
 import { useEvent } from '~components/contexts/EventContext'
 import { useSite } from '~components/contexts/SiteContext'
 import { capitalize, checkSiteUrl } from '~ui/utils'
 import { BusinessProductsListing } from '~ui/src/components/BusinessProductsListing'
+import { BrandMenuContext } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
-export const BusinessProductsList = (props) => {
+export const BusinessProductsList = ({ brandMenuStore, ...props }) => {
   const [{ site }] = useSite()
-  const { search } = useLocation()
+  const location = useLocation()
+  const { search } = location
+  const { business_slug: routeSlug, category_slug: routeCategory, product_slug: routeProduct } = useParams()
   const history = useHistory()
   const theme = useTheme()
 
@@ -32,13 +36,14 @@ export const BusinessProductsList = (props) => {
   const businessUrlTemplate = checkSiteUrl(site?.business_url_template, '/store/:business_slug')
   const productUrlTemplate = checkSiteUrl(site?.product_url_template, '/store/:business_slug?category=:category_id&product=:product_id')
 
-  if (businessUrlTemplate.includes('?')) {
+  if (brandMenuStore) {
+    businessSlug = brandMenuStore.slug
+  } else if (businessUrlTemplate.includes('?')) {
     const businessParameter = businessUrlTemplate.replace('/store?', '').replace('=:business_slug', '')
     const params = new URLSearchParams(search)
     businessSlug = params.get(businessParameter)
   } else {
-    const { business_slug } = useParams()
-    businessSlug = business_slug
+    businessSlug = routeSlug
   }
   const [ordering] = useApi()
 
@@ -46,18 +51,20 @@ export const BusinessProductsList = (props) => {
   let productId
   let tableNumber
 
-  if (productUrlTemplate === '/store/:business_slug/:category_slug/:product_slug' ||
+  if (brandMenuStore) {
+    const params = new URLSearchParams(search)
+    categoryId = params.get('category')
+    productId = params.get('product')
+  } else if (productUrlTemplate === '/store/:business_slug/:category_slug/:product_slug' ||
     productUrlTemplate === '/:business_slug/:category_slug/:product_slug' ||
     productUrlTemplate.includes('/store/:category_slug/:product_slug')
   ) {
-    const { category_slug, product_slug } = useParams()
-    categoryId = category_slug
-    productId = product_slug
+    categoryId = routeCategory
+    productId = routeProduct
   }
 
-  if ((productUrlTemplate.includes('/store/:business_slug') && productUrlTemplate.includes('category_id')) ||
-    (productUrlTemplate.includes('/:business_slug') && !productUrlTemplate.includes('store'))
-  ) {
+  if (!brandMenuStore && ((productUrlTemplate.includes('/store/:business_slug') && productUrlTemplate.includes('category_id')) ||
+    (productUrlTemplate.includes('/:business_slug') && !productUrlTemplate.includes('store')))) {
     if (search) {
       const ids = productUrlTemplate.split('?')[1].split('&')
       const categoryParameter = ids[0].replace('=:category_id', '')
@@ -67,13 +74,19 @@ export const BusinessProductsList = (props) => {
       productId = params.get(productParameter)
     }
   }
+  const target = location.state?.franchiseProductTarget
+  const opensFranchiseProduct = !brandMenuStore && target?.businessSlug === businessSlug && target?.productId != null
+  if (opensFranchiseProduct) {
+    categoryId = target.categoryId
+    productId = target.productId
+  }
 
   if (search) {
     const params = new URLSearchParams(search)
     tableNumber = params.get('table_number')
   }
 
-  if (tableNumber) {
+  if (tableNumber && !brandMenuStore) {
     const tableNumberFromStorage = window.localStorage.getItem('table_number')
     if (tableNumberFromStorage) {
       window.localStorage.removeItem('table_number')
@@ -113,6 +126,7 @@ export const BusinessProductsList = (props) => {
       'name',
       'header',
       'logo',
+      'logo_dark',
       'name',
       'open',
       'about',
@@ -162,6 +176,25 @@ export const BusinessProductsList = (props) => {
       events.emit('go_to_page', { page: 'search' })
     },
     onProductRedirect: ({ slug, category, product }) => {
+      if (opensFranchiseProduct && product == null) {
+        history.replace({ ...location, state: { ...location.state, franchiseProductTarget: undefined } })
+        return
+      }
+      if (brandMenuStore) {
+        const params = new URLSearchParams(search)
+        if (product != null) {
+          if (category != null) params.set('category', category)
+          params.set('product', product)
+          history.push({ ...location, search: params.toString(), state: { ...location.state, storeProductEntry: true } })
+        } else if (location.state?.storeProductEntry) {
+          history.goBack()
+        } else if (params.has('product')) {
+          params.delete('category')
+          params.delete('product')
+          history.replace({ ...location, search: params.toString() })
+        }
+        return
+      }
       if (!category && !product) {
         // An in-store product has an entry to return to. A shared URL
         // opened directly has no such entry, so its X replaces the URL.
@@ -255,7 +288,9 @@ export const BusinessProductsList = (props) => {
   return (
     <>
       <HelmetTags page='business' helmetMetaTags={helmetMetaTags} />
-      <BusinessProductsListing {...businessProductsProps} />
+      <BrandMenuContext.Provider value={brandMenuStore ? { name: ownSiteName({ theme, site }) } : null}>
+        <BusinessProductsListing {...businessProductsProps} />
+      </BrandMenuContext.Provider>
     </>
   )
 }

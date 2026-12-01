@@ -21,7 +21,7 @@
 //  - Any other file reached by ONE flow is that flow's own. A file reached by 2+ flows is shared debt: reported
 //    once, by piece, never inside a route. The shell (Header, NavigationBar, Footer, App.js) is mounted on every
 //    route, so it does not compete for ownership: a file reached by the shell and by one flow is that flow's.
-//    The shell also starts at what src/App.js mounts directly (QueryLoginSpoonity, the Modal, the Alert...), except the
+//    The shell also starts at what src/App.js mounts directly (the Modal, the Alert...), except the
 //    pages, which belong to their flows.
 //  - The base pieces (src/ui/src/design-system) are the clean foundation: never own, never shared debt, never
 //    followed. `base` counts the own files that import one.
@@ -49,7 +49,7 @@ const OTHER = 'other'
 // The paths of a flow are read from src/App.js; this table only says which page belongs to which flow (a page
 // missing here fails --check: map it). `surfaces` are components that are not a page and that other routes only open.
 export const FLOWS = {
-  store: { label: 'Tienda', pages: ['BusinessProductsList'], surfaces: ['ProductForm'] },
+  store: { label: 'Tienda', pages: ['BusinessProductsList', 'FranchiseMenu'], surfaces: ['ProductForm'] },
   cart: { label: 'Carrito', pages: ['MultiCart'], surfaces: ['Cart', 'CartContent', 'CartPopover', 'CartSidebar', 'MultiCart'] },
   checkout: { label: 'Checkout', pages: ['Checkout', 'MultiCheckout'] },
   order: {
@@ -59,17 +59,17 @@ export const FLOWS = {
   },
   profile: {
     label: 'Perfil',
-    pages: ['Profile', 'AddressList', 'SavedCards', 'Wallets', 'Favorite', 'SessionsList', 'MessagesList', 'Help', 'CompleteProfile']
+    pages: ['Profile', 'AddressList', 'SavedCards', 'Wallets', 'Favorite', 'SessionsList', 'MessagesList', 'Help', 'CompleteProfile', 'InviteAndEarn']
   },
   'my-orders': { label: 'Mis pedidos', pages: ['MyOrders'], surfaces: ['MyOrders'] },
   auth: {
     label: 'Login y registro',
-    pages: ['ResetPassword', 'UserVerification', 'SignUpBusiness', 'SignUpDriver'],
+    pages: ['Access', 'ResetPassword', 'UserVerification', 'SignUpBusiness', 'SignUpDriver'],
     surfaces: ['LoginForm', 'SignUpForm', 'ForgotPasswordForm', 'VerifyCodeForm', 'SignUpApproval']
   },
   search: { label: 'Búsqueda', pages: ['BusinessesList', 'BusinessListingSearch', 'Promotions'] },
-  home: { label: 'Marketplace y home', pages: ['Home', 'Landing'] },
-  [OTHER]: { label: 'Otras páginas (CMS, 404, seguimiento, tienda privada)', pages: ['PagesList', 'Cms', 'PageNotFound', 'TrackingHome', 'StorePrivate'], appComponents: ['TrackingOnlyRoutes'] },
+  home: { label: 'Marketplace y home', pages: ['Home', 'Landing', 'StoreSelector', 'Locations', 'Tags', 'Catering', 'InnerPages'] },
+  [OTHER]: { label: 'Otras páginas (CMS, 404, seguimiento, tienda privada)', pages: ['PagesList', 'Cms', 'CustomPage', 'PageSections', 'PagePreview', 'PageNotFound', 'TrackingHome', 'StorePrivate'], appComponents: ['TrackingOnlyRoutes'] },
   [SHELL]: {
     label: 'Carcasa (cabecera, navegación, pie, App.js)',
     surfaces: ['Header', 'HeaderOption', 'NavigationBar', 'Footer', 'SidebarMenu', 'SmartAppBanner', 'PWAPrompt', 'CookieConsentBanner', 'NotNetworkConnectivity', 'WebsocketStatus', 'SpinnerLoader', 'PostLoginHomeGate'],

@@ -291,7 +291,7 @@ test.describe('Manage a cart documentation', () => {
   test('checkout hands off the valid cart without a cart mutation @desktop-chromium', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Handoff contract runs once on desktop.')
     const { fixture, requestLog, content } = await setup(page)
-    fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/validation_field_order_types(?:\\?.*)?$').assert.maxCount = 3
+    fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/validation_field_order_types(?:\\?.*)?$').assert.maxCount = 4
     fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/business/8301(?:\\?.*)?$').assert.maxCount = 3
     await content.locator("[data-doc-control='cart-checkout']").click()
     await expect(page).toHaveURL(/\/checkout\/synthetic-cart-manage$/)

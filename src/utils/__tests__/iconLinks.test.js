@@ -126,6 +126,15 @@ describe('businessFaviconLinks: a single-store business\'s own favicon', () => {
     })
   })
 
+  it('a logo_dark adds the square icon for dark tabs, only while the logo is the chosen image', () => {
+    expect(businessFaviconLinks({ logo: `${CDN2}/a/1.jpg`, logoDark: `${CDN2}/f_auto/a/3.jpg` })).toEqual({
+      icon: `${CDN2}/w_96,h_96,c_fill,f_png/a/1.jpg`,
+      touchIcon: `${CDN2}/w_180,h_180,c_fill,f_png/a/1.jpg`,
+      darkIcon: `${CDN2}/w_96,h_96,c_fill,f_png/a/3.jpg`
+    })
+    expect(businessFaviconLinks({ header: `${CDN2}/a/2.jpg`, logoDark: `${CDN2}/a/3.jpg` })).not.toHaveProperty('darkIcon')
+  })
+
   it('null without a usable logo or header', () => {
     expect(businessFaviconLinks({})).toBeNull()
     expect(businessFaviconLinks({ logo: '', header: null })).toBeNull()

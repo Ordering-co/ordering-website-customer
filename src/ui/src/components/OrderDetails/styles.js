@@ -2,7 +2,6 @@ import styled, { css } from 'styled-components'
 import { themeColor, primaryText } from '~/utils/themeColors'
 import { buttonStill, themeBorderWidth, themeFontFamily, themePart, themeRadius, themeText, headingText, blockStill, themeBadgeCss, themeSpace, themeSize, themeIconSize, themeValue, pageGutter } from '~/utils/themeTokens'
 import { ORDER_DETAILS } from '~/utils/orderTheme'
-import { MOBILE_WEB_MAX_WIDTH } from '~/utils/themeBreakpoint.mjs'
 import { ProgressBar } from '~ui/src/styles/Progress'
 import { dividerRules, dividerLineCss } from '~ui/src/styles/Divider'
 import { pageContainerRules, pageTitleRules } from '~ui/src/styles/Page'
@@ -156,16 +155,6 @@ export const OrderPageTitle = styled.h1`
   margin-bottom: 0;
 `
 
-export const SkeletonWrapper = styled.div`
-  display: flex;
-  flex-direction: column;
-
-  @media (min-width: 768px) {
-    flex-direction: row;
-  }
-  ${props => blockStill(props.theme)}
-`
-
 export const HeaderInfo = styled.div`
   width: 80%;
   margin-bottom: ${props => themeSpace(props.theme, 'xl')};
@@ -233,17 +222,26 @@ export const BusinessInfo = styled.div`
   ${props => blockStill(props.theme)}
 `
 
-// Match Button's touch area without changing the theme's painted size.
+// Each action is its own cell. `display: contents` dropped the cell, so the
+// buttons shared one flex line and painted on top of each other.
 export const OrderActionCell = styled.div`
-  display: contents;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  /* touch-target */ min-inline-size: 44px;
+  /* touch-target */ min-block-size: 44px;
 
-  @media (width < ${MOBILE_WEB_MAX_WIDTH}px), (pointer: coarse) {
-    display: grid;
-    align-items: center;
-    justify-items: ${props => props.$stretch ? 'stretch' : 'center'};
-    /* touch-target */ min-inline-size: 44px;
-    /* touch-target */ min-block-size: 44px;
-  }
+  ${props => props.$stretch && css`
+    flex: 1 1 auto;
+    width: 100%;
+    > * {
+      flex: 1 1 auto;
+      max-width: 100%;
+    }
+  `}
 `
 
 export const ActionsBlock = styled.div`
@@ -264,6 +262,9 @@ export const ActionsBlock = styled.div`
      row on them) */
   ${props => css`
     flex-wrap: wrap;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
     gap: ${themeSpace(props.theme, 'sm')};
     margin-left: 0;
     margin-inline-start: ${props.actionType === 'business' ? '0' : 'auto'};
@@ -296,6 +297,15 @@ export const OrderInfo = styled.div`
     display: -webkit-box;
     -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
+  }
+
+  /* the status in plain words (the refined cards): a sentence, not a line of
+     meta */
+  p.order-sub {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    margin-top: ${props => themeSpace(props.theme, 'xs')};
   }
 
   .order-progress {
@@ -746,25 +756,6 @@ export const OrderBill = styled.div`
      a finished order's receipt, spaced by them */
   margin: 0;
   padding: 0;
-`
-
-export const SkeletonBlock = styled.div`
-  width: ${({ width }) => width && `${width}%`};
-  border-radius: ${props => themeRadius(props.theme, 'lg')};
-  margin-bottom: ${props => themeSpace(props.theme, 'xxl')};
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  ${props => blockStill(props.theme)}
-`
-
-export const SkeletonBlockWrapp = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: ${props => themeSpace(props.theme, 'xl')};
-  line-height: 2.5; /* the status row's height in the text's own line (40px with a 16px text) */
-  ${props => blockStill(props.theme)}
 `
 
 export const ExclamationWrapper = styled.div`

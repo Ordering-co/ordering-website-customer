@@ -24,7 +24,7 @@ test.describe('Cancel order authoritative absence', () => {
       await expect(root.getByText('Cancel order', { exact: true })).toHaveCount(0)
       await expect(root.getByText('Request cancellation', { exact: true })).toHaveCount(0)
       await expect(root.getByText('Cancellation reason', { exact: true })).toHaveCount(0)
-      if (status === 16) await expect(root).toContainText('Order cancelled by customer')
+      if (status === 16) await expect(root).toContainText('Order canceled')
       await assertOrderIsolation({ page, ...settled })
     })
   }

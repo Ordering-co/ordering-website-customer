@@ -1,4 +1,5 @@
 import styled, { css } from 'styled-components'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
 import React from 'react'
 import { themeColor, primaryText, withAlpha } from '~/utils/themeColors'
 import { headingText, themeBorderStyle, themeBorderWidth, themeFontFamily, themeMedia, themePart, themeScrim, themeSize, themeSpace, themeText, buttonStill } from '~/utils/themeTokens'
@@ -57,16 +58,18 @@ const BusinessLogoStyled = styled.div`
     min-width: ${({ theme }) => themeMedia(theme, '2xs')};
     min-height: ${({ theme }) => themeMedia(theme, '2xs')};
   }
+  /* the store's logo without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateBackdropCss(props.theme)}
 `
 
-export const BusinessLogo = (props) => {
+export const BusinessLogo = ({ plate, ...props }) => {
   const style = {}
   if (props.bgimage) {
     style.backgroundImage = `url("${props.bgimage}")`
   }
 
   return (
-    <BusinessLogoStyled {...props} style={style}>
+    <BusinessLogoStyled {...props} data-logo-plate={plate || undefined} style={style}>
       {props.children}
     </BusinessLogoStyled>
   )

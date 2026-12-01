@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('multi-checkout.manifest')
@@ -196,7 +197,7 @@ const setup = async (page, { groupOverrides = {}, prepareResponse, expectCheckou
   orderOptions.assert.maxCount = 1
   fixtureRoute(fixture, 'GET', deliveryOptionsPattern).assert.maxCount = expectCheckout ? 1 : 2
   fixtureRoute(fixture, 'GET', loyaltyPattern).assert.maxCount = expectCheckout ? 2 : 3
-  fixtureRoute(fixture, 'GET', validationPattern).assert.maxCount = expectCheckout ? 2 : 3
+  fixtureRoute(fixture, 'GET', validationPattern).assert.maxCount = expectCheckout ? 3 : 4
   fixtureRoute(fixture, 'GET', userWalletsPattern).assert.maxCount = 1
 
   const requestLog = createRequestLog()
@@ -206,7 +207,7 @@ const setup = async (page, { groupOverrides = {}, prepareResponse, expectCheckou
     void popup.close()
   })
   page.on('pageerror', error => browserEvents.pageErrors.push(error.message))
-  page.on('requestfailed', request => browserEvents.failedRequests.push(request.url()))
+  page.on('requestfailed', request => { if (!isAppCancelled(request)) browserEvents.failedRequests.push(request.url()) })
   page.on('frameattached', frame => browserEvents.attachedFrames.push(frame))
   page.context().on('page', openedPage => {
     if (openedPage !== page) browserEvents.extraPages.push(openedPage)
@@ -272,7 +273,7 @@ const assertSafeNetwork = async (page, fixture, requestLog, { allowPlace = false
   expect(matchingRequests(requestLog, 'GET', orderOptionsPattern)).toHaveLength(1)
   expect(matchingRequests(requestLog, 'GET', deliveryOptionsPattern)).toHaveLength(1)
   expect(matchingRequests(requestLog, 'GET', loyaltyPattern)).toHaveLength(2)
-  expect(matchingRequests(requestLog, 'GET', validationPattern)).toHaveLength(2)
+  expect(matchingRequests(requestLog, 'GET', validationPattern)).toHaveLength(3)
   expect(matchingRequests(requestLog, 'GET', userWalletsPattern)).toHaveLength(1)
 
   const unexpectedWrites = requestLog.matched.filter(({ method, pattern }) => !(

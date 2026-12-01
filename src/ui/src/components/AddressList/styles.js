@@ -3,12 +3,6 @@ import { headingText, themeBorderWidth, themeMedia, themeSpace, blockStill } fro
 import { pageTitleRules } from '~ui/src/styles/Page'
 import { AddressActionSlot } from '~ui/src/components/SavedAddressItem/styles'
 
-/* The saved places are one section, "Saved addresses", over the single
-   choice list of the addresses: its title has no space above of its own and
-   the theme's md space down to the first address; the search button
-   (SearchAddressAction) stands the theme's xl over it. */
-const sectionTitleSpace = (theme) => `margin: 0 0 ${themeSpace(theme, 'md')};`
-
 export const AddressListContainer = styled.div`
   display: flex;
   flex-direction: column;
@@ -48,23 +42,6 @@ export const AddAddressAction = styled.div`
   ${({ $minWidth }) => $minWidth && css`
     min-width: 12ch;
   `}
-`
-
-/* The search button of the profile (over the list; beside it, at the end,
-   from 768px). Its box takes the place the legacy button took in the saved
-   places' column (centered, at the end from 768px) and is as wide as its label */
-export const SearchAddressAction = styled.div`
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-self: center;
-  width: fit-content;
-  margin-bottom: ${({ theme }) => themeSpace(theme, 'xl')};
-
-  @media (min-width: 768px) {
-    position: absolute;
-    align-self: flex-end;
-  }
 `
 
 export const AddressListUl = styled.ul`
@@ -126,9 +103,8 @@ export const ContinueButton = styled.div`
   ${props => blockStill(props.theme)}
 `
 
-// The titles are headings of the level `$level` gives them (the list's title
-// h2 when none, its sections the next one), with the theme's typography of
-// that level. Each declares its margins, so the browser's heading margins move
+// The title is a heading of the level `$level` gives it (h2 when none), with the theme's typography of
+// that level. It declares its margins, so the browser's heading margins move
 // nothing.
 const levelAttrs = props => (props.$level ? { as: props.$level } : {})
 
@@ -143,14 +119,6 @@ export const AddressTitle = styled.h2.attrs(levelAttrs)`
 
   /* in the profile, the title of the page (when it is its h1) */
   ${props => props.isProfile && props.$level === 'h1' && pageTitleRules(props.theme)}
-  ${props => blockStill(props.theme)}
-`
-
-export const AddressSubTitle = styled.h3.attrs(levelAttrs)`
-  ${props => headingText(props.theme, props.$level || 'h3')}
-  margin: ${props => themeSpace(props.theme, 'md')} 0;
-  ${props => sectionTitleSpace(props.theme)}
-  text-align: left;
   ${props => blockStill(props.theme)}
 `
 

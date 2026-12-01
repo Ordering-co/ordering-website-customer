@@ -1,5 +1,6 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { themeSpace } from '~/utils/themeTokens'
@@ -7,6 +8,7 @@ import { themeSpace } from '~/utils/themeTokens'
 import { SpinnerLoader } from '../index'
 
 vi.unmock('~ui/src/components/SpinnerLoader')
+vi.mock('@sentry/react', () => ({ captureMessage: vi.fn() }))
 
 describe('SpinnerLoader', () => {
   it('renders spinner immediately when delayMs is omitted', () => {
@@ -79,6 +81,37 @@ describe('SpinnerLoader', () => {
       const { container } = renderWithProviders(<SpinnerLoader size='md' iconStyleWidth={40} iconStyleHeight={40} />, { theme })
       expect(container.querySelector('[size]')).toBeNull()
       expect(ringCss(container.querySelector('.spinner'))).toContain('width:40px;min-width:40px;height:40px;min-height:40px;')
+    })
+  })
+
+  // implementation notes
+  describe('deadlineMs', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    it('without it the spinner never ends by itself', () => {
+      vi.useFakeTimers()
+      const { container } = renderWithProviders(<SpinnerLoader />)
+      act(() => { vi.advanceTimersByTime(10 * 60 * 1000) })
+      expect(container.querySelector('.spinner')).toBeInTheDocument()
+    })
+
+    it('with it, once the time runs out the spinner is an error with Retry that reloads the page', () => {
+      vi.useFakeTimers()
+      const reload = vi.fn()
+      const location = window.location
+      Object.defineProperty(window, 'location', { configurable: true, value: { ...location, reload } })
+      try {
+        const { container, getByRole, getByText } = renderWithProviders(<SpinnerLoader deadlineMs={5000} deadlineLabel='boot' />)
+        act(() => { vi.advanceTimersByTime(4999) })
+        expect(container.querySelector('.spinner')).toBeInTheDocument()
+        act(() => { vi.advanceTimersByTime(1) })
+        expect(container.querySelector('.spinner')).not.toBeInTheDocument()
+        expect(getByText("We couldn't load this page")).toBeInTheDocument()
+        fireEvent.click(getByRole('button', { name: 'Retry' }))
+        expect(reload).toHaveBeenCalledTimes(1)
+      } finally {
+        Object.defineProperty(window, 'location', { configurable: true, value: location })
+      }
     })
   })
 })

@@ -1,7 +1,7 @@
 import './shims/network-boot'
+import './ui/src/components/SearchScreen/forcedLayout'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import smoothscroll from 'smoothscroll-polyfill'
 import settings from './config'
 import { verifyLocalMarketplaceSession } from './utils/localMarketplaceSession'
 
@@ -16,6 +16,7 @@ import { CookieConsentProvider } from './contexts/CookieConsentContext'
 import { CheckoutFieldsProvider } from './contexts/CheckoutFieldsContext'
 import { registerSW } from 'virtual:pwa-register'
 import { registerPwaServiceWorker } from './utils/registerPwaServiceWorker'
+import { isMenuFirstFranchise } from './utils/siteSettings'
 import { buildAppTheme } from './utils/appTheme'
 
 const initialFirstLoad = (typeof window !== 'undefined' && window.__FIRST_LOAD__) || null
@@ -41,32 +42,39 @@ if (hasLocalPreview) {
   }
 }
 
-const root = ReactDOM.createRoot(document.getElementById('root'))
-root.render(
-  <ThemeProvider theme={theme}>
-    <CookieConsentProvider>
-      {hasLocalPreview && (
-        <React.Suspense fallback={null}>
-          <LocalMarketplacePreview />
-        </React.Suspense>
-      )}
-      <SubdomainComponent>
-        <ConsentOrderingProvider Alert={OrderAlert} initialOptimizationLoad={initialFirstLoad}>
-          <CheckoutFieldsProvider>
-            {/* the toast is in App (AppToast), under the app's theme */}
-            <Router />
-          </CheckoutFieldsProvider>
-        </ConsentOrderingProvider>
-      </SubdomainComponent>
-    </CookieConsentProvider>
-  </ThemeProvider>
-)
+const mount = () => {
+  const root = ReactDOM.createRoot(document.getElementById('root'))
+  root.render(
+    <ThemeProvider theme={theme}>
+      <CookieConsentProvider>
+        {hasLocalPreview && (
+          <React.Suspense fallback={null}>
+            <LocalMarketplacePreview />
+          </React.Suspense>
+        )}
+        <SubdomainComponent>
+          <ConsentOrderingProvider
+            Alert={OrderAlert}
+            initialOptimizationLoad={initialFirstLoad}
+            initialFranchiseMenuFirst={isMenuFirstFranchise(theme, settings)}
+          >
+            <CheckoutFieldsProvider>
+              {/* the toast is in App (AppToast), under the app's theme */}
+              <Router />
+            </CheckoutFieldsProvider>
+          </ConsentOrderingProvider>
+        </SubdomainComponent>
+      </CookieConsentProvider>
+    </ThemeProvider>
+  )
+}
 
-/* `smoothscroll.polyfill()` is a method that adds smooth scrolling behavior to the webpage. This
-polyfill is used to provide smooth scrolling functionality in browsers that do not support it
-natively. It ensures that scrolling behavior is consistent across different browsers by adding the
-necessary functionality to enable smooth scrolling. */
-smoothscroll.polyfill()
+// Match the polyfill's own support check; native smooth scrolling needs no download.
+if (!('scrollBehavior' in document.documentElement.style) || window.__forceSmoothScrollPolyfill__ === true) {
+  void import('smoothscroll-polyfill')
+    .then(({ default: smoothscroll }) => smoothscroll.polyfill())
+    .then(mount, mount)
+} else mount()
 
 registerPwaServiceWorker(registerSW, { enabled: import.meta.env.PROD })
 

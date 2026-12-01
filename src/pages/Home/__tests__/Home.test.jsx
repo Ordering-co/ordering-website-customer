@@ -54,6 +54,9 @@ vi.mock('~ui/src/components/HomeHero', () => ({
     </div>
   )
 }))
+vi.mock('~ui/src/components/HomeBusinessTypes', () => ({
+  HomeBusinessTypes: () => <div data-testid='home-business-types' />
+}))
 vi.mock('~ui/src/components/PageBanner', () => ({
   PageBanner: ({ position }) => <div data-testid='page-banner' data-position={position} />
 }))
@@ -79,10 +82,16 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
+// the banner design, fixed explicitly: these tests are about the banner, whatever the schema's default is
+const withBanner = (values) => {
+  values.components.home_hero.base.template = 'hero'
+  return values
+}
+
 describe('HomePage', () => {
   const themeWithHomeContent = themeWithValues((values) => {
     values.site.home_html = '<p>Theme home content</p>'
-    return values
+    return withBanner(values)
   })
 
   beforeEach(() => {
@@ -121,7 +130,7 @@ describe('HomePage', () => {
 
   it('loads CMS home content from the API', async () => {
     const { container } = renderWithProviders(<HomePage />, {
-      theme: themeWithValues()
+      theme: themeWithValues(withBanner)
     })
 
     await waitFor(() => {

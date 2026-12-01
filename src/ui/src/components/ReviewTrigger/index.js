@@ -18,6 +18,7 @@ import { Button } from '~ui/src/design-system/components/Button'
 import { Rating } from '~ui/src/design-system/components/Rating'
 
 import { businessLogoPlaceholder } from '~/utils/themeTokens'
+import { entityLogo } from '~/utils/siteBranding'
 import { useImageFallback } from '~ui/hooks/useImageFallback'
 
 export const ReviewTrigger = (props) => {
@@ -29,7 +30,8 @@ export const ReviewTrigger = (props) => {
   // the business's logo, the theme's placeholder when it has none or it
   // fails to load (a background image fails silently: an empty box)
   const placeholderLogo = businessLogoPlaceholder(theme)
-  const businessLogo = useImageFallback(order?.business?.logo && optimizeImage(order?.business?.logo, 'h_200,c_limit'), placeholderLogo && optimizeImage(placeholderLogo, 'h_200,c_limit'))
+  const ownLogo = entityLogo(theme, order?.business)
+  const businessLogo = useImageFallback(ownLogo.src && optimizeImage(ownLogo.src, 'h_200,c_limit'), placeholderLogo && optimizeImage(placeholderLogo, 'h_200,c_limit'))
   // the order's delivery date, UTC from the API, in the user's local time
   const placedOnDate = order?.delivery_datetime_utc
     ? parseDate(order.delivery_datetime_utc, { outputFormat: 'dddd MMMM DD, YYYY' })
@@ -43,7 +45,7 @@ export const ReviewTrigger = (props) => {
       <LogoAndReviewWrapper>
         {businessLogo && (
           <WrapperBusinessLogo>
-            <BusinessLogo bgimage={businessLogo} />
+            <BusinessLogo bgimage={businessLogo} plate={ownLogo.src ? ownLogo.plate : null} />
           </WrapperBusinessLogo>
         )}
         {order?.business?.name && <BusinessName>{order?.business?.name}</BusinessName>}

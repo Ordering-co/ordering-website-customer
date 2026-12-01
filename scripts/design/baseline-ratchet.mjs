@@ -75,7 +75,7 @@ export const compareFile = (file, tree, base, { allowEntryGrowth = false, guardS
   base ??= {}
 
   if (file === ENTRY) {
-    for (const key of ['entry_gzip_bytes', 'entry_css_gzip_bytes']) {
+    for (const key of ['entry_gzip_bytes', 'entry_css_gzip_bytes', 'home_gzip_bytes', 'home_marketplace_gzip_bytes']) {
       if (!Object.hasOwn(base, key)) continue
       if (!Number.isSafeInteger(tree[key]) || tree[key] < 0) {
         problems.push(`${file}: invalid or missing ${key}`)

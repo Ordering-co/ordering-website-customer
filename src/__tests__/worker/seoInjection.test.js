@@ -509,7 +509,49 @@ describe('worker: icon links per host (favicon, apple-touch-icon, Ordering touch
     expect(html).not.toContain('default-favicon')
   })
 
-  // implementation noteswithout a site-level favicon, a single-store site falls back
+  // The favicon for dark browser tabs: a second icon link with the dark color scheme media
+  describe('favicon for dark tabs (logo_dark, isotype)', () => {
+    const siteWith = (site, images = {}) => ({ ...withImages(images), site: { name: 'Synthetic Tenant', code: 'synthetic-app', ...site } })
+    const icons = (html) => [...new JSDOM(html).window.document.querySelectorAll('link[rel="icon"]')]
+      .map((link) => ({ id: link.id, href: link.getAttribute('href'), media: link.getAttribute('media') }))
+
+    it('site.logo_dark becomes a dark-scheme icon after the light one; the isotype is the light favicon', async () => {
+      workerMockState.firstLoad = siteWith({ logo: 'https://cdn.test/logo.png', logo_dark: 'https://cdn.test/logo-dark.png', isotype: 'https://cdn.test/isotype.png' })
+      const found = icons(await callWorkerAt('https://shop.example.com', '/'))
+      expect(found).toEqual([
+        { id: 'favicon', href: 'https://cdn.test/isotype.png', media: null },
+        { id: 'favicon-dark', href: 'https://cdn.test/logo-dark.png', media: '(prefers-color-scheme: dark)' }
+      ])
+    })
+
+    it('without the new fields the icons are what they were', async () => {
+      workerMockState.firstLoad = siteWith({ logo: 'https://cdn.test/logo.png' })
+      expect(icons(await callWorkerAt('https://shop.example.com', '/'))).toEqual([
+        { id: 'favicon', href: 'https://cdn.test/logo.png', media: null }
+      ])
+    })
+
+    it('the owner\'s favicon in the theme is not overridden in dark tabs', async () => {
+      workerMockState.firstLoad = siteWith({ logo: 'https://cdn.test/logo.png', logo_dark: 'https://cdn.test/logo-dark.png' }, { favicon: 'https://cdn.test/favicon.png' })
+      expect(icons(await callWorkerAt('https://shop.example.com', '/')).map((icon) => icon.id)).toEqual(['favicon'])
+    })
+
+    it('a single-store business\'s logo_dark gives its square icon for dark tabs', async () => {
+      const CDN = 'https://cloud-assets.orderingplus.com/image/upload'
+      workerMockState.firstLoad = {
+        site: { name: 'Synthetic Tenant', code: 'synthetic-app' },
+        configs: {},
+        theme: { version: 2, values: { site: { name: 'Synthetic Tenant', mode: 'single_store', business_slug: 'cha_sha' }, images: {} } }
+      }
+      workerMockState.businessShareImages = { logo: `${CDN}/example-store/a/1.jpg`, logo_dark: `${CDN}/example-store/a/2.jpg` }
+      expect(icons(await callWorkerAt('https://shop.example.com', '/'))).toEqual([
+        { id: 'favicon', href: `${CDN}/w_96,h_96,c_fill,f_png/example-store/a/1.jpg`, media: null },
+        { id: 'favicon-dark', href: `${CDN}/w_96,h_96,c_fill,f_png/example-store/a/2.jpg`, media: '(prefers-color-scheme: dark)' }
+      ])
+    })
+  })
+
+  // without a site-level favicon, a single-store site falls back
   // to its own business's logo/header (cropped square on the CDN), never the
   // bundled generic or Ordering's — and a marketplace never does, even on its
   // own `/store/<slug>`.
@@ -521,18 +563,46 @@ describe('worker: icon links per host (favicon, apple-touch-icon, Ordering touch
       theme: { version: 2, values: { site: { name: 'Synthetic Tenant', mode: 'single_store', business_slug: businessSlug }, images } }
     })
 
+    // a franchise or marketplace has no single business; its brand logo, else its logotype, before the generic icon
+    const franchise = (images, brand = {}) => ({
+      site: { name: 'Synthetic Tenant', code: 'synthetic-app', logo: null },
+      configs: {},
+      theme: { version: 2, values: { site: { name: 'Synthetic Tenant', mode: 'franchise', business_slug: '', brand }, images } }
+    })
+    const iconHref = (html) => new JSDOM(html).window.document.getElementById('favicon').getAttribute('href')
+
+    it('a franchise without a favicon shows its brand logo, fitted whole (not the generic icon)', async () => {
+      workerMockState.firstLoad = franchise({ logotype: `${CDN}/f_auto,q_auto,h_2000,c_limit/troy/l/1.png` }, { logo: `${CDN}/troy/b/1.avif` })
+      const html = await callWorkerAt('https://shop.example.com', '/')
+      expect(iconHref(html)).toBe(`${CDN}/w_96,h_96,c_fit,f_png/troy/b/1.avif`)
+      expect(html).toContain('"favicon_fallback":"' + `${CDN}/w_96,h_96,c_fit,f_png/troy/b/1.avif`)
+    })
+
+    it('without a brand logo, the theme logotype; with neither, the generic icon', async () => {
+      workerMockState.firstLoad = franchise({ logotype: `${CDN}/f_auto,q_auto,h_2000,c_limit/troy/l/1.png` })
+      expect(iconHref(await callWorkerAt('https://shop.example.com', '/'))).toBe(`${CDN}/w_96,h_96,c_fit,f_png/troy/l/1.png`)
+      workerMockState.firstLoad = franchise({})
+      expect(iconHref(await callWorkerAt('https://shop.example.com', '/'))).toBe('/site-icon.png')
+    })
+
+    it('a single-store business logo still wins over the theme logotype', async () => {
+      workerMockState.firstLoad = singleStore({ logotype: `${CDN}/troy/l/1.png` })
+      workerMockState.businessShareImages = { logo: `${CDN}/example-store/a/1.jpg` }
+      expect(iconHref(await callWorkerAt('https://shop.example.com', '/'))).toBe(`${CDN}/w_96,h_96,c_fill,f_png/example-store/a/1.jpg`)
+    })
+
     it('the business logo, cropped to a square on the CDN, with no declared type or sizes', async () => {
       workerMockState.firstLoad = singleStore({})
-      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/chasha/a/1.jpg`, header: `${CDN}/f_auto,q_auto,w_1600,c_limit/chasha/b/2.jpg` }
+      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/example-store/a/1.jpg`, header: `${CDN}/f_auto,q_auto,w_1600,c_limit/example-store/b/2.jpg` }
 
       const html = await callWorkerAt('https://shop.example.com', '/')
       const doc = new JSDOM(html).window.document
 
       const icon = doc.getElementById('favicon')
-      expect(icon.getAttribute('href')).toBe(`${CDN}/w_96,h_96,c_fill,f_png/chasha/a/1.jpg`)
+      expect(icon.getAttribute('href')).toBe(`${CDN}/w_96,h_96,c_fill,f_png/example-store/a/1.jpg`)
       expect(icon.getAttribute('type')).toBeNull()
       expect(icon.getAttribute('sizes')).toBeNull()
-      expect(doc.querySelector('link[rel="apple-touch-icon"]').getAttribute('href')).toBe(`${CDN}/w_180,h_180,c_fill,f_png/chasha/a/1.jpg`)
+      expect(doc.querySelector('link[rel="apple-touch-icon"]').getAttribute('href')).toBe(`${CDN}/w_180,h_180,c_fill,f_png/example-store/a/1.jpg`)
       expect(doc.querySelector('link[rel="shortcut-icon"]').getAttribute('type')).toBeNull()
       // only one business fetch: the favicon ladder reuses the share-image one (same business)
       expect(workerMockState.businessFetchCalls).toEqual(['cha_sha'])
@@ -574,7 +644,7 @@ describe('worker: icon links per host (favicon, apple-touch-icon, Ordering touch
 
     it('a different /store/<slug> than the theme\'s own business asks the API for both, once each', async () => {
       workerMockState.firstLoad = singleStore({}, 'cha_sha')
-      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/chasha/a/1.jpg`, header: null }
+      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/example-store/a/1.jpg`, header: null }
 
       await callWorkerAt('https://shop.example.com', '/store/another_biz')
 
@@ -583,7 +653,7 @@ describe('worker: icon links per host (favicon, apple-touch-icon, Ordering touch
 
     it('an Ordering host keeps its own favicon.png, never a business image', async () => {
       workerMockState.firstLoad = singleStore({})
-      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/chasha/a/1.jpg`, header: null }
+      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/example-store/a/1.jpg`, header: null }
 
       const html = await callWorkerAt('https://tenant.tryordering.com', '/')
       const doc = new JSDOM(html).window.document
@@ -593,7 +663,7 @@ describe('worker: icon links per host (favicon, apple-touch-icon, Ordering touch
 
     it('a configured theme favicon wins over the business, with no extra business read for the favicon', async () => {
       workerMockState.firstLoad = singleStore({ favicon: 'https://cdn.test/tenant-favicon.png' })
-      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/chasha/a/1.jpg`, header: null }
+      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/example-store/a/1.jpg`, header: null }
 
       const html = await callWorkerAt('https://shop.example.com', '/')
       const doc = new JSDOM(html).window.document
@@ -605,14 +675,14 @@ describe('worker: icon links per host (favicon, apple-touch-icon, Ordering touch
 
     it('injects the chosen fallback href into window.__CONFIG__.favicon_fallback, same as link#favicon', async () => {
       workerMockState.firstLoad = singleStore({})
-      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/chasha/a/1.jpg`, header: null }
+      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/example-store/a/1.jpg`, header: null }
 
       const html = await callWorkerAt('https://shop.example.com', '/')
       const doc = new JSDOM(html).window.document
       const config = extractConfigPayload(html)
 
       expect(config.favicon_fallback).toBe(doc.getElementById('favicon').getAttribute('href'))
-      expect(config.favicon_fallback).toBe(`${CDN}/w_96,h_96,c_fill,f_png/chasha/a/1.jpg`)
+      expect(config.favicon_fallback).toBe(`${CDN}/w_96,h_96,c_fill,f_png/example-store/a/1.jpg`)
     })
 
     it('omits favicon_fallback from __CONFIG__ when the site already has its own favicon', async () => {
@@ -626,7 +696,7 @@ describe('worker: icon links per host (favicon, apple-touch-icon, Ordering touch
 
     it('an SEO icon with no site-level favicon: favicon_fallback is that icon, so the app keeps it', async () => {
       workerMockState.firstLoad = singleStore({})
-      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/chasha/a/1.jpg`, header: null }
+      workerMockState.businessShareImages = { logo: `${CDN}/f_auto,q_auto,h_200,c_limit/example-store/a/1.jpg`, header: null }
       workerMockState.seoData = { links: [{ rel: 'icon', href: 'https://cdn.test/seo-icon.png' }] }
 
       const html = await callWorkerAt('https://shop.example.com', '/')

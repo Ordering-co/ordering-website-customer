@@ -8,7 +8,6 @@ DRIVER_REVIEW_SUCCESS_CONTENT	Thank you, Driver review successfully submitted!
 PRODUCT_REVIEW_SUCCESS_CONTENT	Thank you, Product review successfully submitted!
 PRODUCT_ADDED_NOTIFICATION	Product _PRODUCT_ added succesfully
 PRODUCT_UPDATED_NOTIFICATION	Product _PRODUCT_ updated succesfully
-LINK_SEND_SUCCESSFULLY	Link Sent Successfully
-CODE_SENT	The code has been sent
 WE_SUCCESSFULLY_CREATED	Order successfully created!
 PASSWORD_RESET_SUCCESS	Password changed successfully
+CODE_SENT	The code has been sent

@@ -18,7 +18,7 @@ export const OrdersSection = (props) => {
   const [orderState] = useOrder()
   const [, t] = useLanguage()
 
-  const propsToFetchBusiness = ['name', 'logo', 'slug', 'id']
+  const propsToFetchBusiness = ['name', 'logo', 'logo_dark', 'slug', 'id']
   const propsToFetch = ['cart', 'business', 'status', 'id', 'uuid', 'cart_group_id', 'business_id', 'delivery_datetime', 'delivery_datetime_utc', 'created_at', 'total', 'summary']
 
   const handleRedirectToCheckout = (uuid) => {

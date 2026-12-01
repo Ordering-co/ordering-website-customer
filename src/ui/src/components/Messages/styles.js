@@ -3,6 +3,8 @@ import { themeColor } from '~/utils/themeColors'
 import { getThemeCss } from '~/utils/themeCss'
 import { buttonStill, themeBorderWidth, themeFontFamily, themeIconSize, themePart, themeRadius, themeShadow, themeShadowParts, themeSize, themeSpace, themeText, headingText, blockStill } from '~/utils/themeTokens'
 import { dividerLineCss } from '~ui/src/styles/Divider'
+import { logoPlateCss } from '~ui/src/styles/Logo'
+import { focusRingRoomCss } from '~ui/src/styles/Focus'
 
 /* The text of a chat bubble over its background
    (components.chat_bubble): its mine_color / theirs_color. */
@@ -132,6 +134,8 @@ export const Image = styled.div`
   &, &:hover {
     box-shadow: ${props => themeShadow(props.theme, 'sm')};
   }
+  /* the store's logo without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateCss(props.theme)}
 
   img {
     width: 100%;
@@ -260,6 +264,17 @@ export const BubbleConsole = styled.div`
      under it as a notice */
   ${props => bubbleCss(props.theme, 'theirs', { tail: false })}
   margin-bottom: ${props => themeSpace(props.theme, 'lg')};
+  ${props => blockStill(props.theme)}
+`
+
+/* An event of the order in the inbox's chat (a status, a driver): one centered line of the theme's caption, in the
+   muted text, not a bubble. It wraps in a narrow pane instead of being cut. */
+export const EventLine = styled.p`
+  margin: 0 0 ${props => themeSpace(props.theme, 'md')};
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: ${props => themeColor(props.theme, 'text_muted')};
+  ${props => themeText(props.theme, 'caption', { props: ['size', 'line'] })}
   ${props => blockStill(props.theme)}
 `
 
@@ -695,6 +710,16 @@ export const NotSendMessage = styled(SendForm)`
   ${props => blockStill(props.theme)}
 `
 
+/* What an ended order's chat offers (see order, get help), md apart, centered under the notice */
+export const EndedActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  margin: ${props => themeSpace(props.theme, 'sm')} 0 ${props => themeSpace(props.theme, 'xs')};
+  ${props => blockStill(props.theme)}
+`
+
 export const QuickMessageWrapper = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -703,6 +728,19 @@ export const QuickMessageWrapper = styled.div`
   && button {
     margin: 0;
   }
+  /* the messages page on a phone: one row that scrolls sideways (the room is for the messages); its padding keeps the
+     chips' focus ring inside the scrolling box (the negative margin gives the room back), and the row starts at the start of
+     the text (the right in rtl) */
+  ${({ $row, theme }) => $row && css`
+    @media (max-width: 768px) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+      ${focusRingRoomCss(theme)}
+      &::-webkit-scrollbar { display: none; }
+    }
+  `}
   ${props => blockStill(props.theme)}
 `
 

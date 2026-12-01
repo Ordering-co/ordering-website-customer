@@ -10,6 +10,7 @@ import { Icon } from '~ui/src/design-system/components/Icon'
 import { alertAttrs, alertRules } from '~ui/src/styles/Alert'
 import { themeSpace, themeText } from '~/utils/themeTokens'
 import { isClosedNow, isValidOrderMoment, openingLabel } from '~/utils/businessTime'
+import { isPreorderAvailable } from '~/utils/preorder'
 
 // The card is an alert of the theme (components.alert): `warning` while the store is closed, `success` once the
 // person has chosen when she wants her order.
@@ -49,7 +50,7 @@ export const StoreClosedCard = ({ business, loading, onSchedule, ...props }) => 
   if (loading || !isClosedNow(business, moment)) return null
 
   const scheduled = isValidOrderMoment(moment)
-  const canSchedule = !!onSchedule && configs?.preorder_status_enabled?.value === '1'
+  const canSchedule = !!onSchedule && isPreorderAvailable({ configs, orderType: orderState?.options?.type })
   const opens = openingLabel(business, t, { is12Hours, showTimezone: true })
   const chosen = scheduled && parseDate(moment, { outputFormat: `${preorderDateFormat || 'YYYY-MM-DD'} ${timeFormat || 'HH:mm'}` })
 
@@ -76,7 +77,7 @@ export const StoreClosedCard = ({ business, loading, onSchedule, ...props }) => 
           size='sm'
           color={scheduled ? 'neutral' : 'primary'}
           appearance={scheduled ? 'outline' : 'solid'}
-          data-doc-control='business-closed-schedule'
+          data-doc-control='business-preorder-entry'
           onClick={onSchedule}
         >
           {scheduled ? t('CHANGE', 'Change') : t('SCHEDULE_FOR_LATER', 'Schedule for later')}

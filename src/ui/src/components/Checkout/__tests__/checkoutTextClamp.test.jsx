@@ -10,7 +10,7 @@ const twoLines = /display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-c
 // lines before they are cut, never one line with an ellipsis
 describe('checkout: names and addresses wrap to two lines before they are cut', () => {
   it("the summary's store row (short form) clamps its lines at two, not one with an ellipsis", () => {
-    const address = 'Kitchen 8, Ardwick Kitchens, 42 Higher Ardwick, Manchester M12 6DA, UK'
+    const address = 'Kitchen 8, Example Kitchens, 42 Higher Example, Manchester M00 0AA, UK'
     const { getByText } = renderWith(themeWithValues(), (
       <StoreStrip $short><div className='store-strip-text'><p title={address}>{address}</p></div></StoreStrip>
     ))

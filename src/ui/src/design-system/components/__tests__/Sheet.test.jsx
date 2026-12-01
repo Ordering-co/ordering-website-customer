@@ -293,6 +293,16 @@ describe('Sheet drag to dismiss', () => {
     expect(document.querySelector('[data-slot=dialog-overlay]').className).toContain('ui:data-swiping:transition-none')
   })
 
+  // the popup waits translated out of its viewport while it enters; a `hidden` viewport could still be
+  // scrolled sideways by a scrollIntoView or focus() inside it (the cart's accordion after an add), a `clip` one cannot
+  it('its viewport clips instead of hiding, so nothing can scroll it while the popup enters', async () => {
+    render(<Demo side='right' />)
+    const { dialog } = await open()
+    const viewport = dialog.parentElement
+    expect(viewport.className).toContain('ui:overflow-clip')
+    expect(viewport.className).not.toContain('ui:overflow-hidden')
+  })
+
   it('dragging the handle down past half of the sheet closes it, giving the focus back', async () => {
     render(<Demo />)
     const { trigger, dialog } = await open()

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useId } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useTheme } from 'styled-components'
+import loadable from '@loadable/component'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 
@@ -8,14 +9,12 @@ import {
   AddressListUl,
   WrappNotAddresses,
   ContinueButton,
-  SearchAddressAction,
   AddAddressAction,
   AddressTitle,
   AddressHalfContainer,
   List,
   AddressFormContainer,
-  TitleFormContainer,
-  AddressSubTitle
+  TitleFormContainer
 } from './styles'
 
 import { AddressList as AddressListController } from '~components/components/AddressList'
@@ -35,13 +34,29 @@ import { AddressForm } from '~ui/src/components/AddressForm'
 import { SavedAddressChoices } from '~ui/src/components/SavedAddressItem'
 import { ADDRESS_ITEM_GAP } from '~ui/src/components/SavedAddressItem/styles'
 import { addressTagName } from '~ui/src/components/SavedAddressItem/tags'
-import { themeControlHeight, themeImage } from '~/utils/themeTokens'
+import { themeControlHeight, themeImage, themeSpace } from '~/utils/themeTokens'
+import { ADDRESS_LIST_TEMPLATE_MAP_LIST, addressListTemplate } from './addressListTemplate'
+import { addressLines } from './layouts/addressRows'
+import { lazyRetry } from '~/components/LazyRetry'
 
 import { ModalHeading } from '~ui/src/components/Overlay/ModalHeading'
 import { scrollMs } from '~/utils/themeMotion'
 
 // a stable object: the form restarts when its `address` changes
 const NEW_ADDRESS = {}
+
+// What the list shows while its design loads, as its own loading state does
+const ListSkeleton = () => {
+  const theme = useTheme()
+  return <Skeleton height={themeControlHeight(theme, 'choice')} count={3} style={{ marginBottom: themeSpace(theme, 'md') }} />
+}
+
+// The designs of the full list of saved addresses (the profile's addresses page and its saved places) load when the theme
+// asks for one: this component is imported by the home and the header too, which never draw them. "Map and list" brings
+// Google Maps with it; the refined list (the default) never loads it. While one loads, the list's skeleton.
+const designs = { fallback: <ListSkeleton /> }
+const ClassicAddresses = loadable(() => lazyRetry(() => import('./layouts/ClassicAddresses')), designs)
+const MapListAddresses = loadable(() => lazyRetry(() => import('./layouts/MapListAddresses')), designs)
 
 const AddressListUI = (props) => {
   const {
@@ -50,6 +65,7 @@ const AddressListUI = (props) => {
     handleDelete,
     setAddressList,
     handleSetDefault,
+    loadAddresses,
     isModal,
     isPopover,
     isProductForm,
@@ -83,12 +99,13 @@ const AddressListUI = (props) => {
   const isFormModal = !isPopover
   // the list stays under the form's modal
   const keepsListUnderForm = isProfile || isFormModal
+  // the profile's full list (the addresses page and its saved places) has a design of its own (components.address_list
+  // base.template); the picker, the header's window and the checkout keep the compact list
+  const template = isProfile ? addressListTemplate(theme) : null
+  const isMapList = template === ADDRESS_LIST_TEMPLATE_MAP_LIST
   // the list's title is `titleAs` (h1 when it is the page's title), its
   // section (saved addresses) the next level
   const sectionLevel = `h${Math.min(Number(titleAs.slice(1)) + 1, 6)}`
-  // the id of the saved places' section title, the name of its single choice
-  // list
-  const choicesTitleId = useId()
   const uniqueAddressesList = (addressList.addresses && addressList.addresses.filter(
     (address, i, self) => address.address &&
       i === self.findIndex(obj => (
@@ -139,37 +156,31 @@ const AddressListUI = (props) => {
     showZipcode && address.zipcode
   ].filter(Boolean).join(' ')
 
-  /**
-   * An address as an option of the list's single choice (the
-   * picker and the profile alike). In the picker the order's address is the
-   * selected one and every option picks its address. In the profile the
-   * default address ("Current location", first) is the selected one: it only
-   * edits (it cannot be deleted) and picking it does nothing; any other
-   * option makes its address the default. Its actions are out
-   * of the radiogroup (`address-item-actions`, on the item's row).
-   */
-  const addressChoice = (address) => {
-    const isCurrent = isProfile && !!address?.default
-    const isDefault = isCurrent ? 'true' : 'false'
+  // The name of an address's tag; none when the theme hides the tags (address.icons)
+  const tagLabel = (address) => {
+    if (hideTags) return undefined
     const tag = addressTagName(address?.tag)
-    return {
-      key: address?.id,
-      itemProps: { 'data-doc-control': 'address-item', 'data-doc-default': isDefault },
-      actionsProps: { 'data-doc-control': 'address-item-actions', 'data-doc-default': isDefault },
-      address,
-      label: isCurrent
-        ? t('CURRENT_LOCATION', 'Current location')
-        : hideTags
-          ? undefined
-          : tag === 'home'
-            ? t('ADDRESS_HOME', 'Home')
-            : t(tag?.toUpperCase() ?? 'OTHER', capitalize(tag || 'Other')),
-      details: addressDetails(address),
-      selected: isChoiceSelected(address),
-      onSelect: isCurrent ? undefined : () => handleSetAddress(address),
-      actions: isCurrent ? [editAction(address)] : [editAction(address), deleteAction(address)]
-    }
+    return tag === 'home'
+      ? t('ADDRESS_HOME', 'Home')
+      : t(tag?.toUpperCase() ?? 'OTHER', capitalize(tag || 'Other'))
   }
+
+  /**
+   * An address as an option of the picker's single choice list: the order's
+   * address is the selected one and every option picks its address. Its actions
+   * are out of the radiogroup (`address-item-actions`, on the item's row).
+   */
+  const addressChoice = (address) => ({
+    key: address?.id,
+    itemProps: { 'data-doc-control': 'address-item', 'data-doc-default': 'false' },
+    actionsProps: { 'data-doc-control': 'address-item-actions', 'data-doc-default': 'false' },
+    address,
+    label: tagLabel(address),
+    details: addressDetails(address),
+    selected: isChoiceSelected(address),
+    onSelect: () => handleSetAddress(address),
+    actions: [editAction(address), deleteAction(address)]
+  })
 
   const openAddress = (address) => {
     setCurAddress(address)
@@ -336,7 +347,102 @@ const AddressListUI = (props) => {
     )
   }
 
+  /**
+   * The profile's full list of saved addresses, in the design the theme asks for (`classic` or `map_list`). Both get the
+   * same view (`d`): the rows, what can be done with them (use, edit, delete, add) and the address form, each design
+   * placing the form where it belongs (a window, or its own column). The states that need no design of their own (the
+   * network error, the list that failed, no address with adding hidden) are the page's, as before.
+   */
+  const renderProfileContent = () => {
+    const loadingList = addressList.loading || orderState.loading
+    const heading = (
+      <ModalHeading as={AddressTitle} $level={titleAs} isProfile>{title || t('SAVED_ADDRESSES', 'Saved addresses')}</ModalHeading>
+    )
+    // one box: the saved places' column (UserProfileForm) lays out its single child
+    const box = (children) => <AddressListUl id='list' as='div'>{heading}{children}</AddressListUl>
+    if (!loadingList && addressList.error?.length > 0) {
+      return box(
+        <>
+          <NotFoundSource
+            headingLevel={sectionLevel}
+            icon='geoAlt'
+            image={notFoundImage}
+            content={addressList.error[0]?.message || addressList.error[0]}
+          >
+            {loadAddresses && <Button data-doc-control='address-retry' onClick={() => loadAddresses()}>{t('RETRY', 'Retry')}</Button>}
+          </NotFoundSource>
+        </>
+      )
+    }
+    if (!loadingList && typeof orderState.options?.address !== 'object') {
+      return box(
+        <NotFoundSource headingLevel={sectionLevel} icon='signpost' content={t('NETWORK_ERROR', 'Network error, please reload the page')} />
+      )
+    }
+    if (!loadingList && uniqueAddressesList.length === 0 && !showAddButton) {
+      return box(
+        <WrappNotAddresses>
+          <NotFoundSource
+            headingLevel={sectionLevel}
+            variant='empty'
+            icon='geoAlt'
+            image={notFoundImage}
+            content={t('NOT_FOUND_ADDRESS', 'Sorry, You don\'t seem to have any addresses.')}
+          />
+        </WrappNotAddresses>
+      )
+    }
+
+    const editing = !!curAddress?.id
+    const formNode = (address, onFormCancel) => (
+      <AddressForm
+        userId={userId}
+        addressesList={addressList?.addresses}
+        useValidationFileds
+        address={address}
+        onSaveAddress={handleSaveAddress}
+        onCancel={onFormCancel}
+        userCustomerSetup={userCustomerSetup}
+        stepped={isMapList}
+      />
+    )
+    const d = {
+      // the skeleton is for the list's own load: while the order reloads (a save changes its address) what is there stays,
+      // an open form with what was typed in it too
+      state: addressList.loading ? 'loading' : uniqueAddressesList.length === 0 ? 'first' : 'ready',
+      title: heading,
+      rows: choiceAddresses.map((address) => ({
+        id: address.id,
+        address,
+        tag: address.tag,
+        name: tagLabel(address),
+        ...addressLines(address, { internalNumber: showInternalNumber, zipcode: showZipcode }),
+        notes: address.address_notes,
+        isDefault: !!address.default,
+        location: address.location
+      })),
+      busy: !!(actionStatus.loading || orderState.loading),
+      canAdd: showAddButton,
+      onUse: (row) => handleSetAddress(row.address),
+      onEdit: (row) => openAddress(row.address),
+      onAdd: () => openAddress({}),
+      onDelete: (row) => handleDelete(row.address),
+      form: {
+        open: addressOpen,
+        editing,
+        title: editing ? t('EDIT_ADDRESS_TITLE', 'Edit address') : t('ADD_ADDRESS_TITLE', 'Add address'),
+        node: addressOpen ? formNode(curAddress, () => closeAddressForm()) : null,
+        onClose: () => closeAddressForm()
+      },
+      firstForm: formNode(NEW_ADDRESS, () => onCancel && onCancel())
+    }
+    const Design = isMapList ? MapListAddresses : ClassicAddresses
+    return box(<Design d={d} />)
+  }
+
   const renderAddressListContent = () => {
+    // the product's modal also passes isProfile (to own the list), but keeps its compact «Add New Address» action
+    if (isProfile && !isProductForm) return renderProfileContent()
     return (
       <>
         {
@@ -365,34 +471,10 @@ const AddressListUI = (props) => {
             // a box of the title, buttons and the list of choices (not a
             // list itself)
             <AddressListUl id='list' as='div'>
-              <ModalHeading as={AddressTitle} $level={titleAs} isProfile={isProfile}>{title || t('SAVED_ADDRESSES', 'Saved addresses')}</ModalHeading>
-              {isProfile && (
-                <>
-                  {showAddButton && (
-                  // the class: what UserProfileForm's saved places spacing reads (another unit)
-                  <SearchAddressAction className='search-address-button'>
-                    <Button
-                      data-doc-control='address-add'
-                      color='primary'
-                      size='md'
-                      onClick={() => openAddress({})}
-                      loading={!!(orderState?.loading || actionStatus.loading)}
-                    >
-                      {t('SEARCH_FOR_AN_ADDRESS', 'Search for an address')}
-                    </Button>
-                  </SearchAddressAction>
-                  )}
-                  {/* one section, "Saved addresses", over the list of choices */}
-                  {uniqueAddressesList.length > 0 && (
-                    <AddressSubTitle id={choicesTitleId} $level={sectionLevel}>{t('SAVED_ADDRESSES', 'Saved addresses')}</AddressSubTitle>
-                  )}
-                </>
-              )}
+              <ModalHeading as={AddressTitle} $level={titleAs}>{title || t('SAVED_ADDRESSES', 'Saved addresses')}</ModalHeading>
               {/* one single choice list of the addresses */}
               <SavedAddressChoices
-                {...(isProfile
-                  ? { 'aria-labelledby': choicesTitleId }
-                  : { 'aria-label': title || t('SAVED_ADDRESSES', 'Saved addresses') })}
+                aria-label={title || t('SAVED_ADDRESSES', 'Saved addresses')}
                 options={choiceAddresses.map(addressChoice)}
               />
               {isEnableContinueButton && uniqueAddressesList.map(address => address.default && (
@@ -403,7 +485,7 @@ const AddressListUI = (props) => {
                   </Button>
                 </ContinueButton>
               ))}
-              {!isProfile && showAddButton && (
+              {showAddButton && (
                 <div className='add-address-button'>
                   <AddAddressAction $minWidth>
                     <Button
@@ -430,7 +512,7 @@ const AddressListUI = (props) => {
             isProductForm
               ? showAddButton && (
                 <div className='add-address-button'>
-                  <AddAddressAction $minWidth={!isProfile} className='product-address-action'>
+                  <AddAddressAction $minWidth className='product-address-action'>
                     <Button
                       color='primary'
                       size='lg'
@@ -469,13 +551,7 @@ const AddressListUI = (props) => {
                       icon='geoAlt'
                       image={notFoundImage}
                       content={t('NOT_FOUND_ADDRESS', 'Sorry, You don\'t seem to have any addresses.')}
-                    >
-                      {isProfile && showAddButton && (
-                        <Button data-doc-control='address-add' onClick={() => openAddress({})}>
-                          {t('ADD_ADDRESS_TITLE', 'Add address')}
-                        </Button>
-                      )}
-                    </NotFoundSource>
+                    />
                   )}
                 </WrappNotAddresses>
                   )
@@ -532,7 +608,7 @@ const AddressListUI = (props) => {
         ? renderCallcenterLayout(renderAddressListContent())
         : renderAddressListContent()}
       {
-        addressOpen && isFormModal && (
+        addressOpen && isFormModal && (!isProfile || isProductForm) && (
           <DialogOverlay
             title={t('WHAT_IS_YOUR_ADDRESS', 'What\'s your address?')}
             open={addressOpen && isFormModal}

@@ -1,5 +1,6 @@
 import React from 'react'
 import { LanguageSelector as LanguageSelectorController } from '~components/components/LanguageSelector'
+import { useEnabledLanguages } from '~ui/src/hooks/useEnabledLanguages'
 import { Choice } from '~ui/src/design-system/components/Choice'
 import { Flag, LanguageSelectorListContainer } from './styles'
 
@@ -46,9 +47,13 @@ const LanguageSelectorListUI = (props) => {
 }
 
 export const LanguageSelectorList = (props) => {
+  // the controller asks for the languages itself: the list comes from the shared store, which asks once
+  const { loading, languages } = useEnabledLanguages()
+  if (loading || languages.length === 0) return null
   const DefaultChangeLanguage = () => {}
   const langProps = {
     ...props,
+    languages,
     UIComponent: LanguageSelectorListUI,
     onChangeLanguage: props.onChangeLanguage || DefaultChangeLanguage,
     defaultLanguages: [{

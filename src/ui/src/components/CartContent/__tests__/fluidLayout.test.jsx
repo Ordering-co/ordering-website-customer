@@ -21,7 +21,7 @@ describe('CartContent: the space after the carts', () => {
     const { container } = renderWith(theme, <Container />)
     const css = cssFor(container.firstChild).replace(/\s+/g, '')
     const wide = css.slice(css.indexOf('@media(min-width:769px)'))
-    expect(wide).toContain(`padding:${md};`)
+    expect(wide).toContain(`padding:${md}var(--layer-side-gap,${md});`)
     expect(wide).toContain(`margin-bottom:var(--layer-end-gap,${md});`)
     expect(wide).toContain(`padding-bottom:var(--layer-end-gap,${md});`)
     // below it there is no trailing space of its own

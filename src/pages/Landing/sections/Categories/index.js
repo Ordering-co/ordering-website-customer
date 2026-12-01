@@ -1,15 +1,14 @@
-import React from 'react'
-import { useHistory } from 'react-router-dom'
-import { useTheme } from 'styled-components'
+import React, { useState } from 'react'
 import { BusinessTypeFilter } from '~components/components/BusinessTypeFilter'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { BusinessTypesUI } from '~ui/src/components/BusinessTypes'
-import settings from '../../../../config'
-import { menuPath } from '../../../../utils/siteSettings'
+import { LazyAddressSheet } from '~ui/src/components/AddressSheet/LazyAddressSheet'
+import { useAddressGate } from '~ui/src/components/AddressSheet/useAddressGate'
+import { useFindBusiness } from '~ui/hooks/useFindBusiness'
 import { MarketplaceSection } from '../MarketplaceSection'
 
-// The listing has no type to start on (a type is chosen inside it), so a type
-// takes the customer to the stores, as the menu's home does
+// A type takes the customer to the stores already filtered by it (`/search?business_type=<id>`), as the home's
+// types do; without an address the address sheet asks for one first and goes when it is chosen
 const CategoriesUI = (props) => {
   const { typesState } = props
   const [, t] = useLanguage()
@@ -25,14 +24,27 @@ const CategoriesUI = (props) => {
 }
 
 export const Categories = () => {
-  const history = useHistory()
-  const theme = useTheme()
+  const { urlLocation } = useFindBusiness()
+  // the same gate as the header's "Order now": coordinates the listing cannot use count as no address
+  const { goToStores, sheetProps } = useAddressGate({ urlLocation, requireValidCoordinates: true })
+  // the chosen tile is drawn selected: closing the sheet without an address starts the row again
+  const [round, setRound] = useState(0)
   return (
-    <BusinessTypeFilter
-      UIComponent={CategoriesUI}
-      hideAllCategory
-      // (the controller also asks for null when its selection stops being valid)
-      onChangeBusinessType={(type) => type != null && history.push(menuPath(theme, settings))}
-    />
+    <>
+      <BusinessTypeFilter
+        key={round}
+        UIComponent={CategoriesUI}
+        hideAllCategory
+        // (the controller also asks for null when its selection stops being valid)
+        onChangeBusinessType={(type) => type != null && goToStores(type)}
+      />
+      <LazyAddressSheet
+        {...sheetProps}
+        onClose={() => {
+          sheetProps.onClose()
+          setRound((value) => value + 1)
+        }}
+      />
+    </>
   )
 }

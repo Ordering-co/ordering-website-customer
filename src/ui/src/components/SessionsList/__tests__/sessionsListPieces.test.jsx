@@ -1,14 +1,16 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { SessionsList } from '../index'
 import { baseSessionsUIProps } from '../../__tests__/helpers/authTestUtils'
+import { whenLoaded } from '../../AddressList/__tests__/loadableNow'
 
-// implementation notesthe delete icon of each session, "delete all" (two) and
-// "Active sessions" are the design system's Button. The current-session
-// badge is not a control.
+// implementation notes, the sign out of each session, the two group actions and "Turn on" are the design system's
+// Button. The badge of this device is not a control.
 
+vi.mock('@loadable/component', async () => ({ default: (await import('../../AddressList/__tests__/loadableNow')).loadableNow }))
 const { state } = vi.hoisted(() => ({ state: { strategy: 'jwt_session', sessions: [], actionState: { loading: false } } }))
 
 vi.mock('~components/components/Sessions', () => ({
@@ -29,35 +31,36 @@ vi.mock('~components/contexts/LanguageContext', () => ({
 vi.mock('~components/contexts/SessionContext', () => ({
   useSession: () => [{ user: { session_strategy: state.strategy } }]
 }))
-vi.mock('~components/contexts/UtilsContext', () => ({
-  useUtils: () => [{ parseDate: (value) => value }]
-}))
+
+beforeAll(() => whenLoaded())
 
 const sessions = [
-  { id: 1, created_at: '2026-01-01', valid_thru: '2026-02-01', current: false },
-  { id: 2, created_at: '2026-01-02', valid_thru: '2026-02-02', current: true }
+  { id: 1, created_at: '2026-01-01 12:00:00', valid_thru: '2026-02-01 12:00:00', current: false },
+  { id: 2, created_at: '2026-01-02 12:00:00', valid_thru: '2026-02-02 12:00:00', current: true }
 ]
+const listTheme = themeWithValues((values) => { values.components.sessions.base.template = 'list'; return values })
 
 describe('SessionsList: the pieces', () => {
-  it('each session deletes with an icon Button named for its date, with a base Icon', () => {
+  it('each session signs out with a Button that has text, a base Icon and a name for its session', async () => {
     state.strategy = 'jwt_session'
     state.sessions = sessions
-    const { getByRole, container } = renderWithProviders(<SessionsList />)
-    const remove = getByRole('button', { name: 'Delete the session created at 2026-01-01' })
-    expect(remove).toHaveAttribute('data-slot', 'button')
-    expect(remove).toHaveAttribute('type', 'button')
-    expect(remove.className).toContain('ui:w-(--ui-button-height)')
-    expect(remove.querySelector('svg.lucide-x')).toHaveAttribute('aria-hidden', 'true')
+    const { findByRole, container } = renderWithProviders(<SessionsList />, { theme: listTheme })
+    const signOut = await findByRole('button', { name: 'Sign out Session from Jan 1' })
+    expect(signOut).toHaveAttribute('data-slot', 'button')
+    expect(signOut).toHaveAttribute('type', 'button')
+    expect(signOut).toHaveTextContent('Sign out')
+    expect(signOut.querySelector('svg.lucide-log-out')).toHaveAttribute('aria-hidden', 'true')
     expect(container.querySelectorAll('[data-doc-control="session-delete"]')).toHaveLength(2)
     container.querySelectorAll('[data-doc-control="session-delete"]').forEach((button) => {
       expect(button).toHaveAttribute('data-slot', 'button')
     })
   })
 
-  it('the two "delete all" actions are base Buttons that share one column and stay disabled while an action runs', () => {
+  it('the two group actions are base Buttons and stay disabled while an action runs', async () => {
     state.sessions = sessions
     state.actionState = { loading: true }
-    const { container } = renderWithProviders(<SessionsList />)
+    const { findByRole, container } = renderWithProviders(<SessionsList />, { theme: listTheme })
+    await findByRole('button', { name: 'Sign out the other sessions' })
     const all = container.querySelector('[data-doc-control="sessions-delete-all"]')
     const others = container.querySelector('[data-doc-control="sessions-delete-others"]')
     ;[all, others].forEach((button) => {
@@ -65,21 +68,20 @@ describe('SessionsList: the pieces', () => {
       expect(button).toHaveAttribute('type', 'button')
       expect(button).toBeDisabled()
     })
-    expect(all.parentElement).toBe(others.parentElement)
     state.actionState = { loading: false }
   })
 
-  it('"Active sessions" is an outline base Button and asks to enable them', () => {
+  it('"Turn on" is an outline base Button and asks what turning it on does', async () => {
     state.strategy = 'session'
-    const { container, getByRole, getByText } = renderWithProviders(<SessionsList />)
-    const activate = getByRole('button', { name: 'Active sessions' })
+    const { container, findByRole, getByText } = renderWithProviders(<SessionsList />, { theme: listTheme })
+    const activate = await findByRole('button', { name: 'Turn on' })
     expect(activate).toBe(container.querySelector('[data-doc-control="sessions-activate"]'))
     expect(activate).toHaveAttribute('data-slot', 'button')
     expect(activate).toHaveAttribute('type', 'button')
     // outline: no fill
     expect(activate.style.getPropertyValue('--ui-button-background')).toBe('transparent')
     fireEvent.click(activate)
-    expect(getByText('Are you sure to enable all sessions?')).toBeInTheDocument()
+    expect(getByText(/Turning it on signs out your other devices: they will have to sign in again/)).toBeInTheDocument()
     state.strategy = 'jwt_session'
   })
 })

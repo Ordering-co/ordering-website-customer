@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('school-student-ordering.manifest')
@@ -123,6 +124,7 @@ const setup = async (page, capture) => {
   const browserEvents = { errors: [], failed: [], frames: [], pages: [] }
   page.on('pageerror', error => browserEvents.errors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browserEvents.failed.push({ origin: target.origin, pathname: target.pathname })
   })

@@ -52,16 +52,15 @@ import { ProductForm as ProductFormController } from '~components/components/Pro
 import { Alert } from '~ui/src/components/Confirm'
 import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { LoginForm } from '~ui/src/components/LoginForm'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
 import { Chip } from '~ui/src/design-system/components/Chip'
 import { Button } from '~ui/src/design-system/components/Button'
 import { getTimes } from '~ui/utils'
 import { ForgotPasswordForm } from '~ui/src/components/ForgotPasswordForm'
-import { useSite } from '~components/contexts/SiteContext'
 import { isGuestCheckoutAllowed } from '~/utils/guestCheckout'
-import { isGuestStore } from '~/utils/singleStore'
-import { isFullWebsite, singleStoreSlug } from '~/utils/siteSettings'
-import settings from '../../../../config'
+import { useMenuPrice } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
 import { RequiredBadge } from '~ui/src/components/ProductOption/styles'
 import { galleryArrowOptions } from '~ui/src/components/ProductForm/styles'
@@ -98,8 +97,7 @@ const ServiceFormUI = (props) => {
     handleCreateGuestUser,
     actionStatus,
     businessTimezone,
-    business,
-    businessSlug
+    requestStoreBeforeAdd
   } = props
 
   const { product, loading, error } = productObject
@@ -108,11 +106,9 @@ const ServiceFormUI = (props) => {
   const [{ configs }] = useConfig()
   const [orderState] = useOrder()
   const [{ parsePrice, parseDate, is12Hours }] = useUtils()
+  const menuPrice = useMenuPrice(parsePrice, t)
   const [{ auth }, { login }] = useSession()
-  const [{ site }] = useSite()
-  // implementation notesOne store, or entered directly on this store, lets a guest
-  // check out ignoring the guest checkout settings
-  const guestStore = isGuestStore({ singleStore: !!singleStoreSlug(theme, settings), site, fullWebsite: isFullWebsite(theme), slug: business?.slug || businessSlug })
+  const { openAuth } = useAuthEntry()
   const [modalPageToShow, setModalPageToShow] = useState('login')
   const [modalIsOpen, setModalIsOpen] = useState(false)
   const [currentProfessional, setCurrentProfessional] = useState(null)
@@ -123,7 +119,7 @@ const ServiceFormUI = (props) => {
   const [selectDate, setSelectedDate] = useState(null)
   const [isEnabled, setIsEnabled] = useState(false)
 
-  const guestCheckoutEnabled = isGuestCheckoutAllowed(configs, orderState?.options?.type, { guestStore })
+  const guestCheckoutEnabled = isGuestCheckoutAllowed(configs, orderState?.options?.type)
 
   const closeModal = () => {
     setModalIsOpen(false)
@@ -131,7 +127,7 @@ const ServiceFormUI = (props) => {
   }
 
   const handleUpdateGuest = () => {
-    if (!guestCheckoutEnabled || actionStatus?.loading) return
+    if (!guestCheckoutEnabled || actionStatus?.loading || requestStoreBeforeAdd?.()) return
     handleCreateGuestUser({ guest_token: nanoid() })
   }
 
@@ -178,6 +174,7 @@ const ServiceFormUI = (props) => {
   const selectedDay = selectDate || datesList[0]
 
   const handleAddProduct = () => {
+    if (requestStoreBeforeAdd?.()) return
     if (!currentProfessional?.id) {
       setAlertState({
         open: true,
@@ -379,7 +376,7 @@ const ServiceFormUI = (props) => {
             <HeaderInfoWrapper>
               <h2>{product?.name}</h2>
               <PriceAndDuration>
-                <span>{parsePrice(product?.price)}</span>
+                <span>{menuPrice(product?.price)}</span>
                 <span className='dot'>•</span>
                 <span>{product?.duration}min</span>
               </PriceAndDuration>
@@ -540,7 +537,7 @@ const ServiceFormUI = (props) => {
                     fullWidth
                     loading={!!actionStatus?.loading}
                     disabled={isSoldOut || maxProductQuantity <= 0}
-                    onClick={() => setModalIsOpen(true)}
+                    onClick={() => { if (!openAuth('login')) setModalIsOpen(true) }}
                   >
                     {isSoldOut || maxProductQuantity <= 0
                       ? t('SOLD_OUT', 'Sold out')
@@ -556,7 +553,7 @@ const ServiceFormUI = (props) => {
           <DialogOverlay
             open={modalIsOpen}
             onClose={() => closeModal()}
-            size='xl'
+            width={AUTH_WINDOW_WIDTH}
           >
             {modalPageToShow === 'login' && (
               <LoginForm

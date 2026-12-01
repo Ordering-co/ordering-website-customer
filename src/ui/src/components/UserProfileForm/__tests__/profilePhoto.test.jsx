@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { formStateFixture, userFixture, validationFieldsFixture } from '../../__tests__/helpers/profileWalletTestMocks'
-import { cssFor, injectedCss, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
+import { cssFor, injectedCss } from '../../../styles/__tests__/themeTestUtils'
+import { classicProfileTheme as themeWithValues } from './profileThemes'
 import { useSession } from '~components/contexts/SessionContext'
 import { UserProfileForm } from '../index'
 
@@ -81,27 +82,23 @@ describe('/profile: components.profile_photo', () => {
     expect(photoCss).toMatch(/>p\{(?:font-family:[^;]*;)?font-size:19px;line-height:1\.42;font-weight:700;color:#0B0C0D;/)
   })
 
-  it('the pencil is a button of the edit slot that opens the file picker', () => {
-    const theme = themed((values) => {
-      values.components.profile_photo.slots.edit = { component: 'button', size: 'sm', appearance: 'solid', color: 'primary', shape: 'icon' }
-      return values
-    })
-    const view = renderProfile(theme)
-    const button = view.getByRole('button', { name: 'Change profile photo' })
+  it('no button sits over the photo: one text action, Upload photo, opens the file picker', () => {
+    const view = renderProfile(themed())
+    expect(view.queryByRole('button', { name: 'Change profile photo' })).toBeNull()
+    expect(photoOf(view).querySelector('button')).toBeNull()
+    const button = view.getByRole('button', { name: 'Upload photo' })
     expect(button).toHaveAttribute('type', 'button')
-    expect(button.style.getPropertyValue('--ui-button-background')).toBe(theme.values.components.button.variants.primary.solid.background)
-    expect(button.style.getPropertyValue('--ui-button-height')).toBe(`${theme.values.components.button.sizes.sm.height}px`)
     const input = view.container.querySelector('input[type="file"]')
     const click = vi.spyOn(input, 'click')
     fireEvent.click(button)
     expect(click).toHaveBeenCalled()
   })
 
-  it('a ghost neutral icon button', () => {
+  it('the action is the theme\'s link (components.link), not an icon button', () => {
     const theme = themeWithValues()
-    const button = renderProfile(theme).getByRole('button', { name: 'Change profile photo' })
-    const ghost = theme.values.components.button.variants.neutral.ghost
-    expect(button.style.getPropertyValue('--ui-button-color')).toBe(ghost.color)
+    const button = renderProfile(theme).getByRole('button', { name: 'Upload photo' })
+    expect(button.style.getPropertyValue('--ui-link-color')).not.toBe('')
+    expect(button.style.getPropertyValue('--ui-button-background')).toBe('')
   })
 
   it('the card\'s spaces from the theme (lg inside, xl to the form)', () => {

@@ -1,24 +1,16 @@
 import React from 'react'
 import { describe, expect, it } from 'vitest'
 import { cssFor, renderWith, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
-import { ListHeader, MessagesListingContainer, OrderCard, OrderListContainer, OrderListItems, Title, WrapperImage } from '../styles'
+import { ListHeader, MessagesListingContainer, OrderListContainer, OrderListItems, OrderPanel, RowContents, SkeletonRowBox, StatusStripBox, Title, WrapperImage } from '../styles'
 
-// The conversation cards fill the list (messages-order-list) at every width,
+// The conversation rows fill the list (messages-order-list) at every width,
 // no card cap that leaves an empty strip on large screens.
 describe('MessagesListing layout', () => {
-  it('the order card fills its list', () => {
-    const { getByText } = renderWith(themeWithValues(), <OrderCard>card</OrderCard>)
+  it('the contents of a row fill it', () => {
+    const { getByText } = renderWith(themeWithValues(), <RowContents>card</RowContents>)
     const css = cssFor(getByText('card'))
     expect(css).toContain('width:100%')
-    expect(css).toContain('box-sizing:border-box')
     expect(css).not.toContain('max-width')
-  })
-
-  it('side by side, the list has its own width', () => {
-    const { getByText } = renderWith(themeWithValues(), <OrderListItems>list</OrderListItems>)
-    const css = cssFor(getByText('list'))
-    expect(css).toMatch(/@media \(min-width:\s?1024px\)\{[^}]*flex:0 0 auto;width:min\(100%,\s?52ch\)/)
-    expect(css).toMatch(/@media \(min-width:\s?1300px\)\{[^}]*width:min\(100%,\s?71ch\)/)
   })
 })
 
@@ -37,14 +29,40 @@ describe('MessagesListing fluid layout', () => {
     expect(css).not.toContain('105px')
   })
 
-  it('the card floor is 1.25 xl sizes (70px with the defaults)', () => {
-    const { getByText } = renderWith(themeWithValues(), <OrderCard>card</OrderCard>)
+  it('the floor of a row (here, the one of its loading box) is 1.25 xl sizes (70px with the defaults)', () => {
+    const { getByText } = renderWith(themeWithValues(), <SkeletonRowBox>card</SkeletonRowBox>)
     expect(flat(cssFor(getByText('card')))).toContain('min-height:calc(1.25*56px)')
   })
 
-  it('the logo box of a card without content is the 3xs media level', () => {
-    const { getByText } = renderWith(themeWithValues(), <WrapperImage hideContent>img</WrapperImage>)
-    expect(flat(cssFor(getByText('img')))).toMatch(/max-width:70px;max-height:70px;height:70px;width:70px;/)
+  it('the logo box of a row is the theme\'s lg size', () => {
+    const { getByText } = renderWith(themeWithValues(), <WrapperImage>img</WrapperImage>)
+    expect(flat(cssFor(getByText('img')))).toMatch(/max-width:48px;max-height:48px;height:48px;width:48px;/)
+  })
+})
+
+// The context design: the order beside the chat is measured in ems (they follow the browser's text size), so a larger
+// text gives the room back to the chat and the order becomes a strip over it.
+describe('MessagesListing context layout', () => {
+  const flat = (css) => css.replace(/\s+/g, '')
+
+  it('its two steps (list, chat) switch on a phone', () => {
+    const { getByText } = renderWith(themeWithValues(), <MessagesListingContainer>box</MessagesListingContainer>)
+    const css = flat(cssFor(getByText('box')))
+    expect(css).toMatch(/@media\(width<1024px\)\{[^}]*\[data-view='chat'\]\[data-pane='list'\]/)
+  })
+
+  it('the order\'s column shows from 87.5em and the strip goes away with it', () => {
+    const panel = renderWith(themeWithValues(), <OrderPanel>panel</OrderPanel>)
+    const panelCss = flat(cssFor(panel.getByText('panel')))
+    expect(panelCss).toContain('display:none;')
+    expect(panelCss).toMatch(/@media\(min-width:87\.5em\)\{[^}]*display:flex;/)
+    const strip = renderWith(themeWithValues(), <StatusStripBox>strip</StatusStripBox>)
+    expect(flat(cssFor(strip.getByText('strip')))).toMatch(/@media\(min-width:87\.5em\)\{[^}]*display:none;/)
+  })
+
+  it('with the order\'s column, the list is a narrower reading measure', () => {
+    const { getByText } = renderWith(themeWithValues(), <OrderListItems $narrow>list</OrderListItems>)
+    expect(flat(cssFor(getByText('list')))).toMatch(/&&\{width:min\(100%,44ch\);\}|width:min\(100%,44ch\)/)
   })
 })
 

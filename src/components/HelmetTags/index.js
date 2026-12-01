@@ -5,7 +5,8 @@ import helmetData from '../../helmetdata.json'
 import { useSite } from '~components/contexts/SiteContext'
 import { useCookieConsent } from '../../contexts/CookieConsentContext'
 import { resolveSeoDescription } from '../../utils/seoDescription'
-import { siteDescription as themeSiteDescription, siteName as themeSiteName, thirdPartyCode } from '../../utils/siteSettings'
+import { siteDescription as themeSiteDescription, siteName as themeSiteName } from '../../utils/siteSettings'
+import { thirdPartyCode } from '../../utils/siteTracking'
 
 const orderingSubdomains = ['tryordering.com', 'ordering.co', 'orderingplus.com']
 
@@ -75,7 +76,8 @@ export const HelmetTags = (props) => {
   const themeReady = !!siteName
   const canRenderTitle = !!page && themeReady
   const effectiveSeoTitle = seoInjected?.title && seoInjected.title !== siteName ? seoInjected.title : null
-  const titleTemplate = !canRenderTitle || (effectiveSeoTitle && !props.helmetMetaTags?.title)
+  // The page can supply a complete title (the landing or a custom page).
+  const titleTemplate = !canRenderTitle || props.fullTitle || (effectiveSeoTitle && !props.helmetMetaTags?.title)
     ? ''
     : `${siteName} - %s`
   const effectiveDescription = resolveSeoDescription(

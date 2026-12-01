@@ -1,11 +1,12 @@
 import { themeValue } from '~/utils/themeTokens'
 import { themeVisible } from '~/utils/themeVisibility'
 
-// `menu_index`: the direct menu (a short cover, the search and the categories always at hand, dishes in rows), the
-// default. `classic`: the cover and the categories as tabs (a low cover, the store's data in one line, the search
-// and the tabs in a fixed bar, dishes as cards in columns). `showcase`: the visual showcase (a large cover with
-// the name on it and a grid of big photos). `menu_index_no_cart`: the direct menu without the cart column (the cart
-// is the header's drawer on the desktop; the phone is the direct menu's).
+// `menu_index_no_cart`: the direct menu (a short cover, the search and the categories always at hand, dishes in
+// rows) without the cart column: the cart is the header's drawer on the desktop and the phone is the direct menu's.
+// It is the default. `menu_index`: the same direct menu with the store's cart in a column beside it. `classic`: the
+// cover and the categories as tabs (a low cover, the store's data in one line, the search and the tabs in a fixed
+// bar, dishes as cards in columns). `showcase`: the visual showcase (a large cover with the name on it and a grid of
+// big photos).
 export const STORE_TEMPLATE_CLASSIC = 'classic'
 export const STORE_TEMPLATE_MENU_INDEX = 'menu_index'
 export const STORE_TEMPLATE_MENU_INDEX_NO_CART = 'menu_index_no_cart'
@@ -18,7 +19,7 @@ const TEMPLATES = [STORE_TEMPLATE_CLASSIC, STORE_TEMPLATE_MENU_INDEX, STORE_TEMP
 export const DESKTOP_MIN_WIDTH = 1000
 
 // The store page's template, by `components.store_page.base.template`. A theme without it, or with a value this
-// code does not know, is `menu_index`, the schema's default.
+// code does not know, is `menu_index_no_cart`, the schema's default.
 export const storePageTemplate = (theme) => {
   // Development only: `?store_template=<value>` forces a design to compare them without publishing a theme. The
   // condition is static, so the production build drops it.
@@ -26,7 +27,7 @@ export const storePageTemplate = (theme) => {
     ? new URLSearchParams(window.location.search).get('store_template')
     : null
   const template = TEMPLATES.includes(forced) ? forced : themeValue(theme, 'store_page', 'base.template')
-  return TEMPLATES.includes(template) ? template : STORE_TEMPLATE_MENU_INDEX
+  return TEMPLATES.includes(template) ? template : STORE_TEMPLATE_MENU_INDEX_NO_CART
 }
 
 /**

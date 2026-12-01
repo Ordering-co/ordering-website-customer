@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import { useTheme } from 'styled-components'
 import loadable from '@loadable/component'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 // The dialog (Base UI's, ~20 kB gzip) loads when the first alert opens: Confirm is in the entry chunk
-// (src/index.js, App.js), the dialog is not (implementation notes, implementation notes).
-const ConfirmDialog = loadable(() => import('./ConfirmDialog'))
+// (src/index.js, App.js), the dialog is not .
+const ConfirmDialog = loadable(() => lazyRetry(() => import('./ConfirmDialog')))
 
 /**
  * An alert or a confirmation (see ConfirmDialog for its props). Nothing is drawn, or loaded,

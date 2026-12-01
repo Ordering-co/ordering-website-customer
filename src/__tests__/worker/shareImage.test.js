@@ -208,3 +208,35 @@ describe('extractApiImage', () => {
     expect(extractApiImage({})).toBeNull()
   })
 })
+
+describe('resolveShareImage: the logo variant for a light background', () => {
+  const LOGO_CDN = (transform) => `https://res.cloudinary.com/acme/image/upload/${transform}/v1/logo.png`
+  const LOGO = 'https://res.cloudinary.com/acme/image/upload/v1/logo.png'
+  const NIGHT = 'https://res.cloudinary.com/acme/image/upload/v1/logo-dark.png'
+  const LIGHT_FIT = 'w_1200,h_630,c_limit,f_jpg'
+  const ON_BLACK = 'w_1200,h_630,c_limit,b_black,f_jpg'
+
+  it('a site with both logos shares the light one, as before', () => {
+    expect(resolveShareImage(base({ site: { logo: LOGO, logo_dark: NIGHT } })).url).toBe(LOGO_CDN(LIGHT_FIT))
+  })
+
+  it('a site without logo_dark is untouched', () => {
+    expect(resolveShareImage(base({ site: { logo: LOGO } })).url).toBe(LOGO_CDN(LIGHT_FIT))
+  })
+
+  it('a dark-only logo (logo_dark equal to logo, or alone) goes onto a black backdrop, not onto white', () => {
+    expect(resolveShareImage(base({ site: { logo: LOGO, logo_dark: LOGO } })).url).toBe(LOGO_CDN(ON_BLACK))
+    expect(resolveShareImage(base({ site: { logo_dark: LOGO } })).url).toBe(LOGO_CDN(ON_BLACK))
+  })
+
+  it('the same for a store\'s logo (its own page and a single-store home)', () => {
+    expect(resolveShareImage(base({ seoPath: '/seo/business/cha_sha', business: { logo: LOGO, logo_dark: LOGO } })).url).toBe(LOGO_CDN(ON_BLACK))
+    expect(resolveShareImage(base({ seoPath: '/seo/business/cha_sha', business: { logo: LOGO, logo_dark: NIGHT } })).url).toBe(LOGO_CDN(LIGHT_FIT))
+    const theme = themeOf({ mode: 'single_store' })
+    expect(resolveShareImage(base({ theme, business: { logo: LOGO, logo_dark: LOGO } })).url).toBe(LOGO_CDN(ON_BLACK))
+  })
+
+  it('a dark-only logo off the CDN goes as it is (nothing to transform)', () => {
+    expect(resolveShareImage(base({ site: { logo: PLAIN, logo_dark: PLAIN } })).url).toBe(PLAIN)
+  })
+})

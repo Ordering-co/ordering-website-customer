@@ -47,7 +47,7 @@ const load = vi.hoisted(() => {
   }
 })
 
-// with a session or as a guest of a guest store; `handleSave` / `handleCreateGuestUser` are what a click reaches
+// with a session or as a guest with guest checkout allowed; `handleSave` / `handleCreateGuestUser` are what a click reaches
 const renderProductForm = async ({ auth, loading = false, errors = {}, handleSave = vi.fn(), handleCreateGuestUser = vi.fn(), form = {} }) => {
   vi.resetModules()
   load.value = loading
@@ -61,7 +61,7 @@ const renderProductForm = async ({ auth, loading = false, errors = {}, handleSav
     }
   }))
   vi.doMock('~components/contexts/ConfigContext', () => ({
-    useConfig: () => [{ configs: { guest_checkout_enabled: { value: '0' }, allowed_order_types_guest_checkout: { value: '' } } }]
+    useConfig: () => [{ configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'delivery|pickup' } } }]
   }))
   vi.doMock('~components/components/ProductForm', () => ({
     ProductForm: ({ UIComponent, ...rest }) => {
@@ -69,7 +69,7 @@ const renderProductForm = async ({ auth, loading = false, errors = {}, handleSav
       return (
         <UIComponent
           productObject={{ product, loading: false, error: null }}
-          business={{ id: 1, name: 'Store', slug: 'mcbonalds' }}
+          business={{ id: 1, name: 'Store', slug: 'demo-store' }}
           handleSave={handleSave}
           handleCreateGuestUser={handleCreateGuestUser}
           actionStatus={{ loading: !auth && value, error: null }}
@@ -89,7 +89,7 @@ const renderProductForm = async ({ auth, loading = false, errors = {}, handleSav
     }
   }))
   const { ProductForm } = await import('../index')
-  const theme = themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'mcbonalds' } })
+  const theme = themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'demo-store' } })
   const utils = renderWithProviders(<ProductForm />, { theme })
   const addButton = () => utils.container.querySelector('[data-doc-control="add-product-to-cart"]')
   return { ...utils, handleSave, handleCreateGuestUser, addButton }
@@ -110,7 +110,7 @@ const deferredSave = () => {
 
 describe.each([
   ['with a session', true, 'handleSave'],
-  ['as a guest of a guest store', false, 'handleCreateGuestUser']
+  ['as a guest with guest checkout allowed', false, 'handleCreateGuestUser']
 ])('ProductForm add to cart, %s', (_, auth, action) => {
   it('while it loads from elsewhere: the spinner, aria-busy, not disabled, "Loading" (not "Adding to cart…") and the click adds nothing', async () => {
     const view = await renderProductForm({ auth, loading: true })
@@ -164,7 +164,7 @@ describe.each([
 // choice missing, leaves it clickable so the click can take the customer there
 describe.each([
   ['with a session', true],
-  ['as a guest of a guest store', false]
+  ['as a guest with guest checkout allowed', false]
 ])('ProductForm add to cart, disabled cases, %s', (_, auth) => {
   it.each([
     ['quantity 0', { productCart: { quantity: 0, options: {}, ingredients: {} } }],

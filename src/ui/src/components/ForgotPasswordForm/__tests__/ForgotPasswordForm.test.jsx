@@ -1,12 +1,13 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, waitFor } from '@testing-library/react'
+import { fireEvent, renderHook, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { baseForgotPasswordUIProps } from '../../__tests__/helpers/authTestUtils'
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 
 import { ForgotPasswordForm } from '../index'
+import { useAuthDraft } from '../../LoginForm/authDraft'
 
 const { forgotPropsRef, formErrorsRef } = vi.hoisted(() => ({ forgotPropsRef: { current: null }, formErrorsRef: { current: {} } }))
 
@@ -43,9 +44,9 @@ vi.mock('~components/components/ForgotPasswordForm', () => ({
 describe('ForgotPasswordForm', () => {
   it('renders recover password form', () => {
     forgotPropsRef.current = { ...baseForgotPasswordUIProps }
-    const { getByPlaceholderText, getByText } = renderWithProviders(<ForgotPasswordForm />)
+    const { getByLabelText, getByText } = renderWithProviders(<ForgotPasswordForm />)
     expect(getByText('Forgot your password?')).toBeInTheDocument()
-    expect(getByPlaceholderText('Email')).toBeInTheDocument()
+    expect(getByLabelText('Email')).toBeInTheDocument()
     expect(getByText('Recover Password')).toBeInTheDocument()
   })
 
@@ -65,11 +66,15 @@ describe('ForgotPasswordForm', () => {
       ...baseForgotPasswordUIProps,
       formState: { loading: false, result: { error: true, result: ['User not found'] } }
     }
-    const { getByTestId } = renderWithProviders(<ForgotPasswordForm />)
+    const { getByRole, queryByTestId } = renderWithProviders(<ForgotPasswordForm />)
     await waitFor(() => {
-      expect(getByTestId('alert')).toHaveTextContent('Please try again')
-      expect(getByTestId('alert')).not.toHaveTextContent('User not found')
+      expect(getByRole('alert')).toHaveTextContent('Please try again')
+      expect(getByRole('alert')).not.toHaveTextContent('User not found')
     })
+    // inside the window, never a second dialog; a Retry sends it again
+    expect(queryByTestId('alert')).toBeNull()
+    fireEvent.click(getByRole('button', { name: 'Retry' }))
+    expect(forgotPropsRef.current.handleButtonForgotPasswordClick).toHaveBeenCalled()
   })
 
   it('associates structured API validation with email and permits another attempt', async () => {
@@ -94,7 +99,9 @@ describe('ForgotPasswordForm', () => {
     fireEvent.submit(container.querySelector('form'))
     await waitFor(() => {
       expect(handleButtonForgotPasswordClick).toHaveBeenCalled()
-      expect(getByText('Link Sent')).toBeInTheDocument()
+      // the window says so in place: no dialog on top of it
+      expect(getByText('Check your email')).toBeInTheDocument()
+      expect(getByText(/If there is an account with/)).toBeInTheDocument()
     })
   })
 
@@ -114,8 +121,8 @@ describe('ForgotPasswordForm — pieces of the design system', () => {
 
   it('the email field and the submit are the base Input and Button', () => {
     forgotPropsRef.current = { ...baseForgotPasswordUIProps }
-    const { getByPlaceholderText, container } = renderWithProviders(<ForgotPasswordForm />)
-    expect(getByPlaceholderText('Email')).toHaveAttribute('data-slot', 'input')
+    const { getByLabelText, container } = renderWithProviders(<ForgotPasswordForm />)
+    expect(getByLabelText('Email')).toHaveAttribute('data-slot', 'input')
     expect(submitOf(container)).toHaveAttribute('data-slot', 'button')
     expect(submitOf(container)).toHaveAttribute('data-doc-control', 'password-recovery-submit')
   })
@@ -151,19 +158,20 @@ describe('ForgotPasswordForm — pieces of the design system', () => {
     expect(queryByText('Loading...')).toBeNull()
   })
 
-  it('after sending it stays disabled (not busy) with the "Link Sent" label', async () => {
+  it('after sending the form is replaced by its answer: a Send again that waits RESEND_WAIT_SECONDS', async () => {
     forgotPropsRef.current = {
       ...baseForgotPasswordUIProps,
       formState: { loading: false, result: { error: null, result: ['sent'] } }
     }
-    const { container } = renderWithProviders(<ForgotPasswordForm />)
+    const { container, getByRole } = renderWithProviders(<ForgotPasswordForm />)
     expect(submitOf(container)).not.toBeDisabled()
     fireEvent.submit(container.querySelector('form'))
     await waitFor(() => {
-      expect(submitOf(container)).toBeDisabled()
-      expect(submitOf(container)).toHaveTextContent('Link Sent')
+      expect(submitOf(container)).toBeNull()
     })
-    expect(submitOf(container)).not.toHaveAttribute('aria-busy')
+    const resend = getByRole('button', { name: 'Send again in 1:00' })
+    expect(resend).toBeDisabled()
+    expect(resend).toHaveAttribute('data-doc-control', 'password-recovery-resend')
   })
 
   it('sending while the result is still empty does not break the label', () => {
@@ -175,26 +183,44 @@ describe('ForgotPasswordForm — pieces of the design system', () => {
   it('the email with an error is invalid and points at its message', () => {
     formErrorsRef.current = { email: { type: 'required', message: 'The field Email is required' } }
     forgotPropsRef.current = { ...baseForgotPasswordUIProps }
-    const { getByPlaceholderText, getByText } = renderWithProviders(<ForgotPasswordForm />)
-    const email = getByPlaceholderText('Email')
+    const { getByLabelText, getByText } = renderWithProviders(<ForgotPasswordForm />)
+    const email = getByLabelText('Email')
     expect(email).toHaveAttribute('aria-invalid', 'true')
-    const message = getByText(/The field Email is required/)
+    const message = getByText(/Enter your email/)
     expect(email.getAttribute('aria-describedby')).toBe(message.id)
     formErrorsRef.current = {}
   })
 
   it('without an error the email is not invalid', () => {
     forgotPropsRef.current = { ...baseForgotPasswordUIProps }
-    const { getByPlaceholderText } = renderWithProviders(<ForgotPasswordForm />)
-    expect(getByPlaceholderText('Email')).not.toHaveAttribute('aria-invalid')
-    expect(getByPlaceholderText('Email')).not.toHaveAttribute('aria-describedby')
+    const { getByLabelText } = renderWithProviders(<ForgotPasswordForm />)
+    expect(getByLabelText('Email')).not.toHaveAttribute('aria-invalid')
+    expect(getByLabelText('Email')).not.toHaveAttribute('aria-describedby')
   })
 
   it('the email goes lower case and without forbidden characters, as before', () => {
     const hanldeChangeInput = vi.fn()
     forgotPropsRef.current = { ...baseForgotPasswordUIProps, hanldeChangeInput }
-    const { getByPlaceholderText } = renderWithProviders(<ForgotPasswordForm />)
-    fireEvent.change(getByPlaceholderText('Email'), { target: { value: 'Us er@Test.com' } })
+    const { getByLabelText } = renderWithProviders(<ForgotPasswordForm />)
+    fireEvent.change(getByLabelText('Email'), { target: { value: 'Us er@Test.com' } })
     expect(hanldeChangeInput).toHaveBeenCalledWith({ target: { name: 'email', value: 'user@test.com' } })
+  })
+})
+
+describe('ForgotPasswordForm — A refined ', () => {
+  it('the email typed in the form they came from is already here, and goes to the controller', () => {
+    const holder = renderHook(() => useAuthDraft())
+    holder.result.current.save('email', 'ana@example.com')
+    const hanldeChangeInput = vi.fn()
+    forgotPropsRef.current = { ...baseForgotPasswordUIProps, hanldeChangeInput }
+    renderWithProviders(<ForgotPasswordForm />)
+    expect(hanldeChangeInput).toHaveBeenCalledWith({ target: { name: 'email', value: 'ana@example.com' } })
+    holder.unmount()
+  })
+
+  it('the email is the account\'s username for the browser', () => {
+    forgotPropsRef.current = { ...baseForgotPasswordUIProps }
+    const { getByLabelText } = renderWithProviders(<ForgotPasswordForm />)
+    expect(getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
   })
 })

@@ -1,0 +1,12 @@
+/* Loaded by the verification checklist, with the shared Tailwind utilities' precedence. */
+@layer utilities {
+  :where([data-slot='input-code'][data-single]) > [data-slot='input-code-slot'][data-active] {
+    outline: var(--ot-focus-ring-width) solid var(--ot-focus-ring-color);
+    outline-offset: var(--ot-focus-ring-offset);
+  }
+
+  :where([data-slot='input-code'][data-single]) > [data-slot='input'] {
+    color: transparent;
+    caret-color: transparent;
+  }
+}

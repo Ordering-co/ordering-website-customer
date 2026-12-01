@@ -7,14 +7,15 @@ import { alertRules } from '~ui/src/styles/Alert'
 
 /* the spaces of the theme (md around, xs under each block) */
 export const Container = styled.div`
-  padding: 0px ${props => themeSpace(props.theme, 'md')};
+  /* in a drawer or a modal the body has the sides (--layer-side-gap, 0): the title and the products start on one edge */
+  padding: 0px var(--layer-side-gap, ${props => themeSpace(props.theme, 'md')});
 
   div:not(:last-child) {
     padding-bottom: ${props => themeSpace(props.theme, 'xs')};
   }
 
   @media (min-width: 769px) {
-    padding: ${props => themeSpace(props.theme, 'md')};
+    padding: ${props => themeSpace(props.theme, 'md')} var(--layer-side-gap, ${props => themeSpace(props.theme, 'md')});
     /*
      * implementation notesin a modal or drawer the body's own padding is what comes after the cart (the layer says
      * so with --layer-end-gap, 0), so this space under it left a hole under the sticky footer and made it

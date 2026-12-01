@@ -10,6 +10,12 @@ vi.unmock('~components/contexts/OrderContext')
 vi.mock('~components/contexts/SessionContext', () => ({
   useSession: () => React.useContext(SessionContext)
 }))
+// a guest adds straight to cart only where the project allows guest checkout
+vi.mock('~components/contexts/ConfigContext', async (importOriginal) => {
+  // one value across renders: a new object each time re-runs the provider's effects
+  const value = [{ configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'delivery|pickup' } } }]
+  return { ...(await importOriginal()), useConfig: () => value }
+})
 vi.mock('~components/contexts/ApiContext', () => ({
   useApi: () => React.useContext(ApiContext)
 }))
@@ -84,7 +90,7 @@ const renderGuest = ({ waitForGuestDeliveryAddress = true, lookup = [] } = {}) =
   const addProduct = vi.fn().mockResolvedValue(response({ business_id: 55, products: [productCart] }))
   const login = vi.fn()
   const api = {
-    project: 'chasha',
+    project: 'example-store',
     setAccessToken: () => api,
     users: () => ({
       addresses: id => id ? { save: vi.fn().mockResolvedValue(response({ ...address, id })) } : { where: findAddress, save: saveAddress }
@@ -294,6 +300,8 @@ describe('guest Delivery with the real OrderProvider', () => {
         if (cancelToken) cancelToken.cancel = cancel
         return view.addressSaved.promise
       })
+      // the order type loads from storage first: the guest's "Add to cart" shows once guest checkout is known for it
+      await act(async () => vi.advanceTimersByTimeAsync(0))
       await act(async () => fireEvent.click(view.getByRole('button', { name: 'Add to cart' })))
       expect(view.saveAddress).toHaveBeenCalledTimes(1)
       const first = view.order()[1].ensureGuestDeliveryAddress()

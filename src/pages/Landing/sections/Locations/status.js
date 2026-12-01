@@ -67,5 +67,14 @@ export const statusLine = (store, { now, timeFormat, t }) => {
   const opens = dayOffset === 0
     ? t('LANDING_OPENS_TIME', 'opens _time_')
     : t('LANDING_OPENS_DAY_TIME', 'opens _day_ _time_').replace('_day_', t(`DAYSHORT${day || 7}`, SHORT_DAYS[day]))
-  return { open: false, text: `${closed} · ${opens.replace('_time_', clock(instant))}` }
+  return { open: false, text: `${closed} · ${opens.replace('_time_', clock(instant))}`, opensAt: clock(instant) }
+}
+
+/**
+ * What the order button of a closed store says: "Preorder for 7:00 AM" (the time it opens), "Preorder" when that is not known;
+ * null for a store that is open (or has no schedule), whose button says what the design says.
+ */
+export const preorderLabel = (t, status) => {
+  if (!status || status.open) return null
+  return status.opensAt ? t('LANDING_PREORDER_FOR', 'Preorder for _time_').replace('_time_', status.opensAt) : t('PREORDER', 'Preorder')
 }

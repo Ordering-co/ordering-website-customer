@@ -26,15 +26,16 @@ const Side = styled.div`
   width: 100%;
 `
 export const HeroSide = styled(Side)`
-  height: calc(40vh - var(--header-height, ${({ theme }) => themeValue(theme, 'header', 'base.height')}px));
+  /* one over the other it is a strip, as tall as its title and text and no more: the form starts high and the phone's
+     keyboard leaves the button in view  */
   justify-content: center;
   align-items: center;
-  padding-bottom: ${({ theme }) => themeSpace(theme, 'xs')};
-  /* its height is the room under the header, its padding inside it */
+  padding: ${({ theme }) => themeSpace(theme, 'xl')} 0;
   box-sizing: border-box;
 
   @media (min-width: 992px) {
-    width: 55%;
+    width: 40%;
+    padding: 0 0 ${({ theme }) => themeSpace(theme, 'xs')};
     height: calc(100vh - var(--header-height, ${({ theme }) => themeValue(theme, 'header', 'base.height')}px));
     height: calc(100dvh - var(--header-height, ${({ theme }) => themeValue(theme, 'header', 'base.height')}px));
   }
@@ -105,9 +106,19 @@ export const FormSide = styled(Side)`
 
   @media (min-width: 992px) {
     margin: auto;
-    width: 45%;
+    width: 60%;
     font-size: 1em;
   }
+`
+
+// What the form side holds when it is not the form itself (a link that does not work, the saved password, the page without a link):
+// the form's column, the same width and the same room under the logo
+export const FormBody = styled.div`
+  width: 80%;
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => fieldGap(theme)};
+  margin-top: ${({ theme }) => themeSpace(theme, 'xl')};
 `
 
 // The page's h1 when the theme hides the hero (its title): only for

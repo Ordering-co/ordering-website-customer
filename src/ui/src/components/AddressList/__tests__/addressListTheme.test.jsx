@@ -1,5 +1,5 @@
 import React from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { cssFor, injectedCss, renderWith, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
@@ -9,6 +9,7 @@ import { DialogOverlay } from '../../Overlay/overlays'
 import { ModalTitleContext } from '../../Overlay/ModalHeading'
 import { ADDRESS_TAG_ICONS } from '../../SavedAddressItem/tags'
 import { Icon } from '../../../design-system/components/Icon'
+import { whenLoaded } from './loadableNow'
 
 // The tag icon is the base Icon: find it by the class of its glyph, decorative.
 const tagIcon = (name) => {
@@ -76,6 +77,10 @@ beforeEach(() => {
   saved.addresses = null
   handleSetDefault.mockClear()
 })
+
+// the designs load on demand (loadable): the first test waits for them
+vi.mock('@loadable/component', async () => ({ default: (await import('./loadableNow')).loadableNow }))
+beforeAll(() => whenLoaded())
 
 describe('address picker', () => {
   it('each address is an option of a single choice list: its tag icon (the form\'s), the address and its tag', () => {
@@ -146,90 +151,6 @@ describe('address picker', () => {
     const { getByText } = renderWithProviders(<AddressList isModal />, { theme })
     fireEvent.click(getByText(HOME.address))
     expect(handleSetDefault).toHaveBeenCalledWith(expect.objectContaining({ id: HOME.id }), undefined)
-  })
-})
-
-describe('saved places', () => {
-  const renderProfile = () => renderWithProviders(<AddressList isModal isProfile titleAs='h1' title='Addresses' />, { theme })
-
-  it('one single choice list under one "Saved addresses" section: no "Explore nearby", no divider', () => {
-    const { getAllByRole, getByRole, queryByText, container } = renderProfile()
-    expect(getAllByRole('radiogroup')).toHaveLength(1)
-    expect(getAllByRole('heading').map((h) => `${h.tagName}:${h.textContent}`)).toEqual(['H1:Addresses', 'H2:Saved addresses'])
-    // the group is named by its section's title
-    const group = getByRole('radiogroup', { name: 'Saved addresses' })
-    expect(group.getAttribute('aria-labelledby')).toBe(getByRole('heading', { level: 2 }).id)
-    expect(queryByText('Explore nearby')).toBeNull()
-    expect(container.querySelector('.divider')).toBeNull()
-    expect(container.querySelector('.explore-nearby')).toBeNull()
-    // every address is in the group
-    expect(group.querySelectorAll('[data-doc-control="address-item"]')).toHaveLength(2)
-  })
-
-  it('the default address first, selected, "Current location", only edits; then the rest, not selected', () => {
-    const { getAllByRole } = renderProfile()
-    const radios = getAllByRole('radio')
-    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false'])
-    const [current, saved] = radios.map((r) => r.closest('li'))
-    expect(current).toHaveTextContent(OFFICE.address)
-    expect(current).toHaveTextContent('Current location')
-    expect(current).toHaveAttribute('data-doc-control', 'address-item')
-    expect(current).toHaveAttribute('data-doc-default', 'true')
-    expect(current.querySelector(tagIcon(ADDRESS_TAG_ICONS.office))).not.toBeNull()
-    const currentActions = actionsOf(OFFICE.address)
-    expect(currentActions).toHaveAttribute('data-doc-default', 'true')
-    expect(currentActions.querySelector('[data-doc-control="address-edit"]').tagName).toBe('BUTTON')
-    expect(currentActions.querySelector('[data-doc-control="address-delete"]')).toBeNull()
-
-    expect(saved).toHaveTextContent(HOME.address)
-    expect(saved).toHaveTextContent('Home')
-    expect(saved).toHaveAttribute('data-doc-default', 'false')
-    expect(saved.querySelector(tagIcon(ADDRESS_TAG_ICONS.home))).not.toBeNull()
-    expect(actionsOf(HOME.address).querySelector('[data-doc-control="address-delete"]').tagName).toBe('BUTTON')
-    // none of the old tag icons or markup
-    expect(saved.querySelector('[data-testid="icon-house"]')).toBeNull()
-    expect(saved.querySelector('.wrapAddress')).toBeNull()
-  })
-
-  it('the options have the choice\'s look (as the picker), not a card\'s, 15px apart', () => {
-    const profile = renderProfile()
-    // the Choice card adds Tailwind classes after the styled one: read the rules of all of them
-    const rulesOf = (el) => injectedCss().split('}').filter((rule) => el.className.split(' ').some((cls) => cls && rule.includes(`.${cls}`))).join('}')
-    const profileCss = rulesOf(profile.getByText(HOME.address).closest('li'))
-    profile.unmount()
-    const picker = renderWithProviders(<AddressList isModal />, { theme })
-    const pickerCss = rulesOf(picker.getByText(HOME.address).closest('li'))
-    expect(profileCss).toBe(pickerCss)
-    expect(profileCss).toContain('margin:0 0 15px')
-  })
-
-  it('picking another address (click, Enter or Space on its radio) makes it the default', () => {
-    const { getByText, getAllByRole } = renderProfile()
-    fireEvent.click(getByText(HOME.address))
-    expect(handleSetDefault).toHaveBeenCalledWith(expect.objectContaining({ id: HOME.id }), undefined)
-    const [, home] = getAllByRole('radio')
-    fireEvent.keyDown(home, { key: 'Enter' })
-    fireEvent.keyDown(home, { key: ' ' })
-    expect(handleSetDefault).toHaveBeenCalledTimes(3)
-  })
-
-  it('the group is one tab stop (the selected option); the arrows move the focus between the options without picking', () => {
-    const { getAllByRole } = renderProfile()
-    const radios = getAllByRole('radio')
-    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1'])
-    radios[0].focus()
-    fireEvent.keyDown(radios[0], { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(radios[1])
-    fireEvent.keyDown(radios[1], { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(radios[0])
-    expect(handleSetDefault).not.toHaveBeenCalled()
-  })
-
-  it('the default address (selected) picks nothing', () => {
-    const { getByText, getAllByRole } = renderProfile()
-    fireEvent.click(getByText(OFFICE.address))
-    fireEvent.keyDown(getAllByRole('radio')[0], { key: 'Enter' })
-    expect(handleSetDefault).not.toHaveBeenCalled()
   })
 })
 
@@ -317,13 +238,6 @@ describe('the selected address first', () => {
     expect(addressesOf(getByRole)).toEqual([4, 1, 2, 3])
     expect(list.map((a) => a.id)).toEqual([1, 2, 3, 4])
   })
-
-  it('profile: the default address first (selected), the rest keep their order', () => {
-    order.address = orderAt(PARK)
-    const { getByRole } = renderWithProviders(<AddressList isModal isProfile titleAs='h1' title='Addresses' />, { theme })
-    expect(addressesOf(getByRole)).toEqual([2, 1, 3, 4])
-    expect(radios(getByRole).map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false'])
-  })
 })
 
 describe('the address form opened from a list in a modal, on desktop', () => {
@@ -388,14 +302,16 @@ describe('no saved addresses in the profile: the image of the theme (images.empt
 
   it('the empty state gets the image (NotFoundSource paints it)', () => {
     saved.addresses = []
-    const themed = themeWithValues((values) => ({ ...values, images: { ...values.images, 'empty.address_list': IMAGE } }))
+    // (with the add button on, the profile asks for the first address with its form instead)
+    const themed = themeWithValues((values) => ({ ...values, images: { ...values.images, 'empty.address_list': IMAGE }, visibility: { ...values.visibility, 'address.add_button': false } }))
     const { getByTestId } = renderWithProviders(<AddressList isModal isProfile />, { theme: themed })
     expect(getByTestId('not-found')).toHaveAttribute('data-image', IMAGE)
   })
 
   it('without it: no image (the icon stays)', () => {
     saved.addresses = []
-    const { getByTestId } = renderWithProviders(<AddressList isModal isProfile />, { theme })
+    const off = themeWithValues((values) => ({ ...values, visibility: { ...values.visibility, 'address.add_button': false } }))
+    const { getByTestId } = renderWithProviders(<AddressList isModal isProfile />, { theme: off })
     expect(getByTestId('not-found')).toHaveAttribute('data-image', '')
   })
 })
@@ -419,12 +335,12 @@ describe('the saved addresses: visibility address.list_details and address.add_b
     expect(getByText('Apt 4B 10001')).toBeInTheDocument()
   })
 
-  it('the add button: shown by default (picker and profile), hidden by the theme', () => {
+  it('the add button: shown by default (picker and profile), hidden by the theme', async () => {
     const picker = renderWithProviders(<AddressList isModal />, { theme })
     expect(picker.getByText('Add New Address')).toBeInTheDocument()
     picker.unmount()
     const profile = renderWithProviders(<AddressList isModal isProfile titleAs='h1' title='Addresses' />, { theme })
-    expect(profile.container.querySelector('[data-doc-control="address-add"]')).not.toBeNull()
+    expect(await profile.findByRole('button', { name: 'Add address' })).toBe(profile.container.querySelector('[data-doc-control="address-add"]'))
     profile.unmount()
     const off = withVisibility({ 'address.add_button': false })
     const pickerOff = renderWithProviders(<AddressList isModal />, { theme: off })
@@ -432,6 +348,7 @@ describe('the saved addresses: visibility address.list_details and address.add_b
     expect(pickerOff.getByText(HOME.address)).toBeInTheDocument()
     pickerOff.unmount()
     const profileOff = renderWithProviders(<AddressList isModal isProfile titleAs='h1' title='Addresses' />, { theme: off })
+    await profileOff.findByRole('radiogroup')
     expect(profileOff.container.querySelector('[data-doc-control="address-add"]')).toBeNull()
   })
 

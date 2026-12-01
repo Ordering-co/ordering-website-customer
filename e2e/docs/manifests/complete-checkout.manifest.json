@@ -7,7 +7,6 @@
     "selectors": [
       "[data-doc-section='checkout']",
       "[data-doc-section='checkout-customer-details']",
-      "[data-doc-section='checkout-order-summary']",
       "[data-doc-section='checkout-totals']",
       "[data-doc-section='checkout-payment-section']"
     ],

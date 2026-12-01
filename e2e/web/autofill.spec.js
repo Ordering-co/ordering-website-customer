@@ -66,7 +66,7 @@ test.describe('1562 · autofill of the personal and address forms', () => {
   })
 
   test('Profile', async ({ app, page }) => {
-    await app.open('profile', '/profile?view=account', { authenticated: true })
+    await app.open('profile', '/profile?view=account&profile_template=classic', { authenticated: true })
     await expect(page.locator('[data-doc-control=profile-form] input[name=telefono]')).toBeVisible({ timeout: 30_000 })
     expectPersonalFields(await audit(page, '[data-doc-control=profile-form]'))
     await expectInternationalPhoneSwitchesCountry(page)

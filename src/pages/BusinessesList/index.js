@@ -10,6 +10,7 @@ import { parseSearchQueryLocation } from '../../utils/searchQueryLocation'
 import { useSite } from '~components/contexts/SiteContext'
 import { useEvent } from '~components/contexts/EventContext'
 import { BusinessesListing } from '~ui/src/components/BusinessesListing'
+import { ReferralHomeAnimatedBanner } from '~ui/src/components/ReferralDiscovery/ReferralHomeAnimatedBanner'
 import { checkSiteUrl } from '~ui/utils'
 
 export const BusinessesList = (props) => {
@@ -18,6 +19,9 @@ export const BusinessesList = (props) => {
   const [{ site }] = useSite()
   const theme = useTheme()
   const customLocation = useMemo(() => parseSearchQueryLocation(search), [search])
+  // the home's types lead here with `?business_type=<id>`: the listing opens filtered by that type
+  const typeParam = Number(new URLSearchParams(search).get('business_type'))
+  const defaultBusinessType = Number.isInteger(typeParam) && typeParam > 0 ? typeParam : undefined
   const businessUrlTemplate = checkSiteUrl(site?.business_url_template, '/store/:business_slug')
 
   const updatedBusinessSlug = singleStoreSlug(theme, settings)
@@ -26,6 +30,7 @@ export const BusinessesList = (props) => {
   const businessListingProps = {
     ...props,
     customLocation,
+    defaultBusinessType,
     isSearchByName: true,
     isSearchByDescription: true,
     franchiseId: updatedFranchiseSlug,
@@ -40,13 +45,14 @@ export const BusinessesList = (props) => {
       }
     },
     currentPageParam: 0,
-    propsToFetch: ['id', 'name', 'description', 'header', 'logo', 'types', 'location', 'address', 'ribbon', 'timezone', 'schedule', 'open', 'delivery_price', 'distance', 'delivery_time', 'pickup_time', 'reviews', 'featured', 'offers', 'food', 'laundry', 'alcohol', 'groceries', 'slug', 'city', 'city_id', 'configs', 'today', 'enabled', 'disabled_reason', 'available_drivers_count', 'activated_orders'],
+    propsToFetch: ['id', 'name', 'description', 'header', 'logo', 'logo_dark', 'types', 'location', 'address', 'ribbon', 'timezone', 'schedule', 'open', 'delivery_price', 'distance', 'delivery_time', 'pickup_time', 'reviews', 'featured', 'offers', 'food', 'laundry', 'alcohol', 'groceries', 'slug', 'city', 'city_id', 'configs', 'today', 'enabled', 'disabled_reason', 'available_drivers_count', 'activated_orders'],
     onRedirectPage: (data) => events.emit('go_to_page', data)
   }
 
   return (
     <>
       <HelmetTags page='search' />
+      <ReferralHomeAnimatedBanner showWithoutReferrals />
       <BusinessesListing {...businessListingProps} />
     </>
   )

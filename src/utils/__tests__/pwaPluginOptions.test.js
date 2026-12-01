@@ -37,6 +37,13 @@ describe('buildPwaPluginOptions', () => {
     expect(interceptsThirdParty).toBe(false)
   })
 
+  it('leaves hero motion out of the install-time precache', () => {
+    const { workbox } = buildPwaPluginOptions()
+    expect(workbox.globIgnores).toEqual(expect.arrayContaining([
+      '**/HeroCarousel-*.js', '**/HeroVideo-*.js', '**/useHeroPlayback-*.js'
+    ]))
+  })
+
   it('keeps the optional map artwork out of the install-time precache', () => {
     const { workbox } = buildPwaPluginOptions()
     expect(workbox.globIgnores).toContain('**/address-map-illustration-*.svg')

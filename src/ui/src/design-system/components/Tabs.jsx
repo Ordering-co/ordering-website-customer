@@ -59,10 +59,12 @@ const lookOf = (theme, variant, size, migrated = false) => {
 
 const actionGeometry = ({ height, rim, inset, tabBorder }, trim = 0) => {
   const actionHeight = height - rim - 2 * inset - 2 * trim
-  return actionHeight > 0 ? {
-    '--ui-tabs-action-height': `${actionHeight}px`,
-    '--ui-tabs-action-line': `${Math.max(actionHeight - 2 * tabBorder, 0)}px`
-  } : {}
+  return actionHeight > 0
+    ? {
+        '--ui-tabs-action-height': `${actionHeight}px`,
+        '--ui-tabs-action-line': `${Math.max(actionHeight - 2 * tabBorder, 0)}px`
+      }
+    : {}
 }
 
 // Migrated pill bars keep their own rim and overlap neighboring outlines.
@@ -147,7 +149,7 @@ const tab = cva(
     'ui:[&>span]:min-w-[0] ui:[&>span]:truncate',
     'ui:[&_svg]:pointer-events-none ui:[&_svg]:size-(--ui-tabs-icon-size) ui:[&_svg]:shrink-0',
     // the selected tab: its colors (and, in the underline style, its line)
-    'ui:bg-transparent ui:text-(--ui-tabs-inactive) ui:aria-selected:bg-(--ui-tabs-active-background) ui:aria-selected:text-(--ui-tabs-active)',
+    'ui:bg-transparent ui:text-[color:var(--surface-muted,var(--ui-tabs-inactive))] ui:aria-selected:bg-(--ui-tabs-active-background) ui:aria-selected:text-(--ui-tabs-active)',
     // only a theme with animation moves (its duration is 0ms otherwise) and never with reduced motion
     'ui:motion-safe:transition-[color,background-color] ui:motion-safe:duration-(--ui-tabs-motion-duration) ui:motion-safe:ease-(--ui-tabs-motion-easing)',
     // TOKEN-GAP(implementation notes): `components.tabs` has no disabled look; the theme's disabled opacity, as the header dims its tabs

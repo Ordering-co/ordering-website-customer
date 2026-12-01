@@ -21,7 +21,6 @@ import {
   ProductActions,
   ProductComment,
   ProductNameRow,
-  SkeletonBlock,
   WrapperSubOption,
   SkuContent,
   ProductFormTitle,
@@ -39,8 +38,8 @@ import {
   ProductTagsListContainer,
   ProductTagWrapper,
   VideoGalleryWrapper,
+  VideoGalleryIcon,
   TitleWrapper,
-  GuestUserLink,
   LoadingWrapper,
   ProductNavigation,
   ProductGalleryArrow,
@@ -74,8 +73,8 @@ import { useConfig } from '~components/contexts/ConfigContext'
 import { shouldRequireOrderAddress } from '~components/utils/orderTypeAddress'
 import { useSelectedStudent } from '~components/hooks/useSelectedStudent'
 import { isGuestCheckoutAllowed } from '~/utils/guestCheckout'
-import { isGuestStore, unaddressedTypesFor } from '~/utils/singleStore'
-import { isFullWebsite, singleStoreSlug } from '~/utils/siteSettings'
+import { unaddressedTypesFor } from '~/utils/singleStore'
+import { menuPath } from '~/utils/siteSettings'
 import settings from '../../../../config'
 
 import { StudentOnboardingPopup } from '~ui/src/components/StudentOnboardingPopup'
@@ -92,14 +91,18 @@ import { errorPulseMs } from '~ui/src/components/ProductOption/styles'
 import { restartErrorPulse } from './errorPulse'
 import { useProductActionsScroll } from './useProductActionsScroll'
 import { ProductNavigationScroll } from './ProductNavigationScroll'
+import { ProductSkeletonContent } from './ProductSkeleton'
 import { useCardNavigationVisibility } from './useCardNavigationVisibility'
 import { ProductAlert, ProductDialog } from './ProductDialogs'
 import { missingChoicesMode, productModalLayout, PRODUCT_NAME_ID } from './productModalSettings'
+import { useBrandMenu, useMenuPrice } from '~ui/src/components/BusinessProductsListing/brandMenu'
 import { ProductOptionSubOption } from '~ui/src/components/ProductOptionSubOption'
 // from its own file: the sub-option module is mocked whole by the tests of the form
 import { SubOptionRadioGroup } from '~ui/src/components/ProductOptionSubOption/SubOptionRadioGroup'
 import { ProductShare } from '~ui/src/components/ProductShare'
 import { LoginForm } from '~ui/src/components/LoginForm'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
 import { ForgotPasswordForm } from '~ui/src/components/ForgotPasswordForm'
 import { AddressList } from '~ui/src/components/AddressList'
@@ -155,8 +158,11 @@ const ProductOptionsUI = (props) => {
     handleCreateGuestUser,
     actionStatus,
     isCustomerMode,
+    requestStoreBeforeAdd,
+    onChooseStore,
     onRequestSchedule,
-    schedulePending
+    schedulePending,
+    storeJustClosed
   } = props
 
   const { product, loading, error } = productObject
@@ -167,6 +173,9 @@ const ProductOptionsUI = (props) => {
   const [orderState, { updateOrderOptions, ensureGuestDeliveryAddress } = {}] = useOrder()
   const [{ optimizeImage, parsePrice, is12Hours }] = useUtils()
   const theme = useTheme()
+  const brandMenu = useBrandMenu()
+  const menuPrice = useMenuPrice(parsePrice, t)
+  const { openAuth } = useAuthEntry()
   const [{ site }] = useSite()
   const productUrlTemplate = site?.product_url_template
   const [urlToShare, setUrlToShare] = useState(null)
@@ -177,8 +186,33 @@ const ProductOptionsUI = (props) => {
   const productActionsRef = useRef(null)
   const commentId = useId()
   const [commentExpanded, setCommentExpanded] = useState(false)
-  const [gallery, setGallery] = useState([])
-  const [videoGallery, setVideoGallery] = useState(null)
+  // what a gallery photo that fails to load shows: the theme's product
+  // placeholder, unless it hides it (then nothing, never the broken image)
+  const galleryFallback = themeHidden(theme, 'product.dummy_image') ? null : themeImage(theme, 'placeholder.product')
+  // The photos and the videos are drawn from the first render of the product, not from an effect: the form would draw
+  // once without its photo and the window would jump when it appeared (the swap from the skeleton).
+  const { gallery, videoGallery } = useMemo(() => {
+    const imageList = []
+    const videoList = []
+    const mainProductImage = product?.images || galleryFallback
+    if (mainProductImage) imageList.push(mainProductImage)
+    for (const galleryItem of product?.gallery || []) {
+      if (galleryItem?.file) {
+        imageList.push(galleryItem?.file)
+      }
+      if (galleryItem?.video) {
+        const _url = galleryItem?.video.split('/')
+        let _videoId = _url[_url?.length - 1]
+        if (_videoId.includes('watch')) {
+          const __url = _videoId.split('=')[1]
+          _videoId = __url
+        }
+        const embedURL = 'https://www.youtube.com/embed/' + _videoId
+        videoList.push(embedURL)
+      }
+    }
+    return { gallery: imageList, videoGallery: videoList }
+  }, [product, galleryFallback])
   const [thumbsSwiper, setThumbsSwiper] = useState(null)
   const [isHaveWeight, setIsHaveWeight] = useState(false)
   const [isScrollAvailable, setIsScrollAvailable] = useState(false)
@@ -196,17 +230,14 @@ const ProductOptionsUI = (props) => {
 
   const [{ configs }] = useConfig()
   const unaddressedTypes = unaddressedTypesFor(configs, orderState)
-  // implementation notesOne store, or entered directly on this store, lets a guest
-  // add to cart and check out ignoring the guest checkout settings
-  const guestStore = isGuestStore({ singleStore: !!singleStoreSlug(theme, settings), site, fullWebsite: isFullWebsite(theme), slug: business?.slug || businessSlug })
-  const guestCheckoutEnabled = isGuestCheckoutAllowed(configs, orderState?.options?.type, { guestStore })
+  // on any site and store, the project's guest checkout settings decide whether a guest adds straight to cart
+  const guestCheckoutEnabled = isGuestCheckoutAllowed(configs, orderState?.options?.type)
   const { studentId: selectedStudent } = useSelectedStudent(business?.slug || businessSlug)
   const [studentPickerOpen, setStudentPickerOpen] = useState(false)
   const isSchoolProduct = configs?.school_module_enabled?.value === '1' && business?.vertical === 'school'
   const needsStudent = isSchoolProduct && auth && !selectedStudent
   // the parts of the product the theme hides (visibility product.*)
   const hideProductDescription = themeHidden(theme, 'product.description')
-  const hideProductDummyLogo = themeHidden(theme, 'product.dummy_image')
   const hideFavoriteIcon = themeHidden(theme, 'product.favorite')
   const hideShare = themeHidden(theme, 'product.share')
   const hideMeta = themeHidden(theme, 'product.meta')
@@ -222,22 +253,22 @@ const ProductOptionsUI = (props) => {
   // the business is closed right now and there is still no valid scheduled
   // moment for it (or the product itself never supports one): the same
   // predicate the listing uses to decide whether to open this form at all
-  // schedulePending keeps the form read-only until the listing
+  // . schedulePending keeps the form read-only until the listing
   // swaps in the fresh product for the confirmed moment.
-  const closedReadOnly = !!schedulePending || productRequiresSchedule(business, product, orderState?.options?.moment)
+  const closedReadOnly = !!onChooseStore || !!schedulePending || productRequiresSchedule(business, product, orderState?.options?.moment)
   const canAddToCart = productCart && !isSoldOut && maxProductQuantity > 0 && !hasNoAddress && !needsStudent
   // the comment box, disabled the same way for any reason (closed, sold out,
   // no quantity left): implementation notes gives it the options' own subtle look
   // (ProductComment's $readOnly) instead of the theme's gray disabled input
   const commentDisabled = !(productCart && !isSoldOut && maxProductQuantity) || closedReadOnly
-  // implementation notesclosed but otherwise addable — the footer shows one action
+  // closed but otherwise addable — the footer shows one action
   // (schedule, or the closed label) instead of Add to cart / Login-SignUp
   const showScheduleAction = closedReadOnly && canAddToCart
   // the id the schedule button's visible hint is described by (useId: stable
   // across this component's own renders, unique across the page)
   const scheduleHintId = useId()
-  // implementation notesa guest store adds straight to cart, no login/guest-link step
-  const showGuestAddButton = !auth && guestStore && canAddToCart
+  // a guest adds straight to cart (no "As guest user" link, no Login / Sign Up) wherever the project allows guest checkout
+  const showGuestAddButton = !auth && guestCheckoutEnabled && canAddToCart
   // the space between the gallery's thumbnails (product_modal.base.thumb_gap)
   const thumbGap = themeValue(theme, 'product_modal', 'base.thumb_gap')
   // the look of the main action (slots.add), of the login /
@@ -274,9 +305,6 @@ const ProductOptionsUI = (props) => {
     if (forward) gallerySwiper.current?.slideNext()
     else gallerySwiper.current?.slidePrev()
   }
-  // what a gallery photo that fails to load shows: the theme's product
-  // placeholder, unless it hides it (then nothing, never the broken image)
-  const galleryFallback = hideProductDummyLogo ? null : themeImage(theme, 'placeholder.product')
   // the groups show their errors only after the first "Add"
   const [addAttempted, setAddAttempted] = useState(false)
   // the add a click of this customer started (it says "Adding to cart…"); a load
@@ -316,8 +344,12 @@ const ProductOptionsUI = (props) => {
   const showcase = modalLayout === 'showcase'
   const card = modalLayout === 'card'
   const photoFirst = showcase || card
-  const hasImage = !!(product?.images || galleryFallback || product?.gallery?.some(item => item.file || item.video))
-  const twoColumns = !!product && !error && hasImage && (showcase || modalLayout === 'sheet')
+  // while the product loads, what the menu lists of it (its photo, its description) is all there is to draw the
+  // skeleton's window with (ProductSkeleton)
+  const listed = product || props.product
+  const hasImage = !!(listed?.images || galleryFallback || listed?.gallery?.some(item => item.file || item.video))
+  const stubDescription = !!(listed?.description ?? true)
+  const twoColumns = (!!product || !!loading) && !error && hasImage && (showcase || modalLayout === 'sheet')
   const stickyActions = !!product && !loading && !error && themeValue(theme, 'product_modal', 'base.actions_sticky') !== false
   useProductActionsScroll(productInfoRef, productActionsRef, stickyActions, showcase && twoColumns)
   const tabNavigation = card || showcase
@@ -379,6 +411,8 @@ const ProductOptionsUI = (props) => {
     if (auth) {
       handleFavoriteProduct && handleFavoriteProduct(product, !productCart?.favorite)
     } else {
+      // the access page when the theme uses it; else the window
+      if (openAuth('login')) return
       setModalPageToShow('login')
       setModalIsOpen(true)
     }
@@ -445,7 +479,7 @@ const ProductOptionsUI = (props) => {
   }
 
   const handleSaveProduct = ({ guestOrder } = {}) => {
-    if (savingProduct.current) return
+    if (savingProduct.current || requestStoreBeforeAdd?.()) return
     if (hasNoAddress) {
       if (!auth) {
         setAddressModalOpen(true)
@@ -516,7 +550,7 @@ const ProductOptionsUI = (props) => {
     : (
       <AddButtonContent>
         <AddButtonLabel>{addButtonLabel(loading)}</AddButtonLabel>
-        <AddButtonTotal>{Number.isFinite(productCart.total) ? parsePrice(productCart.total) : null}</AddButtonTotal>
+        <AddButtonTotal>{Number.isFinite(productCart.total) ? menuPrice(productCart.total) : null}</AddButtonTotal>
       </AddButtonContent>
       )
 
@@ -698,20 +732,15 @@ const ProductOptionsUI = (props) => {
     scrollToFirstError({ pulse: addAttempted })
   }
 
-  const handleUpdateGuest = () => {
-    if (!guestCheckoutEnabled || actionStatus?.loading) return
-    handleCreateGuestUser({ guest_token: nanoid() })
-  }
-
-  // implementation notesa guest on a guest store adds straight to cart (no "As
+  // a guest with guest checkout allowed adds straight to cart (no "As
   // guest user" click): create the guest user first, then add the product
   // once `auth` turns true (the effect below). null = nothing pending;
   // otherwise the order type/moment picked before the guest existed
-  //, still in OrderContext's local-only state.
+  // , still in OrderContext's local-only state.
   const addAfterGuestRef = useRef(null)
 
   const handleAddAsGuest = () => {
-    if (actionStatus?.loading || addAfterGuestRef.current) return
+    if (actionStatus?.loading || addAfterGuestRef.current || requestStoreBeforeAdd?.()) return
     const isErrors = Object.values(errors)?.length > 0
     if (isErrors) {
       setAddAttempted(true)
@@ -862,35 +891,11 @@ const ProductOptionsUI = (props) => {
   }, [showStepsBar])
 
   useEffect(() => {
-    const imageList = []
-    const videoList = []
-    const mainProductImage = product?.images || galleryFallback
-    if (mainProductImage) imageList.push(mainProductImage)
-    if (product?.gallery && product?.gallery?.length > 0) {
-      for (const galleryItem of product?.gallery) {
-        if (galleryItem?.file) {
-          imageList.push(galleryItem?.file)
-        }
-        if (galleryItem?.video) {
-          const _url = galleryItem?.video.split('/')
-          let _videoId = _url[_url?.length - 1]
-          if (_videoId.includes('watch')) {
-            const __url = _videoId.split('=')[1]
-            _videoId = __url
-          }
-          const embedURL = 'https://www.youtube.com/embed/' + _videoId
-          videoList.push(embedURL)
-        }
-      }
-    }
-    setGallery(imageList)
-    setVideoGallery(videoList)
-
     if (product?.weight && product?.weight_unit) {
       setIsHaveWeight(true)
       setPricePerWeightUnit(product?.price / product?.weight)
     }
-  }, [product, galleryFallback])
+  }, [product])
 
   useEffect(() => {
     let _urlToShare = null
@@ -898,6 +903,11 @@ const ProductOptionsUI = (props) => {
     const categorySlug = product?.category?.slug || product?.category_id
     const categoryId = product?.category_id
     const productId = product?.id
+    if (brandMenu && productId != null && categoryId != null) {
+      const params = new URLSearchParams({ category: categoryId, product: productId })
+      setUrlToShare(`${window.location.origin}${menuPath(theme, settings)}?${params}`)
+      return
+    }
     if (productUrlTemplate === '/store/:business_slug/:category_slug/:product_slug') {
       _urlToShare = `${window.location.origin}/store/${businessSlug}/${categorySlug}/${productSlug}`
     }
@@ -928,6 +938,17 @@ const ProductOptionsUI = (props) => {
   // info it could not rise above the info's top: under a tall gallery it
   // opened out of the dialog)
   const renderProductActions = () => {
+    if (onChooseStore) {
+      return (
+        <ProductActions ref={productActionsRef} data-doc-section='product-actions' center $twoColumns={twoColumns} $showcase={showcase && twoColumns}>
+          <AddAction>
+            <BaseButton {...addButtonOptions} cta fullWidth onClick={onChooseStore} data-doc-control='franchise-product-choose-store'>
+              {t('FRANCHISE_MENU_CHOOSE_STORE', 'Choose a store')}
+            </BaseButton>
+          </AddAction>
+        </ProductActions>
+      )
+    }
     // the minimum / maximum to order, beside the quantity while the theme shows the price
     // block (visibility product.add_price: the total itself is in the add button)
     const inCart = productCart?.quantity + productAddedToCartLength
@@ -1007,7 +1028,7 @@ const ProductOptionsUI = (props) => {
                     )}
                   </div>
 
-                  {/* implementation notesclosed but otherwise addable — one action
+                  {/* closed but otherwise addable — one action
                       instead of Add to cart / Login-SignUp: schedule (with
                       preorder), else the closed label, disabled */}
                   {showScheduleAction && (
@@ -1026,9 +1047,12 @@ const ProductOptionsUI = (props) => {
                           {onRequestSchedule ? t('SCHEDULE_FOR_LATER', 'Schedule for later') : closedStatusLabel(business, t, { is12Hours })}
                         </BaseButton>
                       </AddAction>
-                      {onRequestSchedule && (
-                        <ScheduleHint id={scheduleHintId}>
-                          {t('PRODUCT_CLOSED_SCHEDULE_HINT', 'The store is closed right now. Schedule your order for later to add it to your cart.')}
+                      {/* the store closed with the form open; said once, as a status, before the hint */}
+                      {(onRequestSchedule || storeJustClosed) && (
+                        <ScheduleHint id={scheduleHintId} role={storeJustClosed ? 'status' : undefined} data-doc-state={storeJustClosed ? 'just-closed' : undefined}>
+                          {storeJustClosed && <strong>{t('PRODUCT_STORE_JUST_CLOSED', 'The store just closed.')}</strong>}
+                          {storeJustClosed && onRequestSchedule && ' '}
+                          {onRequestSchedule && t('PRODUCT_CLOSED_SCHEDULE_HINT', 'The store is closed right now. Schedule your order for later to add it to your cart.')}
                         </ScheduleHint>
                       )}
                     </ScheduleForLater>
@@ -1053,8 +1077,7 @@ const ProductOptionsUI = (props) => {
                     </AddAction>
                   )}
 
-                  {/* implementation notesa guest on a guest store adds straight to
-                      cart, same button, in place of Login / Sign Up */}
+                  {/* a guest adds straight to cart (guest checkout allowed), same button, in place of Login / Sign Up */}
                   {!showScheduleAction && showGuestAddButton && (
                     <AddAction $priced={!hidePriceAddButton}>
                     <BaseButton
@@ -1132,11 +1155,6 @@ const ProductOptionsUI = (props) => {
                           )
                   )}
 
-                  {!showScheduleAction && !auth && guestCheckoutEnabled && !hasNoAddress && !actionStatus?.loading && !showGuestAddButton && (
-                    <GuestUserLink onClick={handleUpdateGuest}>
-                      {t('AS_GUEST_USER', 'As guest user')}
-                    </GuestUserLink>
-                  )}
                   {!showScheduleAction && (!auth || isSoldOut || maxProductQuantity <= 0) && !hasNoAddress && !showGuestAddButton && (
                     <AddActionSlot $soldout={!(productCart && !isSoldOut && maxProductQuantity > 0)}>
                       <BaseButton
@@ -1196,7 +1214,7 @@ const ProductOptionsUI = (props) => {
     const disclosureDisabled = commentDisabled && !productCart.comment?.trim()
     const comment = (
       <ProductComment id={commentId} data-doc-section='product-instructions' hidden={!steps && !commentExpanded}>
-        {/* TOKEN-GAP(implementation notes): Textarea has no height prop; use the product's existing comment_height. */}
+        {/* TOKEN-GAP: Textarea has no height prop; use the product's existing comment_height. */}
         <Textarea
           aria-label={label}
           style={{ height: getThemeCss(theme, 'product_modal').base.comment_height }}
@@ -1294,7 +1312,7 @@ const ProductOptionsUI = (props) => {
             {gallery?.[0] && <StepsBarThumb src={gallery[0]} alt='' />}
             <StepsBarText>
               <span>{product?.name}</span>
-              <span>{product?.price ? parsePrice(product.price) : ''}</span>
+              <span>{product?.price ? menuPrice(product.price) : ''}</span>
             </StepsBarText>
           </StepsBarInfo>
           {stepsCompact && !props.useKioskApp && !isCustomerMode && !hideFavoriteIcon && (
@@ -1316,8 +1334,8 @@ const ProductOptionsUI = (props) => {
       {product && hasImage && (
         <WrapperImage ref={stepsImageRef} $twoColumns={twoColumns} $photoFirst={photoFirst} data-doc-section='product-image' data-band-free=''>
           {/* Swiper owns sideways dragging. The steps panel also closes sideways, so it ignores a drag here
-; the phone sheet closes downwards, an axis Swiper leaves alone: a drag down on the
-              photo closes it too. */}
+              ; the phone sheet closes downwards, an axis Swiper leaves alone: a drag down on the
+              photo closes it too . */}
           <SwiperWrapper isSoldOut={isSoldOut} $twoColumns={twoColumns} $fullHeight={showcase} $photoFirst={photoFirst}
             onKeyDown={galleryNeedsKeyboard ? navigateGallery : undefined} data-base-ui-swipe-ignore={steps ? '' : undefined}
           >
@@ -1434,7 +1452,7 @@ const ProductOptionsUI = (props) => {
                       >
                         <VideoGalleryWrapper>
                           <img src={getOverFlowImage(video)} alt='' />
-                          <BaseIcon name='playCircle' size='lg' />
+                          <VideoGalleryIcon><BaseIcon name='playCircle' size='lg' /></VideoGalleryIcon>
                         </VideoGalleryWrapper>
                       </SwiperSlide>
                     ))}
@@ -1445,13 +1463,7 @@ const ProductOptionsUI = (props) => {
           </SwiperWrapper>
         </WrapperImage>
       )}
-      {loading && !error && (
-        <SkeletonBlock width={90} $twoColumns={twoColumns}>
-          <Skeleton variant='rect' height={50} />
-          <Skeleton variant='rect' height={50} />
-          <Skeleton variant='rect' height={200} />
-        </SkeletonBlock>
-      )}
+      {loading && !error && <ProductSkeletonContent hasImage={hasImage} description={stubDescription} />}
       {!loading && !error && product && (
         <ProductMain $twoColumns={twoColumns} $showcase={showcase} data-doc-section='product-main'>
           <ProductInfo ref={productInfoRef} noImage={!hasImage} $steps={steps}>
@@ -1467,10 +1479,10 @@ const ProductOptionsUI = (props) => {
               {!photoFirst && description}
               <Properties>
                 {isHaveWeight
-                  ? <PriceContent>{parsePrice(pricePerWeightUnit)} / {product?.weight_unit}</PriceContent>
+                  ? <PriceContent>{menuPrice(pricePerWeightUnit)} / {product?.weight_unit}</PriceContent>
                   : <PriceContent>
-                      <p>{product?.price ? parsePrice(product?.price) : ''}</p>
-                      {product?.in_offer && !hideOfferPrice && (<span className='offer-price'>{product?.offer_price ? parsePrice(product?.offer_price) : ''}</span>)}
+                      <p>{product?.price ? menuPrice(product?.price) : ''}</p>
+                      {product?.in_offer && !hideOfferPrice && (<span className='offer-price'>{product?.offer_price ? menuPrice(product?.offer_price) : ''}</span>)}
                     </PriceContent>}
                 {!hideMeta && (
                 <ProductMeta data-doc-section='product-meta'>
@@ -1517,7 +1529,8 @@ const ProductOptionsUI = (props) => {
                 ))}
               </ProductTagsListContainer>
             )}
-            <Divider />
+            {/* the band between the text and the options; with the options' tabs under it, their own line is the separator (an empty grey bar otherwise) */}
+            {!(hasNavigation && tabNavigation) && <Divider />}
             <ProductEdition>
               {hasNavigation && tabNavigation && <NavigationSentinel aria-hidden='true' />}
               {hasNavigation && (
@@ -1655,7 +1668,7 @@ const ProductOptionsUI = (props) => {
         open={modalIsOpen && !auth}
         onClose={() => closeModal()}
         label={{ login: t('LOGIN', 'Login'), signup: t('SIGN_UP', 'Sign up'), forgotpassword: t('FORGOT_PASSWORD', 'Forgot password') }[modalPageToShow]}
-        size='xl'
+        width={AUTH_WINDOW_WIDTH}
       >
           {modalPageToShow === 'login' && (
             <LoginForm

@@ -2,6 +2,12 @@
   "extends": "sign-in-create-account",
   "appendRoutes": [
     {
+      "method": "GET",
+      "pattern": "^/v400/en/docsmarket/referral_program/conditions$",
+      "assert": { "minCount": 0, "maxCount": 2 },
+      "response": { "error": false, "result": { "status": "inactive" } }
+    },
+    {
       "method": "POST",
       "pattern": "^/v400/en/docsmarket/users/forgot$",
       "assert": { "count": 0 },

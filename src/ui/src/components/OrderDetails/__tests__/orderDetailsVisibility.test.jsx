@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { activeOrder } from '../../__tests__/helpers/ordersTestMocks'
-import { themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
+import { themeWithValues } from './helpers/orderTemplateTheme'
 import { OrderDetails } from '../index'
 
 // The pieces of the order's page the theme can hide (visibility
@@ -98,8 +98,8 @@ describe('OrderDetails: visibility confirmation.*', () => {
   it('the schema defaults: help, the store\'s phone and messages, the directions and the receipt\'s logo', () => {
     const { getByRole, getAllByRole, container, unmount } = renderPage(themeWithValues())
     expect(getByRole('button', { name: 'Help' })).toBeInTheDocument()
-    expect(getByRole('button', { name: 'Phone' })).toBeInTheDocument()
-    expect(getAllByRole('button', { name: 'Messages' })).toHaveLength(2)
+    expect(getByRole('button', { name: 'Call' })).toBeInTheDocument()
+    expect(getAllByRole('button', { name: /^Message the (store|driver)$/ })).toHaveLength(2)
     expect(getByRole('button', { name: 'Get Directions' })).toBeInTheDocument()
     expect(container.querySelector('.map-container')).not.toBeNull()
     unmount()
@@ -138,7 +138,7 @@ describe('OrderDetails: visibility confirmation.*', () => {
 
   it('confirmation.business.phone and confirmation.business.messages hide the store\'s actions, not the driver\'s', () => {
     const { queryByRole, getByRole, container } = renderPage(hiding('confirmation.business.phone', 'confirmation.business.messages'))
-    expect(queryByRole('button', { name: 'Phone' })).toBeNull()
+    expect(queryByRole('button', { name: 'Call' })).toBeNull()
     expect(container.querySelector('[data-doc-control="order-message-business"]')).toBeNull()
     expect(container.querySelector('[data-doc-control="order-message-driver"]')).not.toBeNull()
     expect(getByRole('button', { name: 'Go to store' })).toBeInTheDocument()

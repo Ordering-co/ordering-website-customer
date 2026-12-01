@@ -54,8 +54,10 @@ describe('the direct menu (menu)', () => {
   it('the categories are tabs and the search is the store\'s own', () => {
     renderWithProviders(<StoreMenu {...base} variant='menu' />)
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Featured Items', 'Burgers', 'Drinks'])
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search Products' }), { target: { value: 'soup' } })
-    expect(base.handleChangeSearch).toHaveBeenCalledWith('soup')
+    // the field opens the search screen (implementation notes; storeMenuSearch.test.jsx types in it): nothing is typed inline
+    const field = screen.getByRole('textbox', { name: 'Search Products' })
+    expect(field).toHaveAttribute('readonly')
+    expect(field).toHaveAttribute('aria-haspopup', 'dialog')
   })
 
   it('from the desktop cut the categories are a list beside the menu, and the cart is beside it', () => {
@@ -124,14 +126,14 @@ describe('the direct menu (menu)', () => {
 })
 
 describe('the classic (cover)', () => {
-  it('every section, the featured one too, is a grid of cards: name, price and heart, the photo with its "+"', () => {
+  it('every section, the featured one too, is a grid of cards: name, price, the photo with its "+", no heart on the card', () => {
     renderWithProviders(<StoreMenu {...base} variant='cover' />)
     expect(document.querySelectorAll('[data-doc-section=business-product-card]')).toHaveLength(5)
     expect(document.querySelectorAll('[data-doc-section=business-product-tile], [data-doc-section=business-product-row]')).toHaveLength(0)
     const burgers = document.getElementById('category1')
     expect(within(burgers).getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Cheeseburger', 'Veggie burger'])
     const card = burgers.querySelector('[data-doc-section=business-product-card]')
-    expect(within(card).getByRole('button', { name: 'Favorite' })).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Favorite' })).toBeNull()
     expect(within(card).getByRole('button', { name: 'Cheeseburger: Add to cart' })).toBeInTheDocument()
   })
 
@@ -192,6 +194,15 @@ describe('the "+" of each product', () => {
   })
 })
 
+describe('a business with professionals (`before`)', () => {
+  // their filters carry the product search over the same menu: the menu paints no second field
+  it.each(['cover', 'menu', 'showcase'])('%s: one product search, the filters\'', (variant) => {
+    renderWithProviders(<StoreMenu {...base} variant={variant} before={<input aria-label='Search Products' />} />)
+    expect(screen.getAllByRole('textbox', { name: 'Search Products' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Search Products' })).not.toBeInTheDocument()
+  })
+})
+
 describe('the visual showcase (showcase)', () => {
   it('chips with the search first, and the products as tiles', () => {
     renderWithProviders(<StoreMenu {...base} variant='showcase' />)
@@ -201,11 +212,10 @@ describe('the visual showcase (showcase)', () => {
     expect(document.querySelectorAll('[data-doc-section=business-product-row]')).toHaveLength(0)
   })
 
-  it('the search chip opens into the field', () => {
+  it('the search chip opens the search screen, never a field in the bar', () => {
     renderWithProviders(<StoreMenu {...base} variant='showcase' />)
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Search Products' }))
-    expect(screen.getByRole('textbox', { name: 'Search Products' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Search Products' })).toHaveAttribute('aria-haspopup', 'dialog')
   })
 
   it('a store that loads its menu by category filters: the chosen category\'s products and the way back', () => {

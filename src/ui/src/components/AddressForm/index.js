@@ -142,7 +142,8 @@ const AddressFormUI = (props) => {
     userCustomerSetup,
     getSuggestedResult,
     mapBoxSuggests,
-    retrieveSuggestResult
+    retrieveSuggestResult,
+    stepped
   } = props
 
   const [configState] = useConfig()
@@ -188,6 +189,15 @@ const AddressFormUI = (props) => {
   const mapBoxContainerRef = useRef()
   const [firstLocationNoEdit, setFirstLocationNoEdit] = useState({ value: null })
   const isEditing = !!addressState.address?.id
+  // `stepped` (the list's "Map and list" design, implementation notes): a new address is asked in two steps, the address and then
+  // its details. The details come once an address was chosen (a suggestion, the device, the pin), and stay once they did;
+  // an address being edited has them from the start. `typedOnly`: the person went on with what they typed, which the
+  // save then geocodes (only where choosing a suggestion is not required).
+  const [chosenOnce, setChosenOnce] = useState(false)
+  const [typedOnly, setTypedOnly] = useState(false)
+  const hasChosenPlace = !!formState.changes?.location
+  useEffect(() => { if (hasChosenPlace) setChosenOnce(true) }, [hasChosenPlace])
+  const showDetails = !stepped || isEditing || chosenOnce || hasChosenPlace || typedOnly
 
   const [locationChange, setLocationChange] = useState(
     isEditing
@@ -746,7 +756,7 @@ const AddressFormUI = (props) => {
           aria-busy={isSaving}
         >
           <FormFields disabled={isFormLocked}>
-          {inputNames.map(field => showField && showField(field.name) && (
+          {inputNames.map(field => showField && showField(field.name) && (field.name === 'address' || showDetails) && (
             field.name === 'address'
               ? (
                 <React.Fragment key={field.name}>
@@ -946,7 +956,12 @@ const AddressFormUI = (props) => {
           ))}
 
           {apiFeedback?.message && <ErrorMsg role='alert' data-doc-control='address-save-error'>{apiFeedback.message}</ErrorMsg>}
-          {!isHideIcons && (
+          {stepped && !showDetails && (
+            <SaveHint data-doc-control='address-step-hint'>
+              <span>{t('ADDRESS_PICK_HINT', 'Pick your address from the suggestions to add its details.')}</span>
+            </SaveHint>
+          )}
+          {!isHideIcons && showDetails && (
             <>
               <AddressTagsDivider>
                 <p>{t('ADDRESS_LABELS', 'Address labels')}</p>
@@ -986,6 +1001,22 @@ const AddressFormUI = (props) => {
               )
             }
 
+            {stepped && !showDetails && !needsPickedPlace && (changes.address ?? '').trim() !== '' && (
+              <FormAction>
+                <Button
+                  color='primary'
+                  appearance='outline'
+                  size='md'
+                  type='button'
+                  fullWidth
+                  data-doc-control='address-use-typed'
+                  onClick={() => setTypedOnly(true)}
+                >
+                  {t('ADDRESS_USE_TYPED', 'Use what I typed')}
+                </Button>
+              </FormAction>
+            )}
+            {showDetails && (
             <FormAction>
               <Button
                 id='submit-btn'
@@ -1003,6 +1034,7 @@ const AddressFormUI = (props) => {
                   : t('ADD_ADDRESS', 'Add address')}
               </Button>
             </FormAction>
+            )}
             {showSaveHint && (
               <SaveHint id={saveHintId} data-doc-control='address-save-hint'>
                 {missingLabels.length > 0 && (

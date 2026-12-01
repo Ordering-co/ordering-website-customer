@@ -1,5 +1,6 @@
 import React from 'react'
 import { useLocation } from 'react-router-dom'
+import { useConfig } from '~components/contexts/ConfigContext'
 import { HelmetTags } from '../../components/HelmetTags'
 
 import { UserProfileForm as UserProfileFormOriginal } from '~ui/src/components/UserProfileForm'
@@ -14,9 +15,12 @@ export const Profile = (props) => {
   const { search } = useLocation()
   const searchParams = new URLSearchParams(search)
   const searchView = searchParams.get('view') || ''
+  const [{ configs }] = useConfig()
+  // the students are a module of the site: a link to them on a site without it (a saved address) is the account's
+  const hasView = searchView !== 'students' || configs?.school_module_enabled?.value === '1'
   // a view without its own content is the account's (its title and photo
   // too), as the form below already shows it
-  const view = PROFILE_VIEWS.includes(searchView) ? searchView : 'account'
+  const view = PROFILE_VIEWS.includes(searchView) && hasView ? searchView : 'account'
 
   const profileProps = {
     ...props,

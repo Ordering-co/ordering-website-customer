@@ -1,56 +1,61 @@
-import React, { useState, useEffect } from 'react'
+import React from 'react'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
-import { useApi } from '~components/contexts/ApiContext'
+import { useLanguage } from '~components/contexts/LanguageContext'
+import { NotFoundSource } from '~ui/src/components/NotFoundSource'
+import { EMPTY, FAILED, LOADING, READY } from './useHelpTopics'
+import { HelpBody, SkeletonLines, SrOnly } from '../Help/styles'
 
-export const HelpStaticPage = (props) => {
-  const {
-    slug
-  } = props
+export { useHelpTopics } from './useHelpTopics'
 
-  const [pageState, setPageState] = useState({ body: null, loading: false, error: null })
-  const [ordering] = useApi()
-  const requestsState = {}
-
-  const getPage = async () => {
-    setPageState({ ...pageState, loading: true })
-    try {
-      const source = {}
-      requestsState.page = source
-      const { content: { error, result } } = await ordering.pages(slug).get({ cancelToken: source })
-      setPageState({ ...pageState, loading: false })
-      if (!error) {
-        setPageState({ ...pageState, body: result.body })
-      } else {
-        setPageState({ ...pageState, error: result })
-      }
-    } catch (err) {
-      if (err.constructor.name !== 'Cancel') {
-        setPageState({ ...pageState, loading: false, error: [err.message] })
-      }
-    }
+/**
+ * What a help topic shows where its text goes, by the state `useHelpTopics` gives it: the text of its CMS page (cleaned
+ * already: it reads the theme's letter and colors, never the owner's), a skeleton of the final shape while it loads, "could
+ * not load" with Retry, or "no information yet". `empty` may carry an action (its children) for the customer to get help
+ * another way.
+ */
+export const HelpStaticPage = ({ state, onRetry, children }) => {
+  const [, t] = useLanguage()
+  if (!state) return null
+  if (state.phase === LOADING) {
+    return (
+      <div aria-busy='true' data-doc-state='loading'>
+        <SrOnly role='status'>{t('HELP_TOPIC_LOADING', 'Loading the topic…')}</SrOnly>
+        <SkeletonLines aria-hidden='true'>
+          {[100, 96, 88, 92, 60].map((width) => <Skeleton key={width} width={`${width}%`} />)}
+        </SkeletonLines>
+      </div>
+    )
   }
-
-  useEffect(() => {
-    getPage()
-    return () => {
-      if (requestsState.page) {
-        requestsState.page?.cancel?.()
-      }
-    }
-  }, [])
-
-  return (
-    <>
-      {pageState?.loading && <Skeleton height={300} />}
-      {
-        !pageState?.loading && pageState.body && (
-          <div data-doc-section='help-topic-body' dangerouslySetInnerHTML={{
-            __html: pageState.body
-          }}
-          />
-        )
-      }
-    </>
-  )
+  if (state.phase === FAILED) {
+    return (
+      <div data-doc-state='error' role='alert'>
+        <NotFoundSource
+          compact
+          headingLevel='h2'
+          icon='wifiOff'
+          content={t('HELP_TOPIC_ERROR_TITLE', 'We couldn’t load this topic')}
+          btnTitle={t('RETRY', 'Retry')}
+          onClickButton={onRetry}
+        />
+      </div>
+    )
+  }
+  if (state.phase === EMPTY) {
+    return (
+      <div data-doc-state='empty'>
+        <NotFoundSource
+          compact
+          variant='empty'
+          headingLevel='h2'
+          icon='search'
+          content={t('HELP_TOPIC_EMPTY_TITLE', 'This topic has no information yet')}
+          subtitle={t('HELP_TOPIC_EMPTY_TEXT', 'In the meantime, get in touch and we will help you.')}
+        >
+          {children}
+        </NotFoundSource>
+      </div>
+    )
+  }
+  return state.phase === READY ? <HelpBody data-doc-section='help-topic-body' dangerouslySetInnerHTML={{ __html: state.html }} /> : null
 }

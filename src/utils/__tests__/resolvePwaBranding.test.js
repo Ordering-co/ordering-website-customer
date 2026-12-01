@@ -188,7 +188,7 @@ describe('ownSiteName', () => {
 
   it('is the site\'s own name', () => {
     expect(ownSiteName({ theme: named('Wegoo'), site: {} })).toBe('Wegoo')
-    expect(ownSiteName({ theme: named(''), site: { name: 'Nabe & Don' } })).toBe('Nabe & Don')
+    expect(ownSiteName({ theme: named(''), site: { name: 'Demo Kitchen' } })).toBe('Demo Kitchen')
   })
 
   it('is empty without a name, or with the "My Site" placeholder (theme or site)', () => {

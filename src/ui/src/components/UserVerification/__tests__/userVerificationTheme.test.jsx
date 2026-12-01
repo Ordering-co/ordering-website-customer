@@ -1,5 +1,5 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { baseUserVerificationUIProps } from '../../__tests__/helpers/authTestUtils'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
@@ -38,6 +38,14 @@ vi.mock('~components/contexts/SessionContext', () => ({
 vi.mock('~ui/src/components/UserFormDetails', () => ({
   UserFormDetailsUI: () => null
 }))
+vi.mock('~components/contexts/OrderContext', () => ({
+  useOrder: () => [{ carts: {} }, {}]
+}))
+vi.mock('~components/components/LogoutAction', () => ({
+  LogoutAction: ({ UIComponent, ...rest }) => (
+    <UIComponent {...rest} formState={{ loading: false, result: { error: false } }} handleLogoutClick={vi.fn()} />
+  )
+}))
 vi.mock('~ui/src/components/Overlay/overlays', () => ({
   DialogOverlay: ({ children, open }) => (open ? <div data-testid='modal'>{children}</div> : null)
 }))
@@ -53,10 +61,27 @@ const codeSent = {
   verifyEmailState: { loading: false, loadingSendCode: false, loadingCheckCode: false, codeOutcome: { action: 'send', success: true, response: { error: false } } }
 }
 
+// the page is the classic design (the checklist has its own test): loaded once, as it loads on demand
+const withClassic = (theme) => ({
+  ...theme,
+  values: {
+    ...theme.values,
+    components: { ...theme.values.components, user_verification: { base: { template: 'classic' } } }
+  }
+})
+
+beforeAll(async () => {
+  emailRequired()
+  verificationPropsRef.current = { ...baseUserVerificationUIProps }
+  const view = renderWithProviders(<UserVerification />, { theme: withClassic(themeWithValues()) })
+  await view.findByText('Verify your email')
+  view.unmount()
+})
+
 const renderVerify = (theme, uiProps = {}) => {
   emailRequired()
   verificationPropsRef.current = { ...baseUserVerificationUIProps, ...uiProps }
-  return renderWithProviders(<UserVerification />, { theme })
+  return renderWithProviders(<UserVerification />, { theme: withClassic(theme) })
 }
 
 const STYLE = ['--ui-button-height', '--ui-button-background', '--ui-button-color', '--ui-button-border', '--ui-button-radius']
@@ -77,12 +102,11 @@ describe('UserVerification — components.auth_form', () => {
     expectLook(getByText('Send code').closest('button'), componentVars(theme, 'button', { size: 'lg', color: 'primary', appearance: 'solid' }))
   })
 
-  it('Cancel and "Resend again?" take slots.cancel (secondary solid lg)', () => {
+  it('Logout and Cancel are the quiet ghost of slots.cancel (secondary lg)', () => {
     const theme = themeWithValues()
     const { getByText } = renderVerify(theme, codeSent)
-    ;['Cancel', 'Resend again?'].forEach((label) => {
-      expectLook(getByText(label).closest('button'), componentVars(theme, 'button', { size: 'lg', color: 'secondary', appearance: 'solid' }))
-    })
+    expectLook(getByText('Logout').closest('button'), componentVars(theme, 'button', { size: 'lg', color: 'secondary', appearance: 'ghost' }))
+    expectLook(getByText('Cancel').closest('button'), componentVars(theme, 'button', { size: 'lg', color: 'secondary', appearance: 'ghost' }))
   })
 
   it('what the store chose for slots.submit and slots.cancel reaches the buttons (size, color, appearance)', () => {
@@ -96,7 +120,8 @@ describe('UserVerification — components.auth_form', () => {
     expectLook(first.getByText('Send code').closest('button'), submit)
     first.unmount()
     const second = renderVerify(theme, codeSent)
-    ;['Cancel', 'Resend again?'].forEach((label) => expectLook(second.getByText(label).closest('button'), cancel))
+    // Logout is the slot's size and color, quiet: a ghost, like Cancel
+    expectLook(second.getByText('Logout').closest('button'), componentVars(theme, 'button', { size: 'sm', color: 'neutral', appearance: 'ghost' }))
   })
 
   it('its controls see the components auth_form.scope changes', () => {

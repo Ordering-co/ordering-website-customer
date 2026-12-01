@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 
 import {
   Container,
@@ -12,7 +12,7 @@ import { useLanguage } from '~components/contexts/LanguageContext'
 
 import { NotFoundSource } from '~ui/src/components/NotFoundSource'
 import { BusinessController } from '~ui/src/components/BusinessController'
-import { SearchBar } from '~ui/src/components/SearchBar'
+import { SearchField } from '~ui/src/components/SearchScreen'
 
 const CartStoresListingUI = (props) => {
   const {
@@ -28,16 +28,29 @@ const CartStoresListingUI = (props) => {
   const [orderState] = useOrder()
   const businessId = Object.values(orderState.carts).find(_cart => _cart?.uuid === props.cartuuid)?.business_id ?? {}
 
+  // the controller narrows `storesState.result` by the search: the stores to suggest are the ones it had without one
+  const allStores = useRef([])
+  if (!searchValue && storesState?.result?.length) allStores.current = storesState.result
+  // as the controller matches: the store's name holds the term, with no care for case
+  const matching = (term) => allStores.current.filter((store) => store?.name?.toLowerCase().includes(term.toLowerCase()))
+
   return (
     <Container>
       {!storesState?.loading && !storesState?.error && storesState?.result && (
         <>
           {(!(storesState?.error || !storesState?.result?.length) || searchValue) && (
             <WrapperSearch>
-              <SearchBar
+              <SearchField
+                scope='cart-stores'
+                dataDocControl='cart-stores-search'
                 onSearch={handleChangeSearch}
                 search={searchValue}
                 placeholder={t('SEARCH_BUSINESSES', 'Search Businesses')}
+                suggest={(term) => [{
+                  title: t('SEARCH_GROUP_STORES', 'Stores'),
+                  items: matching(term).map((store) => ({ key: store.id, label: store.name, image: store.logo, imageDark: store.logo_dark, storeLogo: true, icon: 'store', term: store.name }))
+                }]}
+                count={(term) => matching(term).length}
               />
             </WrapperSearch>
           )}

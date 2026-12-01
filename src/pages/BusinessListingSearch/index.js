@@ -1,12 +1,12 @@
 import React, { useMemo } from 'react'
-import { useLocation, Redirect } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useTheme } from 'styled-components'
 import { useEvent } from '~components/contexts/EventContext'
 import { useSite } from '~components/contexts/SiteContext'
 import { useOrder } from '~components/contexts/OrderContext'
 
 import settings from '../../config'
-import { franchiseSlug, menuPath } from '../../utils/siteSettings'
+import { franchiseSlug } from '../../utils/siteSettings'
 
 import { HelmetTags } from '../../components/HelmetTags'
 import { parseSearchQueryLocation, formatSearchQueryLocation } from '../../utils/searchQueryLocation'
@@ -33,13 +33,11 @@ export const BusinessListingSearch = (props) => {
   const productUrlTemplate = checkSiteUrl(site?.product_url_template, '/store/:business_slug?category=:category_id&product=:product_id')
   const updatedFranchiseSlug = franchiseSlug(theme, settings)
 
-  if (!orderState.loading && !hasSearchLocation) {
-    return <Redirect to={menuPath(theme, settings)} />
-  }
-
   const businessListingProps = {
     ...props,
     defaultTerm,
+    // no address: the page asks for it in its place (and keeps the term) instead of sending the customer elsewhere
+    noAddress: !orderState.loading && !hasSearchLocation,
     isShowMap,
     customLocation,
     businessUrlTemplate,

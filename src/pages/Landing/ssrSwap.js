@@ -28,14 +28,8 @@ export const removeLandingSsr = () => {
   document.getElementById(LANDING_SSR_STYLE_ID)?.remove()
 }
 
-/** Whether the query carries the Spoonity login (`integration_code=spoonity` with an `integration_token`). */
-export const isSpoonityLoginQuery = (search) => {
-  const query = new URLSearchParams(search || '')
-  return query.get('integration_code') === 'spoonity' && !!query.get('integration_token')
-}
-
 /**
  * Whether `/` shows the marketing page, shared by the Worker (whether to paint it) and the app (which
- * screen `/` mounts): never on a kiosk (`use_kiosk`, which opens on its menu) nor with the Spoonity login.
+ * screen `/` mounts): never on a kiosk (`use_kiosk`, which opens on its menu).
  */
-export const isLandingRequest = ({ kiosk, search }) => !kiosk && !isSpoonityLoginQuery(search)
+export const isLandingRequest = ({ kiosk }) => !kiosk

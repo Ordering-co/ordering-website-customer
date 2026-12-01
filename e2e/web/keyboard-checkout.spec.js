@@ -42,7 +42,7 @@ test.describe('1563 · checkout with the keyboard up', () => {
     await page.addInitScript(fakeVisualViewport)
     await app.open('complete-checkout', '/checkout/synthetic-cart-checkout', { authenticated: true, mutate: guestCheckout })
     const button = page.locator('button[data-doc-control=checkout-place-order]')
-    await expect(button).toHaveText('Continue to payment', { timeout: 30000 })
+    await expect(button).toHaveText(/^Continue to payment · /, { timeout: 30000 })
     // the fields paint their errors, as a person who pressed the button before typing sees them
     await button.click()
     for (const name of FIELDS) await expect(page.locator(`input[name=${name}]`)).toHaveAttribute('aria-describedby', /error/)

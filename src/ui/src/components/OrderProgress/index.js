@@ -24,6 +24,7 @@ import { OrderEta } from '../OrderDetails/OrderEta'
 import { Button } from '~ui/src/design-system/components/Button'
 import { ProgressBar as ThemeProgressBar } from '~ui/src/styles/Progress'
 import { businessLogoPlaceholder } from '~/utils/themeTokens'
+import { entityLogo } from '~/utils/siteBranding'
 import { useImageFallback } from '~ui/hooks/useImageFallback'
 import { generalUtilities } from '~ui/utils'
 
@@ -42,7 +43,8 @@ const OrderProgressUI = (props) => {
   const placeholderLogo = businessLogoPlaceholder(theme)
   // the business's logo, the theme's placeholder when it has none or it
   // fails to load (a background image fails silently: an empty box)
-  const businessLogo = useImageFallback(lastOrder?.business?.logo && optimizeImage(lastOrder?.business?.logo, 'h_91,c_limit'), placeholderLogo && optimizeImage(placeholderLogo, 'h_91,c_limit'))
+  const ownLogo = entityLogo(theme, lastOrder?.business)
+  const businessLogo = useImageFallback(ownLogo.src && optimizeImage(ownLogo.src, 'h_91,c_limit'), placeholderLogo && optimizeImage(placeholderLogo, 'h_91,c_limit'))
   const isPickup = lastOrder?.delivery_type && lastOrder?.delivery_type === 2
   const lastStatus = lastOrder ? getStatusPrefix({ status: lastOrder.status, isPickup }) : null
 
@@ -71,6 +73,7 @@ const OrderProgressUI = (props) => {
                 {businessLogo && (
                   <ProgressLogo
                     bgimage={businessLogo}
+                    plate={ownLogo.src ? ownLogo.plate : null}
                   />
                 )}
                 <ProgressDescriptionWrapper>
@@ -120,7 +123,7 @@ const OrderProgressUI = (props) => {
 }
 
 export const OrderProgress = (props) => {
-  const propsToFetchBusiness = ['name', 'logo', 'slug', 'id']
+  const propsToFetchBusiness = ['name', 'logo', 'logo_dark', 'slug', 'id']
   const propsToFetch = ['cart', 'business', 'status', 'id', 'uuid', 'cart_group_id', 'business_id', 'delivery_datetime', 'delivery_datetime_utc', 'created_at', 'total', 'summary', 'eta_current_status_time', 'eta_previous_status_times', 'eta_time', 'delivered_in', 'prepared_in', 'eta_drive_time']
   const orderProgressProps = {
     ...props,

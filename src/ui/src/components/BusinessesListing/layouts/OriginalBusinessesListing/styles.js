@@ -10,8 +10,9 @@ import { sectionTitleCss } from '~ui/src/styles/SectionHeader'
 import { OrderProgressWrapper } from '~ui/src/components/OrderProgress/styles'
 import { HighestRatedContainer, Title as HighestRatedTitle } from '~ui/src/components/HighestRated/styles'
 import { focusRingRoomXCss } from '~ui/src/styles/Focus'
-import { businessCardSideSpace, ContainerCard } from '~ui/src/components/BusinessController/styles'
+import { businessCardSideSpace } from '~ui/src/components/BusinessController/styles'
 import { controlMeasureCss } from '~ui/src/design-system/lib/controlMeasure'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
 
 /* The page's sections one rhythm apart (tokens.space.xl, the space between
    the sections of every page), whatever order the theme gives them: the page
@@ -75,42 +76,6 @@ export const BusinessContainer = styled.div`
 // The all businesses section: its title and its list, one block of the page
 export const AllBusinessesSection = styled.div``
 
-// The showcase's groups ("Open now", "Order for later"): one rhythm apart
-// (tokens.space.xl), as the page's sections
-export const ShowcaseGroups = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${props => themeSpace(props.theme, 'xl')};
-`
-
-// The line under a group's title: what the group is, in the muted text
-export const GroupDescription = styled.p`
-  margin: 0 0 ${props => themeSpace(props.theme, 'sm')};
-  color: ${props => themeColor(props.theme, 'text_muted')};
-  ${props => themeText(props.theme, 'body')}
-`
-
-// The featured store of the showcase: its card across the content's width (the grid's
-// cards take a share of it), its side spaces out as in the grid
-export const ShowcaseHero = styled.div`
-  margin: 0 -${props => businessCardSideSpace(props.theme)};
-  /* only the card, not the alert or modal beside it; && to win over the card's own widths */
-  && > ${ContainerCard} {
-    width: calc(100% - 2 * ${props => businessCardSideSpace(props.theme)});
-  }
-`
-
-// A title read by assistive technology only (clipped to nothing, out of the flow, and never
-// wider than its container: a long translation does not widen the page)
-export const HiddenTitle = styled.h2`
-  position: absolute;
-  max-width: 100%;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-`
-
 export const BusinessBanner = styled.div`
   display: flex;
   justify-content: center;
@@ -157,6 +122,14 @@ export const CityAction = styled.div`
   ${({ theme }) => controlMeasureCss(theme, 'button', { size: 'md' })}
   width: min(100%, 31ch);
   margin-left: ${props => themeSpace(props.theme, 'sm')};
+`
+
+// The sheet's button of the page's filters, beside the search (below 1200px)
+export const FilterAction = styled.div`
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-inline-start: ${({ theme }) => themeSpace(theme, 'sm')};
 `
 
 export const WrapperSearch = styled.div`
@@ -271,6 +244,8 @@ const BusinessLogoTile = styled.div`
     background-color: ${themeColor(props.theme, 'surface_alt')};
     color: ${themeColor(props.theme, 'text')};
   `};
+  /* art without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateBackdropCss(props.theme)}
   ${props => props.$active && css`
     border: ${props => themeBorderWidth(props.theme, 'thick', { fixed: true })} solid ${props => themeColor(props.theme, 'primary')};
   `};
@@ -289,10 +264,11 @@ const BusinessLogoName = styled.span`
 // The Button covers the whole tile (its image and its borders), so a click anywhere on it opens the store
 const LOGO_BUTTON_COVER = { position: 'absolute', inset: 0, width: '100%', height: '100%', borderRadius: 'inherit' }
 
-export const BusinessLogo = ({ bgimage, isActive, children, ...props }) => (
+export const BusinessLogo = ({ bgimage, plate, isActive, children, ...props }) => (
   <BusinessLogoTile
     $hasLogo={!!bgimage}
     $active={isActive}
+    data-logo-plate={plate || undefined}
     style={bgimage ? { backgroundImage: `url("${bgimage}")` } : undefined}
   >
     <Button {...props} type='button' appearance='plain' style={LOGO_BUTTON_COVER}>

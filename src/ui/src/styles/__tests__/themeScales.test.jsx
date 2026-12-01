@@ -80,8 +80,8 @@ describe('theme schema: new tokens and their defaults (today\'s values)', () => 
   })
 
   it('the appointments mode is one global token: no layout per page', () => {
-    // the store list's template is not the appointments mode
-    expect(schemaOptions('components.business_listing_page.base.layout')).toEqual(['grid', 'showcase'])
+    // the store list's template  is not the appointments mode
+    expect(schemaOptions('components.business_listing_page.base.layout')).toEqual(['list', 'grid', 'showcase'])
     expect(schemaEntry('components.orders_page.base.layout')).toBeUndefined()
     expect(components).not.toContain('favorites_page')
     expect(token('layout.mode')).toBe('original')

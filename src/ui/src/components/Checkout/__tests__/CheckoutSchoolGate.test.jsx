@@ -158,7 +158,7 @@ describe('Checkout school gate', () => {
   it('lists the student as missing and never calls the controller when a school cart has none', async () => {
     mocks.selectedStudentId = '5'
     const { findByText, getByTestId } = renderCheckout({ ...baseCart, student_id: null })
-    const button = (await findByText('Continue to payment')).closest('button')
+    const button = (await findByText(/^Continue to payment · /)).closest('button')
     expect(button).not.toBeDisabled()
     expect(await findByText('Please select a student to place the order.')).toBeInTheDocument()
     expect(getByTestId('student-details-stub')).toBeInTheDocument()
@@ -178,7 +178,7 @@ describe('Checkout school gate', () => {
 
   it('opens the gate once the student details report a successful assign', async () => {
     const { findByText, getByTestId, queryByText } = renderCheckout({ ...baseCart, student_id: null })
-    const button = (await findByText('Continue to payment')).closest('button')
+    const button = (await findByText(/^Continue to payment · /)).closest('button')
     expect(button).not.toBeDisabled()
     fireEvent.click(getByTestId('student-details-stub'))
     expect(await findByText('Place Order · $9.5')).toBeInTheDocument()

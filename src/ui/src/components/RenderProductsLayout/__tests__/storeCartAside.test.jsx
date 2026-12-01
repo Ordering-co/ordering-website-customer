@@ -1,9 +1,11 @@
 import React from 'react'
-import { act } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CART_LINE_HIGHLIGHT_MS } from '~ui/hooks/useStoreCartFeedback'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { StoreCartAside } from '../StoreCartAside'
+import { FranchiseCartActions } from '~/contexts/FranchiseCartContext'
+import { BrandMenuContext } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
 const bus = vi.hoisted(() => ({}))
 vi.mock('~components/contexts/EventContext', async () => {
@@ -21,7 +23,21 @@ describe('StoreCartAside', () => {
     expect(cartProps.current).toMatchObject({ showUpsellingInBusinessInfo: true, forceHideCheckoutButton: true, forceHideAddMoreProducts: true })
   })
 
-  // implementation notesthe cart does not open on an add; the line the add touched is highlighted for a few seconds
+  it('hides provisional amounts and asks for the destination before showing the total', () => {
+    const requestCart = vi.fn()
+    renderWithProviders(
+      <FranchiseCartActions value={{ requestCart }}>
+        <BrandMenuContext.Provider value={{ name: 'Brand' }}>
+          <StoreCartAside currentCart={{ products: [{ id: 1 }], status: 0 }} business={{ id: 1 }} />
+        </BrandMenuContext.Provider>
+      </FranchiseCartActions>
+    )
+    expect(cartProps.current).toMatchObject({ hideOrderBill: true, provisional: true, forceHideBusiness: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Choose your store to see the total' }))
+    expect(requestCart).toHaveBeenCalledTimes(1)
+  })
+
+  // the cart does not open on an add; the line the add touched is highlighted for a few seconds
   describe('the line a product add touched', () => {
     const cart = { products: [{ id: 1, code: 'a' }], status: 0 }
 

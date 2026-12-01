@@ -112,6 +112,8 @@ export const SortDirection = styled.span`
 `
 
 export const MaxFilterContainer = styled.div`
+  /* room for the thumb and the origin dot, half of each sits outside the track: the column of filters scrolls and would cut them */
+  padding-inline: ${props => themeSpace(props.theme, 'lg')};
   p.under-price {
     ${props => themeText(props.theme, 'body', { props: ['size'] })}
     color: ${props => themeColor(props.theme, 'text')};

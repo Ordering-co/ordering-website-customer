@@ -4,14 +4,17 @@ import { useTheme } from 'styled-components'
 import { Container, FooterContent } from './styles'
 import { useApi } from '~components/contexts/ApiContext'
 import { useLanguage } from '~components/contexts/LanguageContext'
+import { AppearanceToggle } from '~ui/src/components/AppearanceToggle'
 import { footerHtml } from '~/utils/siteSettings'
 
 /**
  * The site's footer: the localized footer page, else `footer_html`, else the
- * `footer` page. `bare` gives only that content, without the footer box, for a
- * page that paints its own footer around it (the marketing page, implementation notes).
+ * `footer` page, and under it the toggle of the mode (AppearanceToggle). `bare`
+ * gives only those, without the footer box, for a page that paints its own
+ * footer around them (the marketing page, implementation notes).
  */
-export const Footer = ({ isFooterPage, isHome, bare }) => {
+export const Footer = ({ isFooterPage, isHome, bare, children }) => {
+  const [cleanCmsHtml, setCleanCmsHtml] = useState(null)
   const [footerState, setfooterState] = useState({ body: null, loading: false, error: null })
   const [ordering] = useApi()
   const theme = useTheme()
@@ -72,20 +75,43 @@ export const Footer = ({ isFooterPage, isHome, bare }) => {
   }, [languageState?.language?.code])
 
   const displayContent = footerState.body || (footerState.useThemeContent && footerContent)
-  const content = displayContent && !isFooterPage && (
+  const showContent = !!displayContent && !isFooterPage
+
+  useEffect(() => {
+    if (!showContent || cleanCmsHtml) return
+    // The sanitizer is needed only to render a configured footer body.
+    let cancelled = false
+    import('~ui/src/components/Cms/cmsHtml').then(({ cleanCmsHtml }) => {
+      if (!cancelled) setCleanCmsHtml(() => cleanCmsHtml)
+    }).catch(() => {
+      // A failed chunk request leaves the body absent and the site usable.
+    })
+    return () => { cancelled = true }
+  }, [showContent, cleanCmsHtml])
+
+  const content = showContent && cleanCmsHtml && (
     <FooterContent
       data-doc-section='localized-footer-content'
       dangerouslySetInnerHTML={{
-        __html: displayContent
+        __html: cleanCmsHtml(displayContent, { keepLooks: true })
       }}
     />
   )
 
-  if (bare) return content || null
+  if (bare) {
+    return (
+      <>
+        {content || null}
+        <AppearanceToggle />
+      </>
+    )
+  }
 
   return (
     <Container $isHome={isHome}>
+      {children}
       {content}
+      <AppearanceToggle />
     </Container>
   )
 }

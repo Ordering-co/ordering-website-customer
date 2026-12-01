@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render } from '@testing-library/react'
 import { ThemeProvider } from 'styled-components'
 import { buildAppTheme } from '~/utils/appTheme'
+import { themeColor } from '~/utils/themeColors'
 import { getThemeCss } from '~/utils/themeCss'
 import { themeBorderWidth, themeOpacity } from '~/utils/themeTokens'
 import { ComponentScope } from '~ui/src/styles/ComponentScope'
@@ -50,8 +51,8 @@ describe.each(['defaults', 'cafe', 'grill'])('Choice in %s', (id) => {
     const { base, variants } = getThemeCss(current, 'choice')
     const selected = variants.default.states.selected.border
     const width = (base.border !== 'none' ? base.border : selected).split(' ')[0]
-    // with a border of its own the resting look is it; without, the width is reserved, transparent
-    expect(row['--ui-choice-rest-border']).toBe(base.border !== 'none' ? base.border : `${width} solid transparent`)
+    // with a border of its own the resting look is it; without, the width is kept in the theme's line color (an option must be seen on a surface like its own)
+    expect(row['--ui-choice-rest-border']).toBe(base.border !== 'none' ? base.border : `${width} solid ${themeColor(current, 'border')}`)
     expect(row['--ui-choice-chosen-border']).toBe(`${width} ${selected.slice(selected.indexOf(' ') + 1)}`)
   })
 })
@@ -196,13 +197,13 @@ describe('Choice: what is drawn', () => {
     expect(vars(getByRole('radio'))['--ui-choice-height']).not.toBe(componentVars(defaults, 'choice', { size: 'sm' })['--ui-choice-height'])
   })
 
-  it('a theme with no border at all still reserves the thin one, transparent', () => {
+  it('a theme with no border at all still has the thin one: the line color at rest, transparent when chosen', () => {
     const none = themed({ choice: { base: { border: null }, variants: { default: { states: { selected: { border: null } } } } } })
     const { getByRole } = draw(<Single />, none)
     const row = vars(getByRole('radio', { name: 'Thin' }))
-    const reserved = `${themeBorderWidth(none, 'thin', { fixed: true })} solid transparent`
-    expect(row['--ui-choice-rest-border']).toBe(reserved)
-    expect(row['--ui-choice-chosen-border']).toBe(reserved)
+    const width = themeBorderWidth(none, 'thin', { fixed: true })
+    expect(row['--ui-choice-rest-border']).toBe(`${width} solid ${themeColor(none, 'border')}`)
+    expect(row['--ui-choice-chosen-border']).toBe(`${width} solid transparent`)
   })
 
   it('inside a group\'s scope it reads the group\'s choice, radio and checkbox', () => {

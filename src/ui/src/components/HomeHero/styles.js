@@ -2,19 +2,28 @@ import { HeroLocationButton } from '~ui/src/design-system/components/ButtonAppea
 import React from 'react'
 import styled, { css } from 'styled-components'
 import { themeLogoBoxCss } from '~ui/src/styles/Logo'
-import { themePart, themeSpace, headingText } from '~/utils/themeTokens'
+import { themeColor, withAlpha } from '~/utils/themeColors'
+import { themePart, themeSpace, headingText, themeText } from '~/utils/themeTokens'
 import { getThemeCss, getThemeMobileCss } from '~/utils/themeCss'
 import { sectionTitleTextCss } from '~ui/src/styles/SectionHeader'
-import { srOnlyCss } from '~ui/src/styles/Rules'
+import { srOnlyCss, MOBILE_FIELD_MIN_TEXT } from '~ui/src/styles/Rules'
 
 /* The props of the hero (components.home_hero.base) and their changes below
    MOBILE_WEB_MAX_WIDTH (platforms.mobile_web), as CSS (their view) */
 const heroBase = (theme) => getThemeCss(theme, 'home_hero').base
 const heroMobile = (theme) => getThemeMobileCss(theme, 'home_hero')?.base || {}
 
+// the size the field's text has on a phone, as CSS (platforms.mobile_web, else home_hero.base.field_text)
+const fieldTextSize = (theme) => ((heroMobile(theme).field_text || heroBase(theme).field_text).css.match(/font-size:\s*([^;]+);/) || [])[1] || MOBILE_FIELD_MIN_TEXT
+
 // start | center | end → the flex alignment
 const FLEX_ALIGN = { start: 'flex-start', center: 'center', end: 'flex-end' }
 const TEXT_ALIGN = { start: 'start', center: 'center', end: 'end' }
+
+// The photo's second veil: the theme's scrim color (tokens.color.overlay) from the top to the bottom, so the title
+// reads over any photo on top of the store's own veil (home_hero.base.overlay). Its strength, as an alpha.
+const SCRIM_TOP = 0.45
+const SCRIM_BOTTOM = 0.6
 
 /**
  * The title's text-shadow (home_hero.base.title_shadow, a shadow
@@ -27,44 +36,60 @@ export const heroTitleShadow = (theme) => {
   return `text-shadow: ${x} ${y} ${blur} ${color.join(' ')};`
 }
 
+/*
+ * The banner: the photo (images.home_hero, the phone's images.home_hero_mobile) edge to edge under two veils, the
+ * content centered in it. Its height is the theme's (min_height, or the screen's with fullscreen); without a photo
+ * the banner is a band of the theme's primary color.
+ */
 export const HeroContainerStyled = styled.div`
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  height: fit-content;
+  overflow: hidden;
   /* its minimum height (home_hero.base.min_height) */
   min-height: ${({ theme }) => heroBase(theme).min_height};
-  position:relative;
-  ${({ mb }) => mb && css`
-    margin-bottom: ${mb};
-  `}
-
+  background-color: ${({ theme }) => themeColor(theme, 'primary')};
 
   ${({ bgimage }) => bgimage && css`
-    background-repeat: no-repeat, repeat;
+    background-repeat: no-repeat;
     background-size: cover;
-    object-fit: cover;
-    background-position: center;
+    background-position: center 40%;
   `}
 
   @media (min-width: 567px) {
-    height: calc(100vh - var(--header-height, ${({ theme }) => getThemeCss(theme, 'header').base.height}));
-    height: calc(100dvh - var(--header-height, ${({ theme }) => getThemeCss(theme, 'header').base.height})); /* dvh = visible viewport under mobile URL bars (vh fallback above) */
-    ${({ isFullScreen }) => !isFullScreen && css`
-      height: calc(60vh - var(--header-height, ${({ theme }) => getThemeCss(theme, 'header').base.height}));
-      height: calc(60dvh - var(--header-height, ${({ theme }) => getThemeCss(theme, 'header').base.height}));
+    ${({ isFullScreen, theme }) => isFullScreen && css`
+      height: calc(100vh - var(--header-height, ${getThemeCss(theme, 'header').base.height}));
+      height: calc(100dvh - var(--header-height, ${getThemeCss(theme, 'header').base.height})); /* dvh = visible viewport under mobile URL bars (vh fallback above) */
     `}
-    margin-bottom: 0;
   }
 
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: ${({ theme }) => heroBase(theme).overlay};
-    z-index: 1;
-  }
+  /* the store's veil, then the scrim: only over a photo */
+  ${({ bgimage }) => bgimage && css`
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    &::before {
+      background-color: ${({ theme }) => heroBase(theme).overlay};
+    }
+
+    &::after {
+      background: linear-gradient(
+        to bottom,
+        ${({ theme }) => withAlpha(themeColor(theme, 'overlay'), SCRIM_TOP)},
+        ${({ theme }) => withAlpha(themeColor(theme, 'overlay'), SCRIM_BOTTOM)}
+      );
+    }
+  `}
 
   & > * {
     position: relative;
@@ -73,7 +98,7 @@ export const HeroContainerStyled = styled.div`
 `
 
 export const HeroContainer = (props) => {
-  const style = { backgroundImage: `url("${props.bgimage}")` }
+  const style = props.bgimage ? { backgroundImage: `url("${props.bgimage}")` } : undefined
 
   return (
     <HeroContainerStyled {...props} style={style}>
@@ -83,29 +108,37 @@ export const HeroContainer = (props) => {
 }
 
 export const ContentWrapper = styled.div`
-    display: flex;
-    flex-direction: column;
-    justify-content: space-around;
-    min-height: 100%;
-    /* its sides (home_hero.base.padding_x) at every width */
-    padding: 0 ${({ theme }) => heroBase(theme).padding_x};
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: inherit;
+  /* its sides (home_hero.base.padding_x) at every width; the vertical room is the theme's */
+  padding: ${({ theme }) => themeSpace(theme, 'xxl')} ${({ theme }) => heroBase(theme).padding_x};
 
-    input {
-      width: 90%;
-      margin-bottom: ${props => themeSpace(props.theme, 'lg')};
-    }
+  @media (min-width: 576px) {
+    padding-block: ${({ theme }) => themeSpace(theme, 'xxxl')};
+  }
+`
 
-    @media (min-width: 576px) {
-      justify-content: center;
-      input {
-        width: 97%;
-      }
-    }
+/* The block of the hero's content, centered in the banner: as wide as the field may be (home_hero.base.field_max_width) */
+export const HeroContent = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => themeSpace(theme, 'lg')};
+  width: 100%;
+  max-width: ${({ theme }) => heroBase(theme).field_max_width};
+  margin-inline: auto;
+  /* its rows along the title's side (home_hero.base.content_align) */
+  align-items: ${({ theme }) => FLEX_ALIGN[heroBase(theme).content_align]};
 `
 
 export const Title = styled.h1`
-  /* The hero stacks title, field and button one lg space apart */
-  margin: 0 0 ${props => themeSpace(props.theme, 'lg')} 0;
+  align-self: stretch;
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   ${props => headingText(props.theme, 'h1')}
   opacity: 1;
   ${props => themePart(props.theme, 'home_hero', { color: 'base.title_color', text: 'base.title' })}
@@ -120,18 +153,68 @@ export const Title = styled.h1`
       font-weight: ${heroBase(theme).highlight_weight};
     }
   `}
+  /* a band without a photo: the text over the primary fill is the theme's on_primary */
+  ${({ $band, theme }) => $band && css`
+    color: ${themeColor(theme, 'on_primary')};
+  `}
   /* the theme hides it (visibility home.hero.title): read, not seen */
   ${({ $srOnly }) => $srOnly && srOnlyCss}
 `
 
-const HeroFieldLane = styled.div`
-  width: 100%;
+/* Delivery / Pickup, over the photo: the switch is a capsule with its own surface */
+export const OrderTypeSlot = styled.div`
+  display: flex;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  /* the tabs paint no box of their own here (capsule): over the photo the inactive one would be text on the picture.
+     The slot is the field's card (home_hero.base.card_*), so both tabs read on the theme's surface */
+  padding: ${({ theme }) => themeSpace(theme, 'xs')};
+  ${({ theme }) => themePart(theme, 'home_hero', {
+    background: 'base.card_background',
+    'border-radius': 'base.card_radius',
+    'box-shadow': 'base.card_shadow'
+  })}
+`
+
+/* The field and its button: on a phone one under the other; from 768 px one bar, the field and the button joined in
+   the field's card (home_hero.base.card_*) */
+export const Bar = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => themeSpace(theme, 'md')};
+  align-self: stretch;
   min-width: 0;
 
-  @media (min-width: 1024px) {
-    /* a field width less the room beside its button */
-    width: calc(70% - ${props => themeSpace(props.theme, 'xl')});
-    max-width: ${props => heroBase(props.theme).field_max_width};
+  @media (min-width: 768px) {
+    flex-direction: row;
+    align-items: stretch;
+    /* the field and the button sit inside the card, one xs space from its edge and from each other: nothing is
+       clipped, so the focus ring of either shows whole */
+    gap: ${({ theme }) => themeSpace(theme, 'xs')};
+    padding: ${({ theme }) => themeSpace(theme, 'xs')};
+    ${({ theme }) => themePart(theme, 'home_hero', {
+      background: 'base.card_background',
+      'border-radius': 'base.card_radius',
+      'box-shadow': 'base.card_shadow'
+    })}
+  }
+`
+
+export const BarField = styled.div`
+  flex: 1;
+  min-width: 0;
+`
+
+/* The slot of the search Button in the bar: the field's width and its own on a phone; from 768px it takes its own
+   width, at least home_hero.base.search_min_width, and the Button fills it */
+export const SearchAction = styled.div`
+  display: flex;
+
+  @media (min-width: 768px) {
+    flex: 0 0 auto;
+    min-width: ${props => heroBase(props.theme).search_min_width};
   }
 `
 
@@ -140,34 +223,70 @@ export const HeroAddressLabel = styled.span`
   min-width: 0;
   position: relative;
   margin: 0;
-  /* the help or the address wraps (, B3): nothing in it is cut with an ellipsis */
+  /* the help or the address wraps (implementation notes, B3): nothing in it is cut with an ellipsis */
   overflow-wrap: anywhere;
   color: ${props => heroBase(props.theme).field_text_color};
   ${props => (heroMobile(props.theme).field_text || heroBase(props.theme).field_text).css}
+  /* a phone's field text is never under 16 px (iOS zooms below it) */
+  @media (max-width: 575px) {
+    font-size: max(${MOBILE_FIELD_MIN_TEXT}, ${props => fieldTextSize(props.theme)});
+  }
   @media (min-width: 576px) {
     ${props => heroBase(props.theme).field_text.css}
   }
 `
 
-export const WrapInput = ({ $withIcon, ...props }) => {
-  const button = <HeroLocationButton {...props} heroWide={$withIcon} />
-  return $withIcon ? <HeroFieldLane>{button}</HeroFieldLane> : button
-}
+// what the field says above the address: whose address it is (delivery or pickup)
+export const FieldCaption = styled.span`
+  display: block;
+  color: ${props => heroBase(props.theme).field_text_color};
+  opacity: 0.75;
+  ${({ theme }) => themeText(theme, 'caption')}
+`
 
-export const UseAccount = styled.div`
-  position: absolute;
-  left: 0;
-  width: 100%;
-  min-height: 30vh;
-  padding: 10vw;
-  box-sizing: border-box;
+export const FieldText = styled.span`
   display: flex;
+  flex: 1;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
+  min-width: 0;
+`
 
-  > *:last-child {
-    margin-top: ${props => themeSpace(props.theme, 'md')};
+export const FieldChange = styled.span`
+  flex-shrink: 0;
+  margin-inline-start: ${({ theme }) => themeSpace(theme, 'md')};
+  color: ${({ theme }) => themeColor(theme, 'primary_text')};
+  ${({ theme }) => themeText(theme, 'label')}
+`
+
+/* The field itself: the piece that paints the card (components.home_hero.card_*) */
+export const WrapInput = (props) => <HeroLocationButton {...props} heroWide />
+
+/* Saved addresses of a signed-in customer, under the bar: chips that wrap */
+export const SavedRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${({ theme }) => themeSpace(theme, 'sm')};
+  align-self: stretch;
+  justify-content: ${({ theme }) => FLEX_ALIGN[heroBase(theme).content_align]};
+  min-width: 0;
+`
+
+/* On a phone, "Do you have an account?" and its button in one row under the banner */
+export const AccountRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${({ theme }) => themeSpace(theme, 'md')};
+  box-sizing: border-box;
+  padding: ${({ theme }) => themeSpace(theme, 'md')} ${({ theme }) => heroBase(theme).padding_x};
+  background: ${({ theme }) => themeColor(theme, 'surface')};
+  color: ${({ theme }) => themeColor(theme, 'text')};
+
+  p {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    ${({ theme }) => themeText(theme, 'body')}
   }
 
   @media (min-width: 576px) {
@@ -185,7 +304,8 @@ export const SectionHeader = styled.h2`
 `
 
 export const LogoWrapper = styled.div`
-  margin: ${props => themeSpace(props.theme, 'xxxl')} auto;
+  margin: 0 auto ${props => themeSpace(props.theme, 'lg')};
+  align-self: stretch;
   display: flex;
   justify-content: center;
   img {
@@ -197,9 +317,6 @@ export const LogoWrapper = styled.div`
   @media (min-width: 576px) {
     margin: 0 0 ${props => themeSpace(props.theme, 'lg')};
     justify-content: ${({ theme }) => FLEX_ALIGN[heroBase(theme).title_align]};
-  }
-  @media (min-width: 768px) {
-    padding-left: ${props => themeSpace(props.theme, 'lg')};
   }
   /* the logo is never stretched (T6): up to header.base.screen_logo_height tall, as wide as
      the image within the hero */
@@ -228,43 +345,4 @@ export const LogoName = styled.span`
   overflow: hidden;
   overflow-wrap: anywhere;
   ${props => themePart(props.theme, 'home_hero', { color: 'base.title_color', text: 'base.title' })}
-`
-export const HeroContent = styled.div`
-  padding-left: 0;
-
-  @media (min-width: 768px) {
-    padding-left: ${props => themeSpace(props.theme, 'lg')};
-  }
-
-  .input-wrapper {
-    display: flex;
-    flex-direction: column;
-    gap: ${props => themeSpace(props.theme, 'lg')};
-
-    @media (min-width: 768px) {
-      flex-direction: row;
-      align-items: center;
-    }
-  }
-
-  /* the field and the button along the row
-     (home_hero.base.content_align) */
-  @media (min-width: 768px) {
-    .input-wrapper {
-      justify-content: ${({ theme }) => FLEX_ALIGN[heroBase(theme).content_align]};
-    }
-  }
-`
-
-// The slot of the search Button in the field's row: on the phone the field's width and its space below; from 768px it
-// takes its own width, at least home_hero.base.search_min_width, and the Button fills it
-export const SearchAction = styled.div`
-  display: flex;
-  margin-bottom: ${props => themeSpace(props.theme, 'lg')};
-
-  @media (min-width: 768px) {
-    flex: 0 0 auto;
-    min-width: ${props => heroBase(props.theme).search_min_width};
-    margin-bottom: 0;
-  }
 `

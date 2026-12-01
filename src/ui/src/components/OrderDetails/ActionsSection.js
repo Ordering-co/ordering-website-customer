@@ -16,7 +16,9 @@ export const ActionsSection = (props) => {
     readMessages,
     setUnreadAlert,
     showPhone,
-    showMessages
+    showMessages,
+    labeled,
+    bare
   } = props
 
   const [, t] = useLanguage()
@@ -41,18 +43,33 @@ export const ActionsSection = (props) => {
   const callPhone = () => window.open(`tel:${phoneNumber}`)
 
   // The icon-only actions (store, messages, phone) are icon buttons of the
-  // theme (neutral outline, md), labelled for assistive tech
-  const actionProps = { type: 'button', shape: 'icon', color: 'neutral', appearance: 'outline', size: 'md' }
+  // theme (neutral outline, md), labelled for assistive tech. `labeled`: the
+  // same actions with their name beside the icon (the order page's designs); in a row of equal columns a name that
+  // does not fit goes to a second line (`multiline`), never over the next button
+  const actionProps = labeled
+    ? { type: 'button', color: 'neutral', appearance: 'outline', size: 'md', layout: 'multiline' }
+    : { type: 'button', shape: 'icon', color: 'neutral', appearance: 'outline', size: 'md' }
+  const names = {
+    store: t('GO_TO_STORE', 'Go to store'),
+    messages: actionType === 'driver' ? t('ORDER_VIEW_MESSAGE_DRIVER', 'Message the driver') : t('ORDER_VIEW_MESSAGE_STORE', 'Message the store'),
+    phone: actionType === 'driver' ? t('CALL_DRIVER', 'Call driver') : t('ORDER_VIEW_CALL', 'Call')
+  }
+  const content = (icon, name) => labeled
+    ? <><Icon name={icon} aria-hidden='true' />{name}</>
+    : <Icon name={icon} aria-hidden='true' />
+  // `bare`: the actions are cells of the caller's row, not a block of their own
+  const Wrapper = bare ? React.Fragment : ActionsBlock
+  const label = (name) => labeled ? {} : { 'aria-label': name }
   return (
-    <ActionsBlock actionType={actionType}>
+    <Wrapper {...(bare ? {} : { actionType })}>
       {actionType === 'business' && (
         <OrderActionCell>
           <Button
             {...actionProps}
-            aria-label={t('GO_TO_STORE', 'Go to store')}
+            {...label(names.store)}
             onClick={openStore}
           >
-            <Icon name='store' aria-hidden='true' />
+            {content('store', names.store)}
           </Button>
         </OrderActionCell>
       )}
@@ -61,10 +78,10 @@ export const ActionsSection = (props) => {
           <Button
             {...actionProps}
             data-doc-control={`order-message-${actionType}`}
-            aria-label={t('MESSAGES', 'Messages')}
+            {...label(labeled ? names.messages : t('MESSAGES', 'Messages'))}
             onClick={openMessages}
           >
-            <Icon name='message' aria-hidden='true' />
+            {content('message', names.messages)}
           </Button>
         </OrderActionCell>
       )}
@@ -72,13 +89,13 @@ export const ActionsSection = (props) => {
         <OrderActionCell>
           <Button
             {...actionProps}
-            aria-label={actionType === 'driver' ? t('CALL_DRIVER', 'Call driver') : t('PHONE', 'Phone')}
+            {...label(actionType === 'driver' ? t('CALL_DRIVER', 'Call driver') : t('PHONE', 'Phone'))}
             onClick={callPhone}
           >
-            <Icon name='phone' aria-hidden='true' />
+            {content('phone', names.phone)}
           </Button>
         </OrderActionCell>
       )}
-    </ActionsBlock>
+    </Wrapper>
   )
 }

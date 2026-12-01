@@ -1,9 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { useFranchiseCart } from '~/contexts/FranchiseCartContext'
+import { useBrandMenuDetails } from '~ui/src/components/BusinessProductsListing/brandMenu'
+import { useHistory } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import { useTheme } from 'styled-components'
 import { themeVisible } from '~/utils/themeVisibility'
 import { themeValue } from '~/utils/themeTokens'
+import settings from '~/config'
+import { entityLogo } from '~/utils/siteBranding'
+import { isFranchise } from '~/utils/siteSettings'
+import { storeSelectorPath } from '~/utils/franchiseStore'
 
 import {
   BusinessActionsBar,
@@ -43,11 +50,15 @@ import { shape, generalUtilities } from '~ui/utils'
 import { isLight } from '@orderingco/ordering-theme-engine/colors'
 import { useWindowSize } from '~ui/hooks/useWindowSize'
 import { LoginForm } from '~ui/src/components/LoginForm'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
 import { ForgotPasswordForm } from '~ui/src/components/ForgotPasswordForm'
 
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { closedStatusLabel, isClosedNow } from '~/utils/businessTime'
+import { isPreorderAvailable } from '~/utils/preorder'
+import { isGuestCheckoutAllowed } from '~/utils/guestCheckout'
 import { BusinessStickyHeader } from '~ui/src/components/BusinessStickyHeader'
 
 const safeParseReservationEnabledValue = (raw) => {
@@ -82,6 +93,10 @@ const toMinutes = (time) => {
   return (parseInt(hour, 10) * 60) + parseInt(minute, 10)
 }
 
+// The mark `volver` carries when the login was asked to reserve: the access page leaves this page, so the ref that
+// remembers the intent is lost; on the way back (a session) the mark opens the panel and is taken out of the URL
+export const RESERVE_PARAM = 'reservar'
+
 export const BusinessInfoComponent = (props) => {
   const {
     loading,
@@ -114,17 +129,25 @@ export const BusinessInfoComponent = (props) => {
   } = props
 
   const theme = useTheme()
+  const { usesPage, openAuth } = useAuthEntry()
+  // outside a router (isolated widgets) it is undefined, where `useLocation` would throw
+  const history = useHistory()
   // the business actions are the header's action slot
-  // (business_header.slots.action: md secondary by default, of the search's size)
-  const actionProps = slotButtonOptions(theme, 'business_header', 'action', { size: 'md', color: 'secondary' })
+  // (business_header.slots.action: md tonal neutral by default, of the search's size)
+  const actionProps = slotButtonOptions(theme, 'business_header', 'action', { size: 'md', color: 'neutral', appearance: 'tonal' })
   const actionSize = actionProps.size
   const [orderState] = useOrder()
-  const [{ auth }, { login }] = useSession()
+  const [{ auth, user, loading: sessionLoading }, { login }] = useSession()
   const [ordering] = useApi()
   const [, { showToast }] = useToast()
   const [{ parsePrice, parseDistance, optimizeImage, is12Hours }] = useUtils()
   const [{ configs }] = useConfig()
   const [, t] = useLanguage()
+  const brandMenu = useBrandMenuDetails()
+  const businessName = brandMenu?.name || business?.name
+  const { requestCart } = useFranchiseCart()
+  const switchStoreLabel = brandMenu ? t('FRANCHISE_MENU_CHOOSE_STORE', 'Choose a store') : t('CHANGE_STORE', 'Change store')
+  const brandPriceNote = brandMenu && t('STORE_SELECTOR_SUBTITLE', 'Menu and prices are specific to each location.')
   const windowSize = useWindowSize()
   const { convertHoursToMinutes, getTypes } = generalUtilities()
   const [openReservations, setOpenReservations] = useState(false)
@@ -132,21 +155,21 @@ export const BusinessInfoComponent = (props) => {
 
   // the parts of the header the theme hides (visibility business.header.*)
   const hideHeaderPart = (part) => !themeVisible(theme, `business.header.${part}`)
-  const hideTime = hideHeaderPart('time')
-  const hideReviews = hideHeaderPart('reviews')
+  const hideTime = !!brandMenu || hideHeaderPart('time')
+  const hideReviews = !!brandMenu || hideHeaderPart('reviews')
   // the distance to the store, off by default (visibility business.header.distance)
-  const hideDistance = hideHeaderPart('distance')
-  const hideCity = hideHeaderPart('city')
+  const hideDistance = !!brandMenu || hideHeaderPart('distance')
+  const hideCity = !!brandMenu || hideHeaderPart('city')
   const hideLogo = hideHeaderPart('logo')
   const hideFavorite = hideHeaderPart('favorite')
   const hideSocial = hideHeaderPart('social')
-  const hideAddress = hideHeaderPart('address')
+  const hideAddress = !!brandMenu || hideHeaderPart('address')
   const hideDescription = hideHeaderPart('description')
-  const hideInfo = hideHeaderPart('info')
+  const hideInfo = !!brandMenu || hideHeaderPart('info')
   // the closed notice under the name (visibility business.header.closed),
   // with or without a cover
-  const showClosed = !loading && !business?.open && !hideHeaderPart('closed')
-  const hideFee = hideHeaderPart('fee')
+  const showClosed = !brandMenu && !loading && !business?.open && !hideHeaderPart('closed')
+  const hideFee = !!brandMenu || hideHeaderPart('fee')
   // the product search button and the sort select (SearchComponent paints
   // neither, and so nothing, when the theme hides both)
   const hideSearchButton = hideHeaderPart('search')
@@ -154,24 +177,36 @@ export const BusinessInfoComponent = (props) => {
   // business.header.logo: one key, hidden on phones by default (its
   // platforms.mobile_web value, applied by the theme below 576px)
   const showLogo = !hideLogo
+  const storeLogo = entityLogo(theme, business)
   // the store's ribbon beside its name, off by default (visibility
   // business.header.ribbon)
   const hideBusinessRibbon = hideHeaderPart('ribbon')
   // the Preorder / "Change schedule" action (visibility business.header.preorder)
-  const hidePreorder = hideHeaderPart('preorder')
-  const isPreOrderSetting = configs?.preorder_status_enabled?.value === '1'
+  const hidePreorder = !!brandMenu || hideHeaderPart('preorder')
+  const isPreOrderSetting = isPreorderAvailable({ configs, orderType: orderState?.options?.type })
   const singleBusinessRedirect = window.localStorage.getItem('single_business')
   const businessReservationEnabledConfig = business?.configs?.find(config => config?.key === 'reservation_enabled')
   const reservationEnabledValue = businessReservationEnabledConfig
     ? safeParseReservationEnabledValue(businessReservationEnabledConfig?.value ?? '{}')
     : safeParseReservationEnabledValue(configs?.reservation_enabled?.value ?? '{}')
 
-  const showReservationCta = !loading &&
+  const showReservationCta = !brandMenu && !loading &&
     orderState?.options?.type === 9 &&
     categoryState?.products?.length !== 0 &&
     reservationEnabledValue === 1
 
   const handleChangeStoreRedirect = () => {
+    if (brandMenu) {
+      if (requestCart()) return
+      const [pathname, query] = storeSelectorPath(theme, settings).split('?')
+      const params = new URLSearchParams(history?.location.search)
+      params.delete('category')
+      params.delete('product')
+      new URLSearchParams(query).forEach((value, key) => params.set(key, value))
+      return history?.push({ pathname, search: params.toString() })
+    }
+    // a franchise's site : back to the store selector, which never skips itself on this visit
+    if (isFranchise(theme, settings)) return history?.push(storeSelectorPath(theme, settings))
     window.localStorage.setItem('change_store_redirect', 'true')
     window.localStorage.removeItem('single_business')
     handleSearchRedirect?.()
@@ -181,12 +216,37 @@ export const BusinessInfoComponent = (props) => {
     if (auth) {
       handleFavoriteBusiness && handleFavoriteBusiness(!business?.favorite)
     } else {
+      if (openAuth('login')) return
       setModalState({ isOpen: true, page: 'login' })
     }
   }
 
-  const handleClickReservation = async () => {
-    if (!auth) {
+  // a reservation is one more guest order type (9): the owner decides from the
+  // dashboard whether a guest, with or without a session, can book. Without
+  // that permission the visitor must log in or sign up, and no guest is created.
+  const reservationNeedsAccount = (!auth || !!user?.guest_id) && !isGuestCheckoutAllowed(configs, 9)
+
+  // the one way in to the reservation panel (the button and the auto-open);
+  // only the button creates the guest the panel needs
+  const startReservation = async ({ createGuest }) => {
+    if (reservationNeedsAccount) {
+      if (usesPage) {
+        // the access page takes the visitor away, and coming back (Back included) must not send them there again:
+        // only the button goes; the intent travels in `volver`
+        if (createGuest) {
+          const where = history?.location ?? window.location
+          const params = new URLSearchParams(where.search)
+          params.set(RESERVE_PARAM, '1')
+          openAuth('login', { volver: `${where.pathname}?${params.toString()}${where.hash || ''}` })
+        }
+        return
+      }
+      // remember what the visitor came to do: a login that works opens the panel
+      reservationIntent.current = true
+      setModalState({ isOpen: true, page: 'login' })
+      return
+    }
+    if (createGuest && !auth) {
       try {
         const guestToken = nanoid()
         const { content: { error, result } } = await ordering.users().save({ guest_token: guestToken })
@@ -203,21 +263,41 @@ export const BusinessInfoComponent = (props) => {
     setOpenReservations(true)
   }
 
+  const handleClickReservation = () => startReservation({ createGuest: true })
+
   const hasAutoOpenedReservation = useRef(false)
+  // set when the login was opened to reserve; any way of closing the auth modal without a login clears it
+  const reservationIntent = useRef(false)
 
   useEffect(() => {
-    if (hasAutoOpenedReservation.current || !showReservationCta) return
+    // the session decides who the visitor is: wait for it
+    if (hasAutoOpenedReservation.current || !showReservationCta || sessionLoading) return
     hasAutoOpenedReservation.current = true
-    setOpenReservations(true)
-  }, [showReservationCta])
+    startReservation({ createGuest: false })
+  }, [showReservationCta, sessionLoading])
+
+  // back from the access page with the mark: open the panel when there is a session to reserve with, and take the mark out
+  const search = history?.location?.search ?? ''
+  const reserveMark = new URLSearchParams(search).get(RESERVE_PARAM) === '1'
+  useEffect(() => {
+    if (!reserveMark || sessionLoading) return
+    const params = new URLSearchParams(search)
+    params.delete(RESERVE_PARAM)
+    const rest = params.toString()
+    history?.replace({ pathname: history.location.pathname, search: rest ? `?${rest}` : '', hash: history.location.hash })
+    if (auth && !reservationNeedsAccount) setOpenReservations(true)
+  }, [reserveMark, sessionLoading])
 
   const closeAuthModal = () => {
+    reservationIntent.current = false
     setModalState({ isOpen: false, page: null })
   }
 
   const handleSuccessLogin = (user) => {
     if (user) {
+      const wantsToReserve = reservationIntent.current
       closeAuthModal()
+      if (wantsToReserve) setOpenReservations(true)
     }
   }
 
@@ -231,6 +311,12 @@ export const BusinessInfoComponent = (props) => {
       user,
       token: user?.session?.access_token
     })
+    // a sign up that started in Reservations ends in the panel; one that gave
+    // no session (it waits for a verification) has nothing to reserve with yet
+    if (reservationIntent.current && user?.session?.access_token) {
+      closeAuthModal()
+      setOpenReservations(true)
+    }
   }
 
   const searchComponentProps = {
@@ -279,12 +365,12 @@ export const BusinessInfoComponent = (props) => {
         <HeaderActionCell>
           <Button
             {...actionProps}
-            aria-label={t('CHANGE_STORE', 'Change store')}
+            aria-label={switchStoreLabel}
             onClick={handleChangeStoreRedirect}
           >
             {/* the base Icon: decorative (the button is named), sized by the theme's level */}
             <Icon name='arrowLeftRight' size='md' />
-            {t('CHANGE_STORE', 'Change store')}
+            {switchStoreLabel}
           </Button>
         </HeaderActionCell>
       )}
@@ -352,10 +438,9 @@ export const BusinessInfoComponent = (props) => {
       </DialogOverlay>
       {modalState.isOpen && (
         <DialogOverlay
-          legacyMaxWidth
           open={modalState.isOpen}
           onClose={() => closeAuthModal()}
-          width='50%'
+          width={AUTH_WINDOW_WIDTH}
         >
           {modalState.page === 'login' && (
             <LoginForm
@@ -422,6 +507,7 @@ export const BusinessInfoComponent = (props) => {
           variant={variant}
           onCover={onCover}
           loading={loading}
+          name={businessName}
           business={business}
           brand={brand}
           onBack={onBackToList}
@@ -431,29 +517,33 @@ export const BusinessInfoComponent = (props) => {
               onClick={() => handleChangeFavorite(!business?.favorite)}
             />
           )}
-          status={isClosedNow(business, orderState?.options?.moment) ? (hideHeaderPart('closed') ? null : 'closed') : 'open'}
-          statusLabel={variant === 'cover' && closedStatusLabel(business, t, { is12Hours })}
+          status={brandMenu ? null : (isClosedNow(business, orderState?.options?.moment) ? (hideHeaderPart('closed') ? null : 'closed') : 'open')}
+          statusLabel={!brandMenu && variant === 'cover' && closedStatusLabel(business, t, { is12Hours })}
           address={variant === 'cover' && !hideAddress && business?.address}
           orderTypeLabel={variant !== 'cover' && ORDER_TYPE_LABELS[orderState?.options?.type] && t(...ORDER_TYPE_LABELS[orderState.options.type])}
+          priceNote={brandPriceNote}
+          rating={!hideReviews && business?.reviews?.total > 0 && (
+            // the store's rating, in a line beside its name: it opens the reviews (the block of reviews over the menu is this)
+            <Button appearance={onCover ? 'plain' : 'link'} size='md' data-doc-control='business-reviews' onClick={() => setIsBusinessReviews(true)} aria-label={`${t('REVIEWS', 'Reviews')}: ${business?.reviews?.total}`}>
+              <Icon name='starFilled' />
+              {business?.reviews?.total}
+              {business?.reviews?.reviews_count > 0 && ` · ${business.reviews.reviews_count > 250 ? `${t('250_PLUS', '250+')}` : business.reviews.reviews_count} ${t('RATINGS', 'Ratings').toLowerCase()}`}
+            </Button>
+          )}
           info={!hideInfo && (
-            <Button appearance={onCover ? 'plain' : 'link'} size='sm' data-doc-control='business-information' onClick={() => setOpenBusinessInformation(true)}>
+            <Button appearance={onCover ? 'plain' : 'link'} size='md' data-doc-control='business-information' onClick={() => setOpenBusinessInformation(true)}>
               {t('INFO', 'Info')}
             </Button>
           )}
-          actions={!loading && (
-            (!hideReviews && business?.reviews?.total > 0) || showStoreSwitcher || showReservationCta
-          ) && (
+          actions={loading
+            // the row of actions keeps its place while the store loads (the reviews button is the one most stores have)
+            ? <Button {...actionProps} appearance='ghost' color='neutral' aria-hidden='true' tabIndex={-1}><Skeleton width='3em' /></Button>
+            : (showStoreSwitcher || showReservationCta) && (
             <>
-              {!hideReviews && business?.reviews?.total > 0 && (
-                <Button {...actionProps} data-doc-control='business-reviews' onClick={() => setIsBusinessReviews(true)} aria-label={`${t('REVIEWS', 'Reviews')}: ${business?.reviews?.total}`}>
-                  <Icon name='starFilled' />
-                  {business?.reviews?.total}
-                </Button>
-              )}
               {showStoreSwitcher && (
-                <Button {...actionProps} aria-label={t('CHANGE_STORE', 'Change store')} onClick={handleChangeStoreRedirect}>
+                <Button {...actionProps} aria-label={switchStoreLabel} onClick={handleChangeStoreRedirect}>
                   <Icon name='arrowLeftRight' size='md' />
-                  {t('CHANGE_STORE', 'Change store')}
+                  {switchStoreLabel}
                 </Button>
               )}
               {showReservationCta && (
@@ -463,7 +553,7 @@ export const BusinessInfoComponent = (props) => {
                 </Button>
               )}
             </>
-          )}
+              )}
           closedCard={closedCard}
         />
         {modals}
@@ -475,24 +565,24 @@ export const BusinessInfoComponent = (props) => {
     <BusinessInfoContainer isFlexEnd={windowSize.width >= 768} $hideHeaderBanner={hideHeaderBanner}>
       <BusinessInfoContent>
         <BusinessInfo className='info'>
-          {showLogo && business?.logo && (
+          {showLogo && storeLogo.src && (
             <BusinessContent>
               <WrapperBusinessLogo>
                 {!loading && (
-                  <BusinessLogo bgimage={optimizeImage(business?.logo, 'h_200,c_limit')} />
+                  <BusinessLogo bgimage={optimizeImage(storeLogo.src, 'h_200,c_limit')} data-logo-plate={storeLogo.plate || undefined} />
                 )}
               </WrapperBusinessLogo>
             </BusinessContent>
           )}
           <BusinessInfoItem isInfoShrunken={isInfoShrunken}>
             {!loading && (
-              <BusinessStickyHeader name={business?.name} onBack={onBackToList} brand={brand} />
+              <BusinessStickyHeader name={businessName} onBack={onBackToList} brand={brand} />
             )}
             {!loading
               ? (
                 <TitleWrapper isCustomLayout={isCustomLayout} disableLeftSpace={singleBusinessRedirect}>
                   <div className='title-wrapper-left'>
-                    <h1 className='bold' id='business_name' title={business?.name}>{business?.name}</h1>
+                    <h1 className='bold' id='business_name' title={businessName}>{businessName}</h1>
                     {!hideFavorite && (
                       <StoreFavoriteButton
                         pressed={!!business?.favorite}
@@ -505,6 +595,7 @@ export const BusinessInfoComponent = (props) => {
               : (
                 <Skeleton width={isCustomerMode ? 100 : 150} height={isCustomerMode ? 35 : 'auto'} />
                 )}
+            {!loading && brandPriceNote && <div><span className='description'>{brandPriceNote}</span></div>}
             {showClosed && <p className='closed'>{closedStatusLabel(business, t, { is12Hours, showTimezone: true })}</p>}
             {!loading && !hideSocial && (
               <SocialList>

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { captureSection, disableMotion, waitForDocumentationReady } from '../lib/capture.js'
 import { installFixtureGlobals, loadFixture } from '../lib/fixtures.js'
 import { loadManifest } from '../lib/manifest.js'
-import { assertFixtureRequests, assertNoUnknownRequests, assertWebSocketIsolation, createRequestLog, installNetworkGuard, waitForRequestQuiescence } from '../lib/network.js'
+import { assertFixtureRequests, assertNoUnknownRequests, assertWebSocketIsolation, createRequestLog, installNetworkGuard, waitForRequestQuiescence, isAppCancelled } from '../lib/network.js'
 
 const manifest = await loadManifest('global-states.manifest')
 const clone = value => JSON.parse(JSON.stringify(value))
@@ -90,7 +90,7 @@ const fixtureFor = async capture => {
   fixture.runtimeConfig.isCancellation = isOutOfService(capture)
   fixture.runtimeConfig.cookie_consent_enabled = false
   fixture.firstLoad.configs.cookie_consent_enabled.value = isConsent(capture) ? '1' : '0'
-  languages.assert = { count: isOutOfService(capture) ? 0 : 1 }
+  languages.assert = isOutOfService(capture) ? { count: 0 } : { minCount: 1, maxCount: 4 }
   homeContent.assert = { count: normalHome ? 2 : 0 }
   pageIndex.assert = { count: 0 }
   banner.assert = { count: normalHome ? 1 : 0 }
@@ -138,6 +138,7 @@ const setup = async (page, capture, { trailingAction, themeValues } = {}) => {
   page.on('frameattached', () => { browserEvents.frames += 1 })
   page.on('pageerror', error => browserEvents.pageErrors.push(error.message))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const url = new URL(request.url())
     // Chromium can cancel the desktop image when the mobile picture source takes over.
     if (capture.project === 'mobile-chromium' && url.origin === APP_ORIGIN &&

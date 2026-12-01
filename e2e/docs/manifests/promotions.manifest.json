@@ -15,21 +15,21 @@
       "project": "desktop-chromium",
       "selector": "[data-doc-section='promotions']",
       "file": "website-promotions-desktop.png",
-      "alt": "Desktop promotions page with synthetic active offers"
+      "alt": "Desktop promotions page with synthetic active offers as coupons, filter chips and the chosen offer's panel"
     },
     {
       "id": "promotions-details-desktop",
       "project": "desktop-chromium",
-      "selector": "[data-doc-section='promotion-details-dialog']",
+      "selector": "[data-doc-section='promotion-details']",
       "file": "website-promotions-details-desktop.png",
-      "alt": "Promotion details with coupon terms and available businesses"
+      "alt": "Promotion details with the offer's value, code, conditions and the businesses where it works"
     },
     {
       "id": "promotions-results-mobile",
       "project": "mobile-chromium",
       "selector": "[data-doc-section='promotions']",
       "file": "website-promotions-mobile.png",
-      "alt": "Mobile promotions page with synthetic active offers"
+      "alt": "Mobile promotions page with synthetic active offers as coupons"
     },
     {
       "id": "promotions-search-empty-desktop",

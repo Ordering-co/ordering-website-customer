@@ -6,6 +6,8 @@
  *  3. Any supportedLocale is missing or empty for a catalog key
  *     (except runtime_variable_fallback keys: no static EN to translate)
  *  4. A catalog value differs from the protected glossary (i18n/glossary.json)
+ *  5. A t(<not a literal>) call that is not listed in i18n/dynamic-t-calls.json :
+ *     its key is invisible to the catalog, and an API name passed that way shows as a raw key.
  *
  * Orphan keys (in catalog but not in code) are reported as warnings only —
  * they are intentionally kept (no DB delete in this project).
@@ -13,7 +15,7 @@
 'use strict'
 
 const fs = require('fs')
-const { scanKeys } = require('./scanKeys.cjs')
+const { scanKeys, checkNonLiteralTCalls } = require('./scanKeys.cjs')
 const { loadConfig } = require('./loadConfig.cjs')
 const { isRuntimeVariableRow } = require('./isRuntimeVariable.cjs')
 const { printTranslateKeysHint } = require('./translateKeysHint.cjs')
@@ -30,7 +32,7 @@ if (!fs.existsSync(catalogPath)) {
 }
 
 const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'))
-const { rows } = scanKeys()
+const { rows, nonLiteral } = scanKeys()
 
 const codeByKey = new Map(rows.map(r => [r.key, r]))
 const errors = []
@@ -86,6 +88,15 @@ for (const [key, byLocale] of Object.entries(glossary)) {
       )
     }
   }
+}
+
+// API names go through labelFromApi; any other t(<not a literal>) needs a reason here.
+const dynamicPath = 'i18n/dynamic-t-calls.json'
+const dynamicAllowed = fs.existsSync(dynamicPath) ? JSON.parse(fs.readFileSync(dynamicPath, 'utf8')) : {}
+errors.push(...checkNonLiteralTCalls(nonLiteral, dynamicAllowed))
+for (const [file, entry] of Object.entries(dynamicAllowed)) {
+  const found = nonLiteral.filter(c => c.file === file).length
+  if (found < entry.count) warnings.push(`dynamic-t-calls.json lists ${entry.count} for ${file} but ${found} remain: lower its count`)
 }
 
 for (const key of Object.keys(catalog)) {

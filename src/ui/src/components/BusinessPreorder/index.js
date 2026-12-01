@@ -39,7 +39,9 @@ import { Icon } from '~ui/src/design-system/components/Icon'
 import { ModalHeading, ModalTitleContext } from '~ui/src/components/Overlay/ModalHeading'
 import { modalSectionLevel } from '~ui/src/components/Overlay/titleLevel'
 import { businessLogoPlaceholder } from '~/utils/themeTokens'
+import { entityLogoOr } from '~/utils/siteBranding'
 import { themeVisible } from '~/utils/themeVisibility'
+import { isCateringOrderType, isPreorderAvailable } from '~/utils/preorder'
 
 const BusinessPreorderUI = (props) => {
   const {
@@ -67,6 +69,7 @@ const BusinessPreorderUI = (props) => {
   const { pathname } = useLocation()
   const [{ optimizeImage, is12Hours }] = useUtils()
   const theme = useTheme()
+  const storeLogo = entityLogoOr(theme, business, businessLogoPlaceholder(theme))
   // "Order time" is a section of the modal (its title in the
   // modal's row) or of the preorder (under its h2)
   const inModal = !!useContext(ModalTitleContext)
@@ -81,7 +84,15 @@ const BusinessPreorderUI = (props) => {
   const [timeList, setTimeList] = useState([])
   const [isEnabled, setIsEnabled] = useState(false)
 
-  const isPreOrderSetting = configs?.preorder_status_enabled?.value === '1'
+  // one rule for every preorder surface : catering (the prop or
+  // the order type) and professionals always schedule; the rest follow the
+  // preorder_status_enabled setting
+  const isCateringPreorder = !!cateringPreorder || isCateringOrderType(orderState?.options?.type)
+  const canPreorder = isPreorderAvailable({
+    configs,
+    orderType: orderState?.options?.type,
+    isProfessional: !!isProfessional
+  }) || isCateringPreorder
   // the store's logo and name under the title, off by default (visibility
   // business.preorder.logo)
   const hideBusinessNameLogo = !themeVisible(theme, 'business.preorder.logo')
@@ -241,13 +252,13 @@ const BusinessPreorderUI = (props) => {
       {!isProfessional && <ModalHeading as={Title}>{t('PREORDER', 'Preorder')}</ModalHeading>}
       {!hideBusinessNameLogo && !isProfessional && (
         <LogoWrapper>
-          {(business?.logo || businessLogoPlaceholder(theme)) && (
-            <BusinessLogo bgimage={optimizeImage(business?.logo || businessLogoPlaceholder(theme), 'h_200,c_limit')} />
+          {storeLogo.src && (
+            <BusinessLogo bgimage={optimizeImage(storeLogo.src, 'h_200,c_limit')} plate={storeLogo.plate} />
           )}
           <p>{business?.name}</p>
         </LogoWrapper>
       )}
-      {!isProfessional && isPreOrderSetting && !cateringPreorder && (
+      {!isProfessional && canPreorder && !isCateringPreorder && (
         <PreorderTypeWrapper data-doc-section='business-preorder-type'>
           <SelectWrapper>
             <Select
@@ -269,7 +280,7 @@ const BusinessPreorderUI = (props) => {
           setMenu={setMenu}
         />
       )}
-      {(isPreOrderSetting || isProfessional) && (
+      {canPreorder && (
         <>
           <Divider />
           <OrderTimeWrapper>
@@ -304,7 +315,7 @@ const BusinessPreorderUI = (props) => {
           </OrderTimeWrapper>
         </>
       )}
-      {!isPreOrderSetting && !isProfessional && (
+      {!canPreorder && (
         <ClosedBusinessMsg>{t('ERROR_ADD_PRODUCT_BUSINESS_CLOSED', 'The business is closed at the moment')}</ClosedBusinessMsg>
       )}
       {showButton && dateSelected && timeSelected && (

@@ -68,6 +68,14 @@ describe('HelmetTags', () => {
     expect(ogDescriptionMeta()?.getAttribute('content')).toBe('Test description')
   })
 
+  it('a full title is the page\'s title as it is, without the site\'s name before it ', async () => {
+    const { unmount } = renderWithProviders(<HelmetTags page='pages' helmetMetaTags={{ title: 'Kitchen | Luna' }} />, { theme })
+    await waitFor(() => expect(document.title).toBe('Test Marketplace - Kitchen | Luna'))
+    unmount()
+    renderWithProviders(<HelmetTags page='pages' fullTitle helmetMetaTags={{ title: 'Kitchen | Luna' }} />, { theme })
+    await waitFor(() => expect(document.title).toBe('Kitchen | Luna'))
+  })
+
   it('emits no placeholder keywords, canonical nor vendor credit', async () => {
     renderWithProviders(
       <HelmetTags page='home' />,

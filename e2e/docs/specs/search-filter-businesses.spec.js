@@ -100,11 +100,32 @@ const typeSearchTerm = async (page, requestLog, term) => {
   await input.press('ControlOrMeta+A')
   const previousCount = searchRequests(requestLog).filter((request) => searchUrl(request).searchParams.get('term') === term.toLowerCase()).length
   await input.pressSequentially(term, { delay: 25 })
-  return waitForSearchRequest(
+  const request = await waitForSearchRequest(
     requestLog,
     (request) => searchUrl(request).searchParams.get('term') === term.toLowerCase(),
     previousCount
   )
+  // the suggestions hang over the results until they are closed
+  await input.press('Escape')
+  return request
+}
+
+// The default design (`dishes`) keeps the filters in a column from the wide cut and in one sheet, opened by the Filters
+// button, on a phone. Returns where the filters are.
+const openFilters = async (page) => {
+  const column = page.locator("[data-doc-section='business-search-filters']")
+  if (await column.isVisible()) return column
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  const dialog = page.locator("[data-doc-section='business-search-filter-dialog']")
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+// forgets the filters: the sheet's Reset, or the page's Clear filters beside the column
+const resetFilters = async (page, filters) => {
+  const reset = filters.getByRole('button', { name: 'Reset', exact: true })
+  if (await reset.count()) await reset.click()
+  else await page.getByRole('button', { name: 'Clear filters' }).click()
 }
 
 const installNavigationProbe = async (page) => {
@@ -125,10 +146,9 @@ const prepareCapture = async ({ page, capture, requestLog }) => {
   if (capture.id === 'business-search-price-filter-desktop') {
     await waitForResults(page)
     const previousCount = searchRequests(requestLog).length
-    await page.locator("[data-doc-control='business-filter-price-range']").click()
-    const dialog = page.locator("[data-doc-section='business-search-filter-dialog']")
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole('button', { name: '$$', exact: true }).click()
+    // the column of filters of the default design (a wide screen shows it beside the results)
+    const filters = await openFilters(page)
+    await filters.getByRole('button', { name: '$$', exact: true }).click()
     const request = await waitForSearchRequest(
       requestLog,
       (entry) => searchUrl(entry).searchParams.get('price_level') === '2',
@@ -141,11 +161,10 @@ const prepareCapture = async ({ page, capture, requestLog }) => {
 
   if (capture.id === 'business-search-category-filter-mobile') {
     await waitForResults(page)
-    await page.locator("[data-doc-control='business-filter-categories']").click()
-    const dialog = page.locator("[data-doc-section='business-search-filter-dialog']")
-    await expect(dialog).toBeVisible()
+    // a phone has one sheet with every filter, opened by the Filters button
+    const dialog = await openFilters(page)
     await expect.poll(() => matchingRequests(requestLog, 'GET', businessTypesPattern).length).toBe(1)
-    await dialog.getByRole('button', { name: 'Restaurant', exact: true }).click()
+    await dialog.getByRole('checkbox', { name: 'Restaurant', exact: true }).click()
     const request = await waitForSearchRequest(
       requestLog,
       (entry) => searchUrl(entry).searchParams.get('business_types') === '[8601]',
@@ -155,20 +174,13 @@ const prepareCapture = async ({ page, capture, requestLog }) => {
     return
   }
 
-  if (capture.id.includes('product')) {
+  if (capture.id.includes('product') || capture.id.includes('store')) {
     const request = await typeSearchTerm(page, requestLog, 'Synthetic')
     verifyTermSearchQuery(request, 'synthetic')
-    await expect(root.getByText('Synthetic Market Bowl')).toBeVisible()
-    await expect(root.getByText('Fixture Sold-out Salad')).toBeVisible()
-    if (capture.id.includes('dialog')) {
-      const storageBefore = await page.evaluate(() => JSON.stringify({ ...window.localStorage }))
-      await root.getByText('Synthetic Market Bowl').click()
-      await expect(page.locator("[data-doc-section='business-search-product-dialog']")).toBeVisible()
-      await expect(page.locator("[data-doc-section='product-customization']")).toBeVisible()
-      const storageAfter = await page.evaluate(() => JSON.stringify({ ...window.localStorage }))
-      expect(storageAfter).toBe(storageBefore)
-      expect(matchingRequests(requestLog, 'POST', trackingPattern)).toHaveLength(0)
-    }
+    // a store named like the term goes first, with its dishes (the dish of the term is one of them)
+    const named = root.locator("[data-doc-section='business-search-named-store']")
+    await expect(named.getByText('Synthetic Kitchen').first()).toBeVisible()
+    await expect(named.getByText('Synthetic Market Bowl')).toBeVisible()
     return
   }
 
@@ -176,7 +188,10 @@ const prepareCapture = async ({ page, capture, requestLog }) => {
     const request = await typeSearchTerm(page, requestLog, 'NoResult')
     verifyTermSearchQuery(request, 'noresult')
     await expect(root).toHaveAttribute('data-doc-state', 'empty')
-    await expect(root.getByText('No businesses available at this address')).toBeVisible()
+    // a term that matches nothing says what was searched and never blames the address
+    await expect(root.getByRole('heading', { name: 'We couldn’t find “NoResult”' })).toBeVisible()
+    await expect(root.getByRole('button', { name: 'Clear search' })).toBeVisible()
+    await expect(root.getByText(/address/i)).toHaveCount(0)
     return
   }
 
@@ -187,7 +202,8 @@ const prepareCapture = async ({ page, capture, requestLog }) => {
     await expect(root).toHaveAttribute('data-doc-state', 'map')
     await expect(page.locator("[data-doc-section='business-search-map'] [data-doc-map-ready='true']")).toBeVisible()
     await expect(page.locator("[data-doc-control='business-search-map-marker']")).toHaveCount(2)
-    await expect(page.locator("[data-doc-control='business-search-term'] input")).toHaveCount(0)
+    // the field and the filters stay: the map is a pane beside the list
+    await expect(page.locator("[data-doc-control='business-search-term'] input")).toBeVisible()
     await expect(page.locator("[data-doc-section='business-search-filters']")).toBeVisible()
     return
   }
@@ -210,19 +226,17 @@ test.describe('Search, filter, and map businesses documentation', () => {
     await disableMotion(page)
     await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-search']")
     await waitForResults(page)
-    await page.locator("[data-doc-control='business-filter-delivery-fee']").click()
-    const dialog = page.locator("[data-doc-section='business-search-filter-dialog']")
-    await expect(dialog).toBeVisible()
+    const filters = await openFilters(page)
     for (const label of ['€ 1.00', '€ 2.00', '€ 5.00', '€ 5.00+']) {
-      await expect(dialog.getByText(label, { exact: true })).toBeVisible()
+      await expect(filters.getByText(label, { exact: true })).toBeVisible()
     }
-    await expect(dialog.getByText(/\$/)).toHaveCount(0)
-    await dialog.screenshot({ path: testInfo.outputPath('delivery-fee-euro.png') })
-    await dialog.getByText('€ 2.00', { exact: true }).click()
-    await expect(dialog.getByText('Under € 2.00', { exact: true })).toBeVisible()
+    await expect(filters.getByText(/\$/)).toHaveCount(0)
+    await filters.screenshot({ path: testInfo.outputPath('delivery-fee-euro.png') })
+    await filters.getByText('€ 2.00', { exact: true }).click()
+    await expect(filters.getByText('Under € 2.00', { exact: true })).toBeVisible()
     const request = await waitForSearchRequest(requestLog, (entry) => searchUrl(entry).searchParams.get('max_delivery_price') === '2')
     verifyExactFilteredQuery(request, { max_delivery_price: '2' })
-    await dialog.getByText('Reset', { exact: true }).click()
+    await resetFilters(page, filters)
     await expect.poll(() => searchUrl(searchRequests(requestLog).at(-1)).searchParams.has('max_delivery_price')).toBe(false)
     assertNoUnknownRequests(requestLog)
     assertFixtureRequests(fixture, requestLog)
@@ -252,7 +266,6 @@ test.describe('Search, filter, and map businesses documentation', () => {
           }
           if (capture.id === 'business-search-map-desktop') {
             // The map capture navigates to a new document with view=map.
-            setSharedReadLimit(fixture, 'languages', 2)
             setSharedReadLimit(fixture, 'pages', 2)
           }
           await prepareCapture({ page, capture, requestLog })
@@ -286,6 +299,32 @@ test.describe('Search, filter, and map businesses documentation', () => {
     })
   }
 
+  test('a dish opens its store at that dish, and the search has no product window of its own @desktop-chromium', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-chromium', 'Contract exercise runs once on desktop.')
+    test.setTimeout(60_000)
+    await page.clock.install({ time: new Date('2026-08-10T12:00:00-05:00') })
+    const fixture = await loadFixture(manifest.fixture)
+    const requestLog = createRequestLog()
+    await installFixtureGlobals(page, fixture)
+    await installNetworkGuard(page, fixture, requestLog)
+    await page.goto(manifest.route, { waitUntil: 'domcontentloaded' })
+    await disableMotion(page)
+    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-search']")
+    await waitForResults(page)
+    const root = page.locator("[data-doc-section='business-search']")
+    verifyTermSearchQuery(await typeSearchTerm(page, requestLog, 'Synthetic'), 'synthetic')
+    const named = root.locator("[data-doc-section='business-search-named-store']")
+    await expect(named.getByText('Synthetic Market Bowl')).toBeVisible()
+    const storageBefore = await page.evaluate(() => JSON.stringify({ ...window.localStorage }))
+    await installNavigationProbe(page)
+    await named.getByRole('link', { name: 'Synthetic Market Bowl' }).click()
+    await expect.poll(() => page.evaluate(() => window.__docsNavigationAttempts)).toContain('/store/synthetic-kitchen?category=8301&product=8201')
+    await expect(page.locator("[data-doc-section='business-search-product-dialog']")).toHaveCount(0)
+    expect(await page.evaluate(() => JSON.stringify({ ...window.localStorage }))).toBe(storageBefore)
+    expect(matchingRequests(requestLog, 'POST', trackingPattern)).toHaveLength(0)
+    assertNoUnknownRequests(requestLog)
+  })
+
   test('reachable filters map to exact search parameters @desktop-chromium', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Contract exercise runs once on desktop.')
     test.setTimeout(60_000)
@@ -305,12 +344,12 @@ test.describe('Search, filter, and map businesses documentation', () => {
     expect(allowedOrderTypes).not.toContain('9')
     const expectedFilters = {}
 
-    const selectFilter = async ({ control, option, param, value }) => {
+    // every filter of the site is in the column of the default design (a wide screen); a price and the stops of a slider are
+    // buttons, a brand and a type are checkboxes
+    const filters = await openFilters(page)
+    const selectFilter = async ({ role, option, param, value }) => {
       const prior = searchRequests(requestLog).filter((request) => searchUrl(request).searchParams.get(param) === value).length
-      await page.locator(`[data-doc-control='${control}']`).click()
-      const dialog = page.locator("[data-doc-section='business-search-filter-dialog']")
-      await expect(dialog).toBeVisible()
-      await dialog.getByText(option, { exact: true }).click()
+      await filters.getByRole(role, { name: option, ...(typeof option === 'string' ? { exact: true } : {}) }).click()
       const request = await waitForSearchRequest(
         requestLog,
         (entry) => searchUrl(entry).searchParams.get(param) === value,
@@ -318,16 +357,14 @@ test.describe('Search, filter, and map businesses documentation', () => {
       )
       expectedFilters[param] = value
       verifyExactFilteredQuery(request, expectedFilters)
-      await dialog.getByRole('button', { name: 'View Results' }).click()
-      await expect(dialog).toBeHidden()
     }
 
-    await selectFilter({ control: 'business-filter-price-range', option: '$$', param: 'price_level', value: '2' })
-    await selectFilter({ control: 'business-filter-brands', option: 'Synthetic Group', param: 'franchise_ids', value: '[8501]' })
-    await selectFilter({ control: 'business-filter-delivery-fee', option: '$ 2,00', param: 'max_delivery_price', value: '2' })
-    await selectFilter({ control: 'business-filter-fulfillment-time', option: '15 min', param: 'max_eta', value: '15' })
-    await selectFilter({ control: 'business-filter-distance', option: /^2 km$/i, param: 'max_distance', value: '2000' })
-    await selectFilter({ control: 'business-filter-categories', option: 'Restaurant', param: 'business_types', value: '[8601]' })
+    await selectFilter({ role: 'button', option: '$$', param: 'price_level', value: '2' })
+    await selectFilter({ role: 'checkbox', option: 'Synthetic Group', param: 'franchise_ids', value: '[8501]' })
+    await selectFilter({ role: 'button', option: '$ 2,00', param: 'max_delivery_price', value: '2' })
+    await selectFilter({ role: 'button', option: '15 min', param: 'max_eta', value: '15' })
+    await selectFilter({ role: 'button', option: /^2 km$/i, param: 'max_distance', value: '2000' })
+    await selectFilter({ role: 'checkbox', option: 'Restaurant', param: 'business_types', value: '[8601]' })
 
     const typeRequests = matchingRequests(requestLog, 'GET', businessTypesPattern)
     expect(typeRequests).toHaveLength(1)
@@ -336,12 +373,11 @@ test.describe('Search, filter, and map businesses documentation', () => {
     expect(JSON.parse(typeUrl.searchParams.get('location'))).toEqual(fixedLocation)
     expect(typeUrl.searchParams.get('order_type_id')).toBe('1')
 
-    await page.locator("[data-doc-control='business-filter-categories']").click()
-    const dialog = page.locator("[data-doc-section='business-search-filter-dialog']")
+    // taking the type off leaves the other five on
     const resetPrior = searchRequests(requestLog).filter(
       (entry) => !searchUrl(entry).searchParams.has('business_types') && searchUrl(entry).searchParams.get('price_level') === '2'
     ).length
-    await dialog.getByText('Reset', { exact: true }).click()
+    await filters.getByRole('checkbox', { name: 'Restaurant', exact: true }).click()
     const resetRequest = await waitForSearchRequest(
       requestLog,
       (entry) => !searchUrl(entry).searchParams.has('business_types') && searchUrl(entry).searchParams.get('price_level') === '2',

@@ -1,4 +1,6 @@
 {
   "entry_gzip_bytes": 243440,
-  "entry_css_gzip_bytes": 16182
+  "entry_css_gzip_bytes": 16182,
+  "home_gzip_bytes": 124632,
+  "home_marketplace_gzip_bytes": 263750
 }

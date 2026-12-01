@@ -31,15 +31,25 @@ describe('guest checkout permission', () => {
     expect(isGuestCheckoutAllowed(configs('1'), 1)).toBe(false)
     expect(isGuestCheckoutAllowed(configs('1', {}), 1)).toBe(false)
     expect(isGuestCheckoutAllowed(configs('1', 'delivery'), undefined)).toBe(false)
-    expect(isGuestCheckoutAllowed(configs('1', 'delivery'), 9)).toBe(false)
+    expect(isGuestCheckoutAllowed(configs('1', 'delivery'), 10)).toBe(false)
   })
 
-  it('guestStore allows it regardless of the settings', () => {
-    expect(isGuestCheckoutAllowed(configs(false, ''), 1, { guestStore: true })).toBe(true)
-    expect(isGuestCheckoutAllowed(configs('0', {}), undefined, { guestStore: true })).toBe(true)
-    // without guestStore, the settings decide as before
+  // a reservation is one more guest order type
+  it('a reservation (9) is allowed only when the settings list it', () => {
+    expect(isGuestCheckoutAllowed(configs('1', 'delivery|reservation'), 9)).toBe(true)
+    expect(isGuestCheckoutAllowed(configs('1', ['reservation']), 9)).toBe(true)
+    expect(isGuestCheckoutAllowed(configs('1', 'delivery|pickup'), 9)).toBe(false)
+    expect(isGuestCheckoutAllowed(configs('0', 'reservation'), 9)).toBe(false)
+    expect(isGuestCheckoutAllowed(configs('1', 'reservation'), 1)).toBe(false)
+  })
+
+  // One store and the entry store no longer skip the settings
+  it('the settings rule on every site: a third argument (the old guestStore option) changes nothing', () => {
+    expect(isGuestCheckoutAllowed(configs(false, ''), 1, { guestStore: true })).toBe(false)
+    expect(isGuestCheckoutAllowed(configs('0', {}), undefined, { guestStore: true })).toBe(false)
+    expect(isGuestCheckoutAllowed(configs('1', 'pickup'), 1, { guestStore: true })).toBe(false)
     expect(isGuestCheckoutAllowed(configs('1', 'delivery'), 1, { guestStore: false })).toBe(true)
-    expect(isGuestCheckoutAllowed(configs(false, ''), 1, { guestStore: false })).toBe(false)
+    expect(isGuestCheckoutAllowed(configs('1', 'delivery'), 1)).toBe(true)
     expect(isGuestCheckoutAllowed(configs(false, ''), 1)).toBe(false)
   })
 })

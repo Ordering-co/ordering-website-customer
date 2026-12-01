@@ -173,6 +173,7 @@ vi.mock('react-loading-skeleton', () => ({
 
 vi.mock('~ui/utils', () => ({
   getTraduction: (_key, fallback) => fallback,
+  translateKey: (_t, _key, fallback) => fallback,
   formatSeconds: (seconds) => {
     const mins = Math.floor(seconds / 60)
     const secs = seconds % 60

@@ -44,11 +44,11 @@ describe('createIcon', () => {
     expect(draw(React.createElement(createIcon({ heart: Heart }), { name: 'heart' })).getAttribute('fill')).toBe('none')
   })
 
-  it('Icon is it over the whole registry; OrderIcon over the order context\'s nine glyphs', () => {
+  it('Icon is it over the whole registry; OrderIcon over the order context\'s ten glyphs', () => {
     expect(draw(<Icon name='heartFilled' />).getAttribute('fill')).toBe('currentColor')
     expect(draw(<OrderIcon name='truckOutline' size='lg' label='Delivery' />).getAttribute('height')).toBe(themeIconSize(theme, 'lg'))
     expect(draw(<OrderIcon name='truckOutline' label='Delivery' />).getAttribute('aria-label')).toBe('Delivery')
-    expect(Object.keys(ORDER_CONTEXT_GLYPHS)).toHaveLength(9)
+    expect(Object.keys(ORDER_CONTEXT_GLYPHS)).toHaveLength(10)
     Object.entries(ORDER_CONTEXT_GLYPHS).forEach(([name, glyph]) => expect(LUCIDE_ICON_REGISTRY[name]).toBe(glyph))
   })
 })

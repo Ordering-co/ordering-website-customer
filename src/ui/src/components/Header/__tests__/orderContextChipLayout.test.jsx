@@ -16,7 +16,8 @@ const css = (ui) => {
 describe('the header\'s order context chip shrinks with a long address', () => {
   it('the three-column row frees its left column from the chip\'s text width', () => {
     const rules = css(<InnerHeader />)
-    expect(rules).toMatch(/&?:has\(\[data-doc-section='header-order-context-chip'\]\)\{grid-template-columns:minmax\(0,1fr\)minmax\(0,auto\)minmax\(max-content,1fr\);/)
+    // (not min-content, which is the text's width: the room of the menu button, the page gutter and its box)
+    expect(rules).toMatch(/&?:has\(\[data-doc-section='header-order-context-chip'\]\)\{[^}]*grid-template-columns:minmax\(calc\([^)]*\+[0-9.]+px\),1fr\)minmax\(0,auto\)minmax\(max-content,1fr\);/)
     expect(rules).toContain('#left-side{min-width:0;justify-self:stretch;}')
   })
 

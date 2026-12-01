@@ -1,7 +1,9 @@
 import React from 'react'
+import { Route } from 'react-router-dom'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { defaultTheme, renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { defaultTheme } from '../../../../../__tests__/helpers/testUtils'
+import { renderWithClassicAuth as renderWithProviders } from '~ui/src/components/__tests__/helpers/authClassicTheme'
 import { getThemeCss } from '~/utils/themeCss'
 import { orderWithAddressFixture, sessionUserFixture } from '../../__tests__/helpers/shellTestMocks'
 import { Header } from '../index'
@@ -12,6 +14,7 @@ import { scopedTheme } from '~/utils/themeGroups'
 import { clippedBy } from './touchArea'
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
 import { setStoreCartInPage } from '~/utils/storeCartInPage'
+import { themeForAppearance } from '~/utils/appTheme'
 
 const windowSize = vi.hoisted(() => ({ width: 1024, height: 768 }))
 const mockGetDistance = vi.hoisted(() => vi.fn(() => 0))
@@ -174,6 +177,55 @@ describe('Header', () => {
     expect(getByTestId('language-selector')).toBeInTheDocument()
   })
 
+  it('opens login for a guest sent from invite, then returns there once after sign-in', async () => {
+    const ui = (
+      <>
+        <Header isHome location={{ pathname: '/' }} />
+        <Route path='/profile/invite'>
+          <div>Invite and earn</div>
+        </Route>
+      </>
+    )
+    const view = renderWithProviders(ui, {
+      initialEntries: [{ pathname: '/', state: { openLoginReturn: '/profile/invite' } }]
+    })
+    const dialog = await findDialog()
+    expect(dialog).toHaveAttribute('data-doc-section', 'header-authentication-dialog')
+    sessionState.auth = true
+    view.rerender(ui)
+    expect(await screen.findByText('Invite and earn')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('leaves a signed-in user on invite', () => {
+    sessionState.auth = true
+    sessionState.user = sessionUserFixture
+    renderWithProviders(
+      <>
+        <Header isHome={false} location={{ pathname: '/profile/invite' }} />
+        <div>Invite and earn</div>
+      </>,
+      { initialEntries: [{ pathname: '/profile/invite', state: { openLoginReturn: '/profile/invite' } }] }
+    )
+    expect(screen.getByText('Invite and earn')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // the home carries its own address and order type, so the header does not repeat them there
+  it('the home does not show the order capsule even with an address; the listing does', () => {
+    const home = renderWithProviders(
+      <Header isHome location={{ pathname: '/home' }} />,
+      { initialEntries: ['/home'], routePath: '/home' }
+    )
+    expect(home.queryByText('123 Main St')).toBeNull()
+    home.unmount()
+    const search = renderWithProviders(
+      <Header isHome={false} location={{ pathname: '/search' }} />,
+      { initialEntries: ['/search'], routePath: '/search' }
+    )
+    expect(search.getByText('123 Main St')).toBeInTheDocument()
+  })
+
   it('opens login modal from Login link', async () => {
     const { getByText } = renderWithProviders(
       <Header isHome location={{ pathname: '/home' }} />,
@@ -247,7 +299,7 @@ describe('Header', () => {
     await findDialog()
   })
 
-  it('require_order_address with orderType 1 opens the modal; with orderType 2 it does not', async () => {
+  it('require_order_address with orderType 1 opens the modal; with orderType 2 it does not ', async () => {
     renderWithProviders(
       <Header isHome={false} location={{ pathname: '/search' }} />,
       { initialEntries: ['/search'], routePath: '/search' }
@@ -275,7 +327,7 @@ describe('Header', () => {
     expect(getByText('123 Main St')).toBeInTheDocument()
   })
 
-  describe('the customer\'s address field by order type', () => {
+  describe('the customer\'s address field by order type ', () => {
     afterEach(() => {
       orderWithAddressFixture.options.type = 1
     })
@@ -336,7 +388,7 @@ describe('Header', () => {
     await findDialog()
   })
 
-  // implementation notesclosing and reopening while the Save is in flight let the old Save close the new picker
+  // closing and reopening while the Save is in flight let the old Save close the new picker
   it('the moment modal cannot be closed while its Save is in flight: no X, Escape does nothing; after it, it closes', async () => {
     windowSize.width = 1024
     const { getByText } = renderWithProviders(
@@ -355,7 +407,7 @@ describe('Header', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  // coordinator verify: the header's ASAP had no clock icon,
+  // coordinator verify : the header's ASAP had no clock icon,
   // unlike the mobile capsule's — same look at every width
   it('the header\'s ASAP carries the clock icon, like the mobile capsule\'s', () => {
     windowSize.width = 1024
@@ -367,7 +419,7 @@ describe('Header', () => {
     expect(moment.querySelector('svg.lucide-clock')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  // implementation notesthe header's ASAP was the input's text (16px) and a clock of
+  // the header's ASAP was the input's text (16px) and a clock of
   // that size, beside tabs of 14px and a 20px icon: the capsule's items read
   // the tabs' label text and icon size (the header's group)
   it('the header\'s ASAP has the tabs\' label text and icon size, in the inactive tabs\' color', () => {
@@ -507,7 +559,7 @@ describe('Header', () => {
     expect((await findAllByText(/Is this the right address/)).length).toBeGreaterThan(0)
   })
 
-  it('asks for no position on checkout for a pickup order, and does for delivery', () => {
+  it('asks for no position on checkout for a pickup order, and does for delivery ', () => {
     const at = (type) => {
       orderWithAddressFixture.options.type = type
       navigator.geolocation.getCurrentPosition.mockClear()
@@ -568,7 +620,7 @@ describe('Header', () => {
     })
   })
 
-  it('the order context moves up into the row all at once, from 1024px', () => {
+  it('the order context moves up into the row all at once, from 1024px ', () => {
     const at = (width) => {
       windowSize.width = width
       const view = renderWithProviders(
@@ -590,7 +642,7 @@ describe('Header', () => {
     expect(at(1024)).toEqual({ type: true, moment: true, address: true })
   })
 
-  it('the order context capsule: one surface (role=group) holds the type, the moment and the address', () => {
+  it('the order context capsule : one surface (role=group) holds the type, the moment and the address', () => {
     windowSize.width = 1024
     const { getByTestId, getByText } = renderWithProviders(
       <Header isHome={false} location={{ pathname: '/search' }} />,
@@ -775,7 +827,7 @@ describe('Header — its parts the theme hides (visibility.header.*)', () => {
       window.innerWidth = innerWidth
     })
 
-    // implementation notesthe direct menu keeps its cart in a panel beside the menu; the icon takes the person there
+    // the direct menu keeps its cart in a panel beside the menu; the icon takes the person there
     describe('a store page with its cart panel beside the menu', () => {
       const aside = () => document.querySelector('[data-doc-section="business-cart-aside"]')
       beforeEach(() => {
@@ -809,7 +861,7 @@ describe('Header — its parts the theme hides (visibility.header.*)', () => {
         expect(document.activeElement).not.toBe(aside())
       })
 
-      // implementation notesthe direct menu without the cart column; only `aside` takes the person to a panel
+      // the direct menu without the cart column; only `aside` takes the person to a panel
       it('with the cart in the header\'s drawer (header) the icon opens it, panel or not', () => {
         setStoreCartInPage('header')
         const { getByTestId, container } = renderSearch(themedWith())
@@ -830,6 +882,21 @@ describe('Header — its parts the theme hides (visibility.header.*)', () => {
     it('narrow screens: the default shows the button', () => {
       windowSize.width = 500
       expect(renderSearch(themedWith()).getByTestId('header-option-cart')).toBeInTheDocument()
+    })
+
+    // a product add opens the cart drawer only where the header has it (CartPopover, from 769px); a phone
+    // keeps its button and mounts no drawer, whatever the store page publishes
+    it('a phone mounts no cart drawer and an add opens nothing; from 769px the drawer is there', () => {
+      setStoreCartInPage('header')
+      for (const [width, mounted] of [[768, false], [500, false], [769, true], [1280, true]]) {
+        cleanup()
+        windowSize.width = width
+        const { container } = renderSearch(themedWith())
+        expect(!!container.querySelector('[data-cart-popover]'), `${width}px`).toBe(mounted)
+        act(() => { eventHandlers.cart_product_added?.({ id: 1 }, { uuid: 'a', products: [] }) })
+        expect(screen.queryByRole('dialog'), `${width}px: no dialog`).toBeNull()
+      }
+      setStoreCartInPage(null)
     })
   })
 })
@@ -925,7 +992,7 @@ describe('Header — the logo when there is no logo image (white label)', () => 
   })
 })
 
-describe("Header — Single Restaurant's brand", () => {
+describe("Header — Single Restaurant's brand ", () => {
   const singleStoreTheme = (slug = 'demo-store') => themeWithValues((values) => {
     values.site.mode = 'single_store'
     values.site.business_slug = slug
@@ -956,8 +1023,9 @@ describe("Header — Single Restaurant's brand", () => {
     expect(button).not.toHaveAttribute('$disabledResponsive')
   })
 
-  it('deep links into the store (category and product, templated or short) hide the brand on mount too (not only its own root page)', () => {
+  it('deep links into the store (category and product, templated or short) show the brand on mount too', () => {
     const deepLinks = [
+      ['/store/demo-store', '/store/:business_slug'],
       ['/store/demo-store/burgers/cheeseburger', '/store/:business_slug/:category_slug/:product_slug'],
       ['/store/demo-store/burgers', '/store/:business_slug/:category_slug'],
       ['/demo-store/burgers/cheeseburger', '/:business_slug/:category_slug/:product_slug'],
@@ -969,7 +1037,9 @@ describe("Header — Single Restaurant's brand", () => {
         <Header isHome={false} location={{ pathname }} />,
         { initialEntries: [pathname], routePath, theme: singleStoreTheme() }
       )
-      expect(getByAltText('Logo').closest('button')).toHaveAttribute('aria-hidden', 'true')
+      const button = getByAltText('Logo').closest('button')
+      expect(button).not.toHaveAttribute('aria-hidden')
+      expect(button).not.toHaveAttribute('tabindex', '-1')
     })
   })
 
@@ -980,38 +1050,6 @@ describe("Header — Single Restaurant's brand", () => {
       { initialEntries: ['/search'], routePath: '/search' }
     )
     expect(getItemSpy.mock.calls.some(([key]) => String(key).startsWith('header_store_logo:'))).toBe(false)
-  })
-
-  it('a bounded fallback shows the brand if no single_store_in_view event ever arrives (unsupported IntersectionObserver, ~1500ms)', () => {
-    vi.useFakeTimers()
-    try {
-      const { getByAltText } = renderWithProviders(
-        <Header isHome={false} location={{ pathname: '/store/demo-store' }} />,
-        { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme: singleStoreTheme() }
-      )
-      const button = getByAltText('Logo').closest('button')
-      expect(button).toHaveAttribute('aria-hidden', 'true')
-      act(() => { vi.advanceTimersByTime(1500) })
-      expect(button).not.toHaveAttribute('aria-hidden')
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('a single_store_in_view event that arrives before the fallback cancels it (stays hidden)', () => {
-    vi.useFakeTimers()
-    try {
-      const { getByAltText } = renderWithProviders(
-        <Header isHome={false} location={{ pathname: '/store/demo-store' }} />,
-        { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme: singleStoreTheme() }
-      )
-      const button = getByAltText('Logo').closest('button')
-      act(() => { eventHandlers.single_store_in_view?.(true) })
-      act(() => { vi.advanceTimersByTime(1500) })
-      expect(button).toHaveAttribute('aria-hidden', 'true')
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('writes the published logo under the current slug, not a stale one from the first render', () => {
@@ -1028,44 +1066,72 @@ describe("Header — Single Restaurant's brand", () => {
     theme.values.site.business_slug = 'second-store'
     rerender(<Header isHome={false} location={{ pathname: '/search' }} />)
 
-    eventHandlers.single_store_logo?.('https://cdn.test/new-logo.png')
-    expect(window.localStorage.getItem('header_store_logo:second-store')).toBe('https://cdn.test/new-logo.png')
+    eventHandlers.single_store_logo?.({ logo: 'https://cdn.test/new-logo.png', logo_dark: 'https://cdn.test/new-logo-dark.png' })
+    expect(JSON.parse(window.localStorage.getItem('header_store_logo:second-store'))).toEqual({ logo: 'https://cdn.test/new-logo.png', logo_dark: 'https://cdn.test/new-logo-dark.png' })
     expect(window.localStorage.getItem('header_store_logo:first-store')).toBeNull()
   })
 
-  it("hides the brand on the store's own page while the store block is in view, shows it once scrolled past", async () => {
-    const { getByAltText } = renderWithProviders(
-      <Header isHome={false} location={{ pathname: '/store/demo-store' }} />,
-      { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme: singleStoreTheme() }
-    )
-    const button = getByAltText('Logo').closest('button')
-    // hidden by default on the store's own page, before any event (no flash)
-    expect(button).toHaveAttribute('aria-hidden', 'true')
-    expect(button).toHaveAttribute('tabIndex', '-1')
-    eventHandlers.single_store_in_view?.(false)
-    await waitFor(() => expect(button).not.toHaveAttribute('aria-hidden'))
-    expect(button).not.toHaveAttribute('tabIndex')
-    eventHandlers.single_store_in_view?.(true)
-    await waitFor(() => expect(button).toHaveAttribute('aria-hidden', 'true'))
-  })
-
-  it("the store's own logo stays shown while the block is in view if the block doesn't paint its own logo at this width", () => {
-    const theme = themeWithValues((values) => {
+  describe("the store's logo for the header's own surface", () => {
+    const LIGHT = 'https://cdn.test/store-logo.png'
+    const DARK = 'https://cdn.test/store-logo-dark.png'
+    // a light theme with a light or a dark header, and the dark mode of that theme (its header is dark)
+    const withHeader = (background) => themeWithValues((values) => {
       values.site.mode = 'single_store'
       values.site.business_slug = 'demo-store'
-      values.visibility['business.header.logo'] = false
+      values.components.header.base.background = background
       return values
     })
-    const { getByAltText } = renderWithProviders(
-      <Header isHome={false} location={{ pathname: '/store/demo-store' }} />,
-      { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme }
-    )
-    const button = getByAltText('Logo').closest('button')
-    expect(button).not.toHaveAttribute('aria-hidden')
+    const lightHeader = () => withHeader('#FFFFFF')
+    const darkHeader = () => withHeader('#111111')
+    const logoOf = (theme) => {
+      const { getByAltText } = renderWithProviders(
+        <Header isHome={false} location={{ pathname: '/search' }} />,
+        { initialEntries: ['/search'], routePath: '/search', theme }
+      )
+      return getByAltText('Logo')
+    }
+    const withDark = (logoDark) => { orderWithAddressFixture.carts['businessId:1'].business.logo_dark = logoDark }
+    afterEach(() => { delete orderWithAddressFixture.carts['businessId:1'].business.logo_dark })
+
+    it('light header: logo, never logo_dark', () => {
+      withDark(DARK)
+      const image = logoOf(lightHeader())
+      expect(image).toHaveAttribute('src', LIGHT)
+      expect(image).not.toHaveAttribute('data-logo-plate')
+    })
+
+    it('dark header in a light theme: logo_dark', () => {
+      withDark(DARK)
+      const image = logoOf(darkHeader())
+      expect(image).toHaveAttribute('src', DARK)
+      expect(image).not.toHaveAttribute('data-logo-plate')
+    })
+
+    it('dark header without logo_dark: the logo on a light plate; light header with a dark-only file: a dark plate', () => {
+      const plated = logoOf(darkHeader())
+      expect(plated).toHaveAttribute('src', LIGHT)
+      expect(plated).toHaveAttribute('data-logo-plate', 'light')
+      expect(window.getComputedStyle(plated).backgroundColor).not.toBe('')
+      cleanup()
+      withDark(LIGHT)
+      const darkOnly = logoOf(lightHeader())
+      expect(darkOnly).toHaveAttribute('src', LIGHT)
+      expect(darkOnly).toHaveAttribute('data-logo-plate', 'dark')
+    })
+
+    it('the dark mode of the theme: logo_dark on its dark header', () => {
+      withDark(DARK)
+      expect(logoOf(themeForAppearance(lightHeader(), 'dark'))).toHaveAttribute('src', DARK)
+    })
+
+    it('tolerates a cart without logo_dark (the API adds it later): the logo as before', () => {
+      expect(logoOf(lightHeader())).toHaveAttribute('src', LIGHT)
+    })
   })
 
-  it("the store's own logo still hides while the block is in view if the block does paint its own logo (as today, implementation notes)", () => {
-    const theme = themeWithValues((values) => {
+  it("the brand always shows on the store's own page, whatever its store block repeats", () => {
+    // the store's own logo, with the block painting its own (visibility.business.header.logo)
+    const withBlockLogo = themeWithValues((values) => {
       values.site.mode = 'single_store'
       values.site.business_slug = 'demo-store'
       values.visibility['business.header.logo'] = true
@@ -1073,41 +1139,103 @@ describe("Header — Single Restaurant's brand", () => {
     })
     const { getByAltText } = renderWithProviders(
       <Header isHome={false} location={{ pathname: '/store/demo-store' }} />,
-      { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme }
+      { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme: withBlockLogo }
     )
     const button = getByAltText('Logo').closest('button')
-    expect(button).toHaveAttribute('aria-hidden', 'true')
+    expect(button).not.toHaveAttribute('aria-hidden')
+    expect(button).not.toHaveAttribute('tabindex', '-1')
+    // nothing hides it any more: no event, in view or not, changes it
+    expect(eventHandlers.single_store_in_view).toBeUndefined()
   })
 
-  it("on the store's own page a site name other than the store's stays visible; the same name (case/space-insensitive) hides", async () => {
+  it("a site name equal to the store's still shows on the store's own page ", () => {
     delete orderWithAddressFixture.carts['businessId:1'].business.logo
     const theme = themeWithValues((values) => {
       values.site.mode = 'single_store'
       values.site.business_slug = 'demo-store'
-      values.site.name = 'Nabe & Don'
+      values.site.name = 'Demo Kitchen'
       return values
     })
     const { getByText } = renderWithProviders(
       <Header isHome={false} location={{ pathname: '/store/demo-store' }} />,
       { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme }
     )
-    const button = getByText('Nabe & Don').closest('button')
-    act(() => { eventHandlers.single_store_in_view?.(true) })
-    act(() => { eventHandlers.single_store_name?.('Example Restaurant') })
-    await waitFor(() => expect(button).not.toHaveAttribute('aria-hidden'))
-    act(() => { eventHandlers.single_store_name?.('  nabe & DON ') })
-    await waitFor(() => expect(button).toHaveAttribute('aria-hidden', 'true'))
+    expect(getByText('Demo Kitchen').closest('button')).not.toHaveAttribute('aria-hidden')
   })
 
-  it('elsewhere on the site (checkout, not the store\'s own page) the brand always shows, even "in view"', () => {
-    const { getByAltText } = renderWithProviders(
-      <Header isHome={false} location={{ pathname: '/checkout/abc' }} />,
-      { initialEntries: ['/checkout/abc'], routePath: '/checkout/:cartUuid', theme: singleStoreTheme() }
+  it("the theme's own switch still turns the header logo off on the store's own page (visibility.header.logo)", () => {
+    const theme = themeWithValues((values) => {
+      values.site.mode = 'single_store'
+      values.site.business_slug = 'demo-store'
+      values.visibility['header.logo'] = false
+      return values
+    })
+    const { queryByAltText } = renderWithProviders(
+      <Header isHome={false} location={{ pathname: '/store/demo-store' }} />,
+      { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme }
     )
-    const button = getByAltText('Logo').closest('button')
-    expect(button).not.toHaveAttribute('aria-hidden')
-    eventHandlers.single_store_in_view?.(true)
-    expect(button).not.toHaveAttribute('aria-hidden')
+    expect(queryByAltText('Logo')).toBeNull()
+  })
+
+  // where the store's slot is in the row, and what keeps the logo's width
+  describe('the store slot and the logo, in the real header', () => {
+    const withLogo = (single, extra = () => {}) => themeWithValues((values) => {
+      if (single) {
+        values.site.mode = 'single_store'
+        values.site.business_slug = 'demo-store'
+      }
+      values.images.logotype = 'https://cdn.test/site-logo.png'
+      extra(values)
+      return values
+    })
+    const renderStore = (theme) => renderWithProviders(
+      <Header isHome={false} location={{ pathname: '/store/demo-store' }} />,
+      { initialEntries: ['/store/demo-store'], routePath: '/store/:business_slug', theme }
+    )
+    const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+    it('Single Restaurant: the slot is after the logo, which keeps its width; its left side is marked', () => {
+      const { container, getByAltText } = renderStore(withLogo(true))
+      const logo = getByAltText('Logo').closest('button')
+      const slot = container.querySelector('[data-header-store-slot]')
+      expect(follows(logo, slot)).toBe(true)
+      expect(logo.parentElement).toHaveAttribute('data-keep-width')
+      expect(container.querySelector('#left-side')).toHaveAttribute('data-single-store')
+      expect(logo).not.toHaveAttribute('aria-hidden')
+    })
+
+    it('Marketplace: the slot is before the logo, which does not keep its width; its left side is not marked', () => {
+      const { container, getByAltText } = renderStore(withLogo(false))
+      const logo = getByAltText('Logo').closest('button')
+      const slot = container.querySelector('[data-header-store-slot]')
+      expect(follows(slot, logo)).toBe(true)
+      expect(logo.parentElement).not.toHaveAttribute('data-keep-width')
+      expect(container.querySelector('#left-side')).not.toHaveAttribute('data-single-store')
+    })
+
+    it('a logo that is only the name says so, for the store page not to repeat it; one that is an image does not', () => {
+      delete orderWithAddressFixture.carts['businessId:1'].business.logo
+      const named = renderStore(themeWithValues((values) => {
+        values.site.mode = 'single_store'
+        values.site.business_slug = 'demo-store'
+        values.site.name = 'Demo Kitchen'
+        return values
+      }))
+      const button = named.getByText('Demo Kitchen').closest('button')
+      expect(button).toHaveAttribute('data-header-logo-text', 'Demo Kitchen')
+      expect(button.parentElement).not.toHaveAttribute('data-keep-width')
+      cleanup()
+      const imaged = renderStore(withLogo(true))
+      expect(imaged.getByAltText('Logo').closest('button')).not.toHaveAttribute('data-header-logo-text')
+    })
+
+    it('with a revealing header the logo is always shown too, and the slot is still after it', () => {
+      const { container, getByAltText } = renderStore(withLogo(true, (values) => { values.components.header.base.scroll_behavior = 'reveal' }))
+      expect(container.querySelector('[data-app-header]')).toHaveAttribute('data-scroll-behavior', 'reveal')
+      const logo = getByAltText('Logo').closest('button')
+      expect(logo).not.toHaveAttribute('aria-hidden')
+      expect(follows(logo, container.querySelector('[data-header-store-slot]'))).toBe(true)
+    })
   })
 
   it('Marketplace (no singleStoreSlug) never shows a store logo, pixel for pixel as before, even with the same carts', () => {
@@ -1145,7 +1273,7 @@ describe("Header — Single Restaurant's brand", () => {
   })
 })
 
-describe('Header — map, login and signup are base Buttons of their header slots', () => {
+describe('Header — map, login and signup are base Buttons of their header slots ', () => {
   const varsOf = (el) => Object.fromEntries(Array.from({ length: el.style.length }, (_, i) => el.style.item(i)).filter((name) => name.startsWith('--')).map((name) => [name, el.style.getPropertyValue(name)]))
   const slotTheme = themeWithValues((values) => {
     values.components.header.slots = {
@@ -1229,7 +1357,7 @@ describe('Header — map, login and signup are base Buttons of their header slot
   })
 })
 
-describe('Header — the order context capsule\'s text, chevron and touch areas', () => {
+describe('Header — the order context capsule\'s text, chevron and touch areas ', () => {
   const tabs = getThemeCss(defaultTheme, 'tabs')
   const renderCapsule = () => renderWithProviders(
     <Header isHome={false} location={{ pathname: '/search' }} />,
@@ -1287,7 +1415,7 @@ describe('Header — the order context capsule\'s text, chevron and touch areas'
   })
 })
 
-describe('Header — the cart is the header\'s for everyone, with or without a session', () => {
+describe('Header — the cart is the header\'s for everyone, with or without a session ', () => {
   const guest = { ...sessionUserFixture, guest_id: 'guest-1' }
   const hasCart = (width) => {
     windowSize.width = width
@@ -1315,7 +1443,7 @@ describe('Header — the cart is the header\'s for everyone, with or without a s
     for (const width of [400, 500, 768, 769, 1024, 1400]) expect(hasCart(width), `${width}px`).toBe(true)
   })
 
-  // implementation noteswith the language select, the cart is the narrow row's last control (the one at the page's side)
+  // with the language select, the cart is the narrow row's last control (the one at the page's side)
   it('narrow: the language select comes before the cart; wide: after it', () => {
     const order = (width) => {
       windowSize.width = width

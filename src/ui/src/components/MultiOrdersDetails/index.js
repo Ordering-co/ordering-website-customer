@@ -34,6 +34,7 @@ import { Icon } from '~ui/src/design-system/components/Icon'
 import { themeSpace, themeTextStyle } from '~/utils/themeTokens'
 import { themeHidden } from '~/utils/themeVisibility'
 import { showsCustomerAddress } from '~/utils/singleStore'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 import { usePageSections } from '~ui/hooks/usePageSections'
 import { AccountInviteOnEnter } from '~ui/src/components/AccountInvite'
 
@@ -230,7 +231,7 @@ const MultiOrdersDetailsUI = (props) => {
                       const isRefund = event?.event === 'refund'
                       const methodName = event?.wallet_event
                         ? walletName[event?.wallet_event?.wallet?.type]?.name
-                        : t(event?.paymethod?.name.toUpperCase()?.replace(/ /g, '_'), event?.paymethod?.name)
+                        : labelFromApi(t, event?.paymethod?.name)
                       const eventLabel = isRefund
                         ? `${t('REFUND', 'Refund')} (${methodName})`
                         : methodName

@@ -43,23 +43,18 @@ const verifyCatalogRequest = (request, slug) => {
 }
 
 const waitForResults = async (page) => {
-  const root = page.locator("[data-doc-section='business-menu']")
+  const root = page.locator("[data-doc-section='business-menu'][data-doc-state]")
   await expect(root).toHaveAttribute('data-doc-state', 'results')
   return root
 }
 
 const assertUniversalDetails = async (root) => {
   await expect(root.getByRole('heading', { name: 'Synthetic Market Kitchen', level: 1 })).toBeVisible()
-  await expect(root.getByText('100 Synthetic Market Street').first()).toBeVisible()
-  await expect(root.getByText('Restaurant', { exact: true }).first()).toBeVisible()
+  await expect(root.getByText('100 Synthetic Market Street').filter({ visible: true })).toBeVisible()
   await expect(root.locator("[data-doc-control='business-reviews']")).toContainText('4.8')
   await expect(root.locator("[data-doc-control='business-information']")).toBeVisible()
-  const socialLinks = root.locator("[data-doc-control='business-social-link']")
-  await expect(socialLinks).toHaveCount(2)
-  await expect(socialLinks.nth(0)).toHaveAttribute('href', 'https://example.invalid/synthetic-market-facebook')
-  await expect(socialLinks.nth(1)).toHaveAttribute('href', 'https://example.invalid/synthetic-market-instagram')
   await expect(root.getByText('Service fee', { exact: true })).toHaveCount(0)
-  await expect(root.getByText('15min Pickup time', { exact: true })).toBeVisible()
+  // the 15 min / 25 min times are in the information dialog, not on the page
   await expect(root.locator("[data-doc-control='business-preorder-entry']")).toHaveCount(0)
   await expect(root.locator("[data-doc-control='business-reservation-entry']")).toHaveCount(0)
 }
@@ -70,6 +65,8 @@ const openInformationDialog = async (page, root) => {
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('A synthetic business used only for documentation capture.')).toBeVisible()
   await expect(dialog.getByText('Fixture-made bowls, soups, and drinks.')).toBeVisible()
+  // the redesigned store page (its three designs) paints no social links: only the kiosk's legacy header does
+  await expect(dialog.locator("[data-doc-control='business-social-link']")).toHaveCount(0)
   await expect(dialog.getByRole('heading', { name: 'Schedule', level: 3 })).toBeVisible()
   for (const day of ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
     await expect(dialog.getByText(day, { exact: true })).toHaveCount(1)
@@ -92,7 +89,7 @@ const prepareCapture = async ({ page, capture }) => {
   if (capture.id.includes('closed')) {
     await expect(root.getByRole('heading', { name: 'Fixture Bakery', level: 1 })).toBeVisible()
     await expect(root.getByText(/^Closed · Opens /)).toBeVisible()
-    await expect(root.getByText('200 Fixture Bakery Avenue')).toBeVisible()
+    await expect(root.getByText('200 Fixture Bakery Avenue').filter({ visible: true })).toBeVisible()
     await expect(root.locator("[data-doc-control='business-information']")).toBeVisible()
     await expect(root.locator("[data-doc-control='business-preorder-entry']")).toHaveCount(0)
     return
@@ -155,16 +152,16 @@ const prepareCapture = async ({ page, capture }) => {
     const dialog = page.locator("[data-doc-section='business-reviews-dialog']")
     await expect(dialog).toBeVisible()
     await expect(dialog.locator("[data-slot='dialog-title']")).toHaveText('Reviews')
-    await expect(dialog.getByText('Synthetic Customer', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('Fixture Guest', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Synthetic C.', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Fixture G.', { exact: true })).toBeVisible()
     await expect(dialog.getByText('Fresh ingredients and a smooth pickup experience.', { exact: true })).toBeVisible()
     await expect(dialog.getByText('The menu details made choosing simple.', { exact: true })).toBeVisible()
     await expect(dialog.getByText('08/08/26', { exact: true })).toBeVisible()
     await expect(dialog.getByText('03/08/26', { exact: true })).toBeVisible()
     const reviewText = await dialog.locator('#review').allTextContents()
     expect(reviewText).toHaveLength(2)
-    expect(reviewText[0]).toContain('Synthetic Customer')
-    expect(reviewText[1]).toContain('Fixture Guest')
+    expect(reviewText[0]).toContain('Synthetic C.')
+    expect(reviewText[1]).toContain('Fixture G.')
     const overlay = page.locator("[data-doc-section='business-reviews-dialog']")
     await expect(overlay.locator("[data-slot='dialog-close-button']")).toBeVisible()
     await page.keyboard.press('Escape')
@@ -221,7 +218,7 @@ test.describe('Business details documentation', () => {
     await installNetworkGuard(page, fixture, requestLog)
     await page.goto(manifest.route, { waitUntil: 'domcontentloaded' })
     await disableMotion(page)
-    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu']")
+    await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu'][data-doc-state]")
 
     const root = await waitForResults(page)
     await assertUniversalDetails(root)

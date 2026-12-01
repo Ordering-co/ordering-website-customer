@@ -18,7 +18,10 @@ export const slotTabsOptions = (theme, group, slot, defaults = {}) => {
 // only says which property reads which variable. The keyboard focus ring is the
 // app's global one (src/ui/src/styles/Focus): it is not repeated here, only drawn
 // inside the tab where the bar scrolls (outside, the bar's overflow would cut it).
-// shortcut: the bar scrolls with the browser's own scrollbar and does not scroll
-// the selected tab into view on mount (a focused tab does); upgrade if a store has
-// more tabs than fit a phone.
-export const scrollingTabsBarClass = /* touch-target */ 'ui:overflow-x-auto ui:overscroll-x-contain ui:max-mobile:min-h-[calc(44px+var(--ui-tabs-rim))] ui:pointer-coarse:min-h-[calc(44px+var(--ui-tabs-rim))]'
+// The bar scrolls sideways only and shows no scrollbar at any width : its
+// tabs are the cue, and a native bar below 578 px (where the global `::-webkit-scrollbar`
+// rule of ThemeContext does not apply) took room from the tabs, which then also scrolled
+// vertically. `overflow-x: auto` alone computes `overflow-y: auto`, so it is hidden too.
+// shortcut: it does not scroll the selected tab into view on mount (a focused tab
+// does); upgrade if a store has more tabs than fit a phone.
+export const scrollingTabsBarClass = /* touch-target */ 'ui:overflow-x-auto ui:overflow-y-hidden ui:[scrollbar-width:none] ui:[&::-webkit-scrollbar]:hidden ui:overscroll-x-contain ui:max-mobile:min-h-[calc(44px+var(--ui-tabs-rim))] ui:pointer-coarse:min-h-[calc(44px+var(--ui-tabs-rim))]'

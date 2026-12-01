@@ -50,6 +50,7 @@ import { ComponentScope } from '~ui/src/styles/ComponentScope'
 import { AUTH_FORM, authLoginLinkVisible } from '~/utils/authForm'
 import { slotButtonOptions } from '~/utils/themeGroups'
 import { usePageSections } from '~ui/hooks/usePageSections'
+import { cleanCmsHtml } from '~ui/src/components/Cms/cmsHtml'
 
 const notValidationFields = ['coupon', 'driver_tip', 'mobile_phone', 'address', 'address_notes']
 
@@ -322,7 +323,7 @@ const SignUpBusinessUI = (props) => {
   }
 
   if (pageContent.body) {
-    return <div dangerouslySetInnerHTML={{ __html: pageContent.body }} />
+    return <div dangerouslySetInnerHTML={{ __html: cleanCmsHtml(pageContent.body, { keepLooks: true }) }} />
   }
 
   return (

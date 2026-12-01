@@ -14,7 +14,7 @@
   --color-canvas: var(--ot-color-background, #FFFFFF);
   --color-surface: var(--ot-color-surface, #FFFFFF);
   --color-surface-alt: var(--ot-color-surface-alt, #F8F9FA);
-  --color-overlay: var(--ot-color-overlay, rgba(0,0,0,0.4));
+  --color-overlay: var(--ot-color-overlay, rgba(0,0,0,0.54));
   --color-on-overlay: var(--ot-color-on-overlay, #FFFFFF);
   --color-inverse-surface: var(--ot-color-inverse-surface, #000000);
   --color-on-inverse: var(--ot-color-on-inverse, #FFFFFF);
@@ -26,15 +26,15 @@
   --color-success: var(--ot-color-success, #00884F);
   --color-on-success: var(--ot-color-on-success, #FFFFFF);
   --color-success-subtle: var(--ot-color-success-subtle, #D6FFF7);
-  --color-success-text: var(--ot-color-success-text, #00884F);
+  --color-success-text: var(--ot-color-success-text, #007E49);
   --color-warning: var(--ot-color-warning, #FFC700);
   --color-on-warning: var(--ot-color-on-warning, #000000);
   --color-warning-subtle: var(--ot-color-warning-subtle, #FFF4CC);
-  --color-warning-text: var(--ot-color-warning-text, #8F6F00);
+  --color-warning-text: var(--ot-color-warning-text, #8A6B00);
   --color-danger: var(--ot-color-danger, #DA3453);
   --color-on-danger: var(--ot-color-on-danger, #FFFFFF);
   --color-danger-subtle: var(--ot-color-danger-subtle, #FEEDF0);
-  --color-danger-text: var(--ot-color-danger-text, #DA3453);
+  --color-danger-text: var(--ot-color-danger-text, #CF2645);
   --color-info: var(--ot-color-info, #1E72E3);
   --color-on-info: var(--ot-color-on-info, #FFFFFF);
   --color-info-subtle: var(--ot-color-info-subtle, #F5F9FF);

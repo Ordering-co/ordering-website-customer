@@ -5,10 +5,9 @@ import { Divider as ReviewOrderDivider } from '../../../components/ReviewOrder/s
 import { Divider as BusinessInformationDivider } from '../../../components/BusinessInformation/styles'
 import { Divider as OrderDetailsDivider } from '../../../components/OrderDetails/styles'
 import { DriverTipDivider, WrapperRightContainer } from '../../../components/MultiCheckout/styles'
-import { SubPageList } from '../../../components/Help/styles'
 import { ItemContainer } from '../../../components/WalletTransactionItem/styles'
 import { TimeItem } from '../../../components/MomentControl/styles'
-import { SingleOfferContainer } from '../../../components/Promotions/styles'
+import { CardFoot } from '../../../components/Promotions/layouts/classicStyles'
 import { Divider as HeaderDivider } from '../../../components/Header/styles'
 
 // Where the screens use components.divider, one spot of each kind. jsdom
@@ -63,10 +62,6 @@ describe('components.divider in the screens: band', () => {
 })
 
 describe('components.divider in the screens: item', () => {
-  it('Help sub pages: the item line on the bottom edge', () => {
-    expect(renderOne(theme(), SubPageList)).toHaveStyle({ borderBottom: LINE })
-  })
-
   it('wallet transactions: the item line, the rows spaced by its spacing (0), the md space above and below', () => {
     const css = flat(renderOne(theme(), ItemContainer))
     expect(css).toContain('border-bottom:1px solid #E9ECEF;')
@@ -81,12 +76,12 @@ describe('components.divider in the screens: item', () => {
     expect(el).not.toHaveStyle({ borderTop: LINE })
   })
 
-  it('Promotions: the item line, dashed (was 2px)', () => {
-    expect(renderOne(theme(), SingleOfferContainer)).toHaveStyle({ borderBottom: '1px dashed #E9ECEF' })
+  it('Promotions: the offer card\'s line over its actions, dashed (was 2px)', () => {
+    expect(renderOne(theme(), CardFoot)).toHaveStyle({ borderTop: '1px dashed #E9ECEF' })
   })
 
   it('no line: none', () => {
-    const el = renderOne(theme((v) => { v.item.line = null }), SubPageList)
+    const el = renderOne(theme((v) => { v.item.line = null }), ItemContainer)
     expect(flat(el)).toContain('border-bottom:none')
   })
 })

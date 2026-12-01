@@ -2,15 +2,16 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { useApi } from '~components/contexts/ApiContext'
 
 // Tiny reactive store for the enabled-languages list, shared across the app so
-// every consumer (the persistent SidebarMenu + the profile page) reads the same
-// value and a single source of truth drives them all.
+// every consumer (the header selector, the SidebarMenu, the profile page) reads
+// the same value and one request (`inFlight`) serves them all. The selectors'
+// controller is given this list so it never asks for it again.
 //
-// `languages === null` means "not known yet". The always-mounted header
-// language selector primes this early (primeEnabledLanguages), and any consumer
-// will fetch once as a fallback. Because it's an external store, priming
-// re-renders every consumer immediately — so the language menu/page know the
-// count without a load-then-hide flash.
-let languages = null
+// `list === null` means "not known yet". Because it's an external store, the
+// answer re-renders every consumer at once — so the language menu/page know the
+// count without a load-then-hide flash. A failed or timed-out request is not "no
+// languages": the list stays unknown (`failed`, so nothing waits on it forever) and
+// the next consumer that mounts asks again; `[]` is only what the API answered.
+let state = { list: null, failed: false }
 let inFlight = null
 const listeners = new Set()
 
@@ -19,43 +20,40 @@ const subscribe = (listener) => {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
-const getSnapshot = () => languages
+const getSnapshot = () => state
 
-/**
- * Seed the store from a list the app already loaded elsewhere (the header
- * language selector). Reactive: re-renders every consumer.
- */
+// Sets the list as if the API had answered it (a screen mounted without the app, such as a fixture, says which languages it has)
 export const primeEnabledLanguages = (list) => {
-  if (Array.isArray(list)) {
-    languages = list
-    emit()
-  }
+  state = { list, failed: false }
+  inFlight = null
+  emit()
 }
 
 export const useEnabledLanguages = () => {
   const [ordering] = useApi()
-  const list = useSyncExternalStore(subscribe, getSnapshot)
+  const { list, failed } = useSyncExternalStore(subscribe, getSnapshot)
 
   useEffect(() => {
-    if (languages !== null || inFlight) return
+    // (no API to ask yet: a screen drawn without one, as in a test, waits instead of failing)
+    if (state.list !== null || inFlight || typeof ordering?.languages !== 'function') return
     inFlight = ordering
       .languages()
       .where([{ attribute: 'enabled', value: true }])
       .get()
       .then(({ content: { error, result } }) => {
-        if (languages === null) languages = error ? [] : (result || [])
+        state = error ? { list: null, failed: true } : { list: result || [], failed: false }
         inFlight = null
         emit()
       })
       .catch(() => {
-        if (languages === null) languages = []
+        state = { list: null, failed: true }
         inFlight = null
         emit()
       })
   }, [])
 
   return {
-    loading: list === null,
+    loading: list === null && !failed,
     languages: list || [],
     hasMultiple: (list?.length ?? 0) > 1
   }

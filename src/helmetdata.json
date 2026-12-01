@@ -15,6 +15,10 @@
     "title": "Orders",
     "robots": "index, follow"
   },
+  "invite_and_earn": {
+    "title": "Invite and earn",
+    "robots": "noindex, nofollow"
+  },
   "search": {
     "title": "Search",
     "robots": "index, follow"

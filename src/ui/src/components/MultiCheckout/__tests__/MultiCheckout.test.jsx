@@ -1,6 +1,7 @@
+import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { renderWithClassicAuth as renderWithProviders } from '~ui/src/components/__tests__/helpers/authClassicTheme'
 import { defaultTheme, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { checkoutCartFixture } from '../../__tests__/helpers/checkoutTestMocks'
 import { sampleBusiness } from '../../__tests__/helpers/ordersTestMocks'
@@ -123,7 +124,7 @@ describe('MultiCheckout', () => {
   it('renders checkout title and place order action', () => {
     const { getByText } = renderPage(<MultiCheckout cartUuid={checkoutCartFixture.uuid} />)
     expect(getByText('Checkout')).toBeInTheDocument()
-    expect(getByText('Place Order')).toBeInTheDocument()
+    expect(getByText(/^Place Order/)).toBeInTheDocument()
   })
 
   it('offers an exit when the single cart in a group has an unusable identifier', () => {
@@ -147,7 +148,7 @@ describe('MultiCheckout', () => {
     const { getByText, queryByTestId } = renderPage(
       <MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} />
     )
-    expect(getByText('Place Order').closest('button')).not.toBeDisabled()
+    expect(getByText(/^Place Order/).closest('button')).not.toBeDisabled()
     expect(queryByTestId('student-details-stub')).not.toBeInTheDocument()
   })
 
@@ -166,11 +167,11 @@ describe('MultiCheckout', () => {
 
   it('not placing: no spinner and no aria-busy; the group still loading disables it', () => {
     const { getByText, rerender } = renderPage(<MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} />)
-    const button = getByText('Place Order').closest('button')
+    const button = getByText(/^Place Order/).closest('button')
     expect(button).not.toHaveAttribute('aria-busy')
     expect(button.querySelector('[aria-hidden]')).toBeNull()
     rerender(<MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} cartGroup={{ loading: true, result: null }} />)
-    expect(getByText('Place Order').closest('button')).toBeDisabled()
+    expect(getByText(/^Place Order/).closest('button')).toBeDisabled()
   })
 
   // implementation notesthe one Place Order is the base Button; its slot changes with the width and the store's options reach it
@@ -204,7 +205,7 @@ describe('MultiCheckout', () => {
     const { getByText, getByTestId } = renderPage(
       <MultiCheckout cartUuid={schoolCartWithoutStudent.uuid} openCarts={[foodCart, schoolCartWithoutStudent]} />
     )
-    const button = getByText('Place Order').closest('button')
+    const button = getByText(/^Place Order/).closest('button')
     expect(button).toBeDisabled()
     expect(getByText('Please select a student to place the order.')).toBeInTheDocument()
     expect(getByTestId('student-details-stub')).toHaveTextContent('school-cart')
@@ -216,7 +217,7 @@ describe('MultiCheckout', () => {
     const { getByText, getByTestId } = renderPage(
       <MultiCheckout cartUuid={schoolCartWithoutStudent.uuid} openCarts={[schoolCartWithoutStudent]} />
     )
-    const button = getByText('Place Order').closest('button')
+    const button = getByText(/^Place Order/).closest('button')
     expect(button).toBeDisabled()
     fireEvent.click(getByTestId('student-details-stub'))
     expect(button).not.toBeDisabled()
@@ -228,7 +229,7 @@ describe('MultiCheckout', () => {
     const { getByText, getAllByTestId } = renderPage(
       <MultiCheckout cartUuid={schoolCartWithStudent.uuid} openCarts={[schoolCartWithStudent, secondSchoolCart]} />
     )
-    const button = getByText('Place Order').closest('button')
+    const button = getByText(/^Place Order/).closest('button')
     const selectors = getAllByTestId('student-details-stub')
     expect(selectors).toHaveLength(2)
     expect(selectors[0]).toHaveTextContent('school-cart')
@@ -248,7 +249,7 @@ describe('MultiCheckout', () => {
       <MultiCheckout cartUuid={groupCart.uuid} openCarts={[groupCart]} />
     )
     expect(getByTestId('student-details-stub')).toHaveTextContent('the-school')
-    expect(getByText('Place Order').closest('button')).toBeDisabled()
+    expect(getByText(/^Place Order/).closest('button')).toBeDisabled()
   })
 
   it('detects the school from the business lookup when neither payload carries the vertical', () => {
@@ -258,7 +259,7 @@ describe('MultiCheckout', () => {
       <MultiCheckout cartUuid={groupCart.uuid} openCarts={[groupCart]} />
     )
     expect(getByTestId('student-details-stub')).toHaveTextContent('los_carrisos')
-    expect(getByText('Place Order').closest('button')).toBeDisabled()
+    expect(getByText(/^Place Order/).closest('button')).toBeDisabled()
   })
 
   it('trusts the order context student when the cart group omits it', () => {
@@ -270,14 +271,14 @@ describe('MultiCheckout', () => {
     const { getByText } = renderPage(
       <MultiCheckout cartUuid={groupCart.uuid} openCarts={[groupCart]} />
     )
-    expect(getByText('Place Order').closest('button')).not.toBeDisabled()
+    expect(getByText(/^Place Order/).closest('button')).not.toBeDisabled()
   })
 
   it('allows place order once every school cart has a student', () => {
     const { getByText, queryByText } = renderPage(
       <MultiCheckout cartUuid={schoolCartWithStudent.uuid} openCarts={[foodCart, schoolCartWithStudent]} />
     )
-    expect(getByText('Place Order').closest('button')).not.toBeDisabled()
+    expect(getByText(/^Place Order/).closest('button')).not.toBeDisabled()
     expect(queryByText('Please select a student to place the order.')).not.toBeInTheDocument()
   })
 
@@ -286,11 +287,98 @@ describe('MultiCheckout', () => {
     const { getByText, queryByText } = renderWithProviders(
       <MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} />
     )
-    const button = getByText('Place Order').closest('button')
+    const button = getByText(/^Place Order/).closest('button')
     expect(button).toBeDisabled()
     expect(queryByText('Continue as guest')).not.toBeInTheDocument()
     fireEvent.click(button)
     expect(handleGroupPlaceOrder).not.toHaveBeenCalled()
+  })
+
+  // a One store site follows the project's guest checkout settings too
+  describe('One store site ', () => {
+    const oneStore = () => themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: sampleBusiness.slug } })
+
+    it('setting off: asks to sign up or log in, no guest continue, no guest order', () => {
+      permissionMocks.session = { user: { guest_id: 'guest-1' }, loading: false }
+      permissionMocks.config = { configs: { guest_checkout_enabled: { value: '0' }, allowed_order_types_guest_checkout: { value: '' } } }
+      const { getByText, queryByText } = renderWithProviders(
+        <MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} />,
+        { theme: oneStore() }
+      )
+      expect(getByText('Sign up')).toBeInTheDocument()
+      expect(getByText('Login')).toBeInTheDocument()
+      expect(queryByText('Continue as guest')).not.toBeInTheDocument()
+      expect(getByText('Guest checkout is not available for this order type.')).toBeInTheDocument()
+      const button = getByText(/^Place Order/).closest('button')
+      expect(button).toBeDisabled()
+      fireEvent.click(button)
+      expect(handleGroupPlaceOrder).not.toHaveBeenCalled()
+    })
+
+    it('setting on but the order type not allowed: same prompt', () => {
+      permissionMocks.session = { user: { guest_id: 'guest-1' }, loading: false }
+      permissionMocks.config = { configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'pickup' } } }
+      const { getByText, queryByText } = renderWithProviders(
+        <MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} />,
+        { theme: oneStore() }
+      )
+      expect(getByText('Sign up')).toBeInTheDocument()
+      expect(queryByText('Continue as guest')).not.toBeInTheDocument()
+    })
+
+    it('setting on and the order type allowed: Continue as guest stays', () => {
+      permissionMocks.session = { user: { guest_id: 'guest-1' }, loading: false }
+      permissionMocks.config = { configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'delivery' } } }
+      const { getByText } = renderWithProviders(
+        <MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} />,
+        { theme: oneStore() }
+      )
+      expect(getByText('Continue as guest')).toBeInTheDocument()
+    })
+  })
+
+  // a guest pays with the four Stripe methods without signing up
+  describe.each(['stripe', 'stripe_connect', 'stripe_connect_v2', 'stripe_redirect'])('paying with %s', (gateway) => {
+    const stripeSelected = { id: 2, gateway, paymethod_id: 2, data: { id: 7, card_token: 'tok' } }
+    const guestAllowed = { configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'delivery' } } }
+
+    it('an allowed guest places the order and never sees the sign up', () => {
+      permissionMocks.session = { user: { guest_id: 'guest-1' }, loading: false }
+      permissionMocks.config = guestAllowed
+      const { getByText, queryByTestId } = renderWithProviders(
+        <MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} paymethodSelected={stripeSelected} />
+      )
+      fireEvent.click(getByText('Continue as guest'))
+      fireEvent.click(getByText(/^Place Order/).closest('button'))
+      expect(handleGroupPlaceOrder).toHaveBeenCalledTimes(1)
+      expect(queryByTestId('signup-form')).not.toBeInTheDocument()
+      paymentMocks.props.handlePlaceOrder()
+      expect(handleGroupPlaceOrder).toHaveBeenCalledTimes(2)
+      expect(queryByTestId('signup-form')).not.toBeInTheDocument()
+    })
+
+    it('a guest who is not allowed stays blocked and nothing opens the sign up', () => {
+      permissionMocks.session = { user: { guest_id: 'guest-1' }, loading: false }
+      permissionMocks.config = { configs: {} }
+      const { getByText, queryByTestId } = renderWithProviders(
+        <MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} paymethodSelected={stripeSelected} />
+      )
+      const button = getByText(/^Place Order/).closest('button')
+      expect(button).toBeDisabled()
+      fireEvent.click(button)
+      paymentMocks.props.handlePlaceOrder()
+      expect(handleGroupPlaceOrder).not.toHaveBeenCalled()
+      expect(queryByTestId('signup-form')).not.toBeInTheDocument()
+    })
+
+    it('a registered account places the order as before', () => {
+      const { getByText, queryByTestId } = renderWithProviders(
+        <MultiCheckout cartUuid={foodCart.uuid} openCarts={[foodCart]} paymethodSelected={stripeSelected} />
+      )
+      fireEvent.click(getByText(/^Place Order/).closest('button'))
+      expect(handleGroupPlaceOrder).toHaveBeenCalledTimes(1)
+      expect(queryByTestId('signup-form')).not.toBeInTheDocument()
+    })
   })
 
   it('revalidates a retained multi-checkout payment callback after permission revocation', () => {
@@ -312,7 +400,7 @@ describe('MultiCheckout', () => {
     retainedPlaceOrder()
 
     expect(handleGroupPlaceOrder).not.toHaveBeenCalled()
-    expect(getByText('Place Order').closest('button')).toBeDisabled()
+    expect(getByText(/^Place Order/).closest('button')).toBeDisabled()
   })
 
   // implementation notesthe guest gate and the back action are the base Button, and still do what they did

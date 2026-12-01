@@ -9,16 +9,19 @@ import { StripeElementsForm as StripeElementsFormController } from '~components/
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { CardForm } from '~ui/src/components/CardForm'
 import { StripeMethodForm } from '~ui/src/components/StripeMethodForm'
+import { stripeAppearance } from '~ui/src/design-system/lib/sdkStyle'
 import { themeFonts } from '~/utils/appTheme'
 
 /**
- * The fonts the card fields use inside Stripe's iframes (the
- * body font of the theme, as the page loads it). Undefined otherwise.
+ * Elements gets the active theme and the body font used by Stripe's iframes.
+ * Individual card elements get their Style options in CardForm.
  */
 export const stripeElementsOptions = (theme) => {
-  const href = theme?.css && themeFonts(theme).body?.href
-  if (typeof href !== 'string' || !href.startsWith('https://')) return undefined
-  return { fonts: [{ cssSrc: href }] }
+  if (!theme?.css) return undefined
+  const options = { appearance: stripeAppearance(theme) }
+  const href = themeFonts(theme).body?.href
+  if (typeof href === 'string' && href.startsWith('https://')) options.fonts = [{ cssSrc: href }]
+  return options
 }
 
 const StripeElementsFormUI = (props) => {
@@ -38,12 +41,13 @@ const StripeElementsFormUI = (props) => {
   } = props
   const [, t] = useLanguage()
   const theme = useTheme()
+  const stripe = useMemo(() => publicKey ? loadStripe(publicKey) : null, [publicKey])
   const elementsOptions = useMemo(() => stripeElementsOptions(theme), [theme])
   return (
     <>
       {publicKey
         ? (
-        <Elements stripe={loadStripe(publicKey)} options={elementsOptions}>
+        <Elements stripe={stripe} options={elementsOptions}>
           {methodsPay?.includes(paymethod)
             ? (
             <StripeMethodForm

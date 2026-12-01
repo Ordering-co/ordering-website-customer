@@ -95,6 +95,40 @@
       "method": "PUT",
       "pattern": "^/v400/en/docsmarket/order_options(?:\\?.*)?$",
       "assert": { "minCount": 0, "maxCount": 3 },
+      "responseSequence": [
+        {
+          "error": false,
+          "result": {
+            "id": 9301,
+            "user_id": 9101,
+            "type": 1,
+            "address": {
+              "id": 9201,
+              "address": "100 Synthetic Market Street, Test City, TX 78701",
+              "zipcode": "78701",
+              "country_code": "US",
+              "location": { "lat": 30.2672, "lng": -97.7431 }
+            },
+            "carts": []
+          }
+        },
+        {
+          "error": false,
+          "result": {
+            "id": 9301,
+            "user_id": 9101,
+            "type": 2,
+            "address": {
+              "id": 9201,
+              "address": "100 Synthetic Market Street, Test City, TX 78701",
+              "zipcode": "78701",
+              "country_code": "US",
+              "location": { "lat": 30.2672, "lng": -97.7431 }
+            },
+            "carts": []
+          }
+        }
+      ],
       "response": {
         "error": false,
         "result": {
@@ -128,7 +162,7 @@
     {
       "method": "GET",
       "pattern": "^/v400/en/docsmarket/users/9101/addresses(?:\\?.*)?$",
-      "assert": { "minCount": 0, "maxCount": 1 },
+      "assert": { "minCount": 0, "maxCount": 3 },
       "response": {
         "error": false,
         "result": [
@@ -151,7 +185,7 @@
         "error": false,
         "result": {
           "user_id": 9101,
-          "type": 2,
+          "type": 1,
           "address": {
             "id": 9201,
             "address": "100 Synthetic Market Street, Test City, TX 78701",

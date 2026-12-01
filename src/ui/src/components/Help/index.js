@@ -1,104 +1,61 @@
-import React, { useState } from 'react'
+import React, { useMemo } from 'react'
+import { Redirect, useHistory, useParams } from 'react-router-dom'
 import { useTheme } from 'styled-components'
-import {
-  HelpContainer,
-  BreadCrumbContainer,
-  BreadCrumbLink,
-  Title,
-  HelpContentWrapper,
-  SubPageList,
-  SubPageItem,
-  SubPage,
-  SubPageLabel,
-  SubPageChevron,
-  SubTitle,
-  LastOrdersListWrapper
-} from './styles'
-
+import loadable from '@loadable/component'
+import Skeleton from 'react-loading-skeleton'
+import 'react-loading-skeleton/dist/skeleton.css'
 import { useLanguage } from '~components/contexts/LanguageContext'
-import { LastOrders } from '~ui/src/components/LastOrders'
-import { HelpStaticPage } from '~ui/src/components/HelpStaticPage'
+import { useSession } from '~components/contexts/SessionContext'
 import { usePageSections } from '~ui/hooks/usePageSections'
+import { useHelpTopics } from '~ui/src/components/HelpStaticPage'
+import { lazyRetry } from '~/components/LazyRetry'
+import { HELP_TEMPLATE_CENTER, HELP_TEMPLATE_TOPICS, helpTemplate } from './helpTemplate'
+import { helpContact, topicById } from './helpModel'
+import { HelpLastOrder } from './HelpParts'
+import { HelpContainer, SkeletonLines, SrOnly } from './styles'
 
-import { ChevronIcon } from '~ui/src/styles/Chevron'
-import { themeIconSize } from '~/utils/themeTokens'
-import { getThemeCss } from '~/utils/themeCss'
-
-export const Help = (props) => {
+// The two designs load when the theme asks for one (neither belongs in any other chunk). While one loads, the page's skeleton.
+const Loading = () => {
   const [, t] = useLanguage()
+  return (
+    <div aria-busy='true' data-doc-state='loading'>
+      <SrOnly role='status'>{t('HELP_TOPIC_LOADING', 'Loading the topic…')}</SrOnly>
+      <SkeletonLines aria-hidden='true'>{[40, 100, 96, 88].map((width) => <Skeleton key={width} width={`${width}%`} />)}</SkeletonLines>
+    </div>
+  )
+}
+const designs = { fallback: <Loading /> }
+const TopicsHelp = loadable(() => lazyRetry(() => import('./layouts/TopicsHelp')), designs)
+const CenterHelp = loadable(() => lazyRetry(() => import('./layouts/CenterHelp')), designs)
+
+/**
+ * The help page (`/help`) in the design the theme chooses (`components.help.base.template`: `center`, a help center, or
+ * `topics`, a list of topics that open on their own page, `/help/:topic`). Both have the three topics (pages of the site's
+ * CMS), the customer's last order, and the site's contact; the theme shows, hides and orders those sections
+ * (`pages.help`). Without a session the page is there: the topics and the contact, and the center a line to log in.
+ */
+export const Help = (props) => {
   const theme = useTheme()
-  // The topics are a list of card rows (buttons) and the open topic's title
-  // is the page's h1
-  const [selectedPage, setSelectedPage] = useState(null)
-  // the topics and the last order (pages.help, group main), in the theme's
-  // order; the theme may hide either
-  const { render } = usePageSections('help')
+  const history = useHistory()
+  const [{ auth }] = useSession()
+  const { topic: topicId } = useParams()
+  const topics = useHelpTopics()
+  const sections = usePageSections('help')
+  const contact = useMemo(() => helpContact(theme), [theme])
+  const template = helpTemplate(theme)
 
-  const menuList = [
-    { id: 1, title: t('HELP_WITH_AN_ORDER', 'Help with an order') },
-    { id: 2, title: t('ACCOUNT_AND_PAYMENT_OPTIONS', 'Account and Payment Options') },
-    { id: 3, title: t('GUIDE_TO_ORDERING', 'Guide to Ordering') }
-  ]
-
-  const sectionRenderers = {
-    help_topics: () => (
-      <SubPageList>
-        {
-          menuList && menuList.map((page, i) => (
-            <SubPageItem key={i}>
-              <SubPage
-                data-doc-control={`help-topic-${page.id}`}
-                onClick={() => setSelectedPage(page)}
-              >
-                <SubPageLabel>{page?.title}</SubPageLabel>
-                {/* components.help_topic chevron_size (its color, the
-                    chevron_color, is the wrapper's) */}
-                <SubPageChevron>
-                  <ChevronIcon kind='navigate' size={getThemeCss(theme, 'help_topic').base.chevron_size} />
-                </SubPageChevron>
-              </SubPage>
-            </SubPageItem>
-          ))
-        }
-      </SubPageList>
-    ),
-    last_order: () => (
-      <LastOrdersListWrapper>
-        <LastOrders {...props} />
-      </LastOrdersListWrapper>
-    )
-  }
+  // a topic that does not exist is the list; the center keeps its topics on `/help` (an anchor: `/help#guide`)
+  if (topicId && !topicById(topicId)) return <Redirect to='/help' />
+  if (topicId && template === HELP_TEMPLATE_CENTER) return <Redirect to={{ pathname: '/help', hash: `#${topicId}` }} />
+  const Design = template === HELP_TEMPLATE_TOPICS ? TopicsHelp : CenterHelp
 
   return (
-    <HelpContainer data-doc-section='help'>
-      {selectedPage && (
-        <>
-          <BreadCrumbContainer>
-            <BreadCrumbLink
-              className='deactive'
-              onClick={() => setSelectedPage(null)}
-            >
-              {t('HELP', 'Help')}
-            </BreadCrumbLink>
-            <ChevronIcon kind='navigate' size={themeIconSize(theme, 'sm')} />
-            <span aria-current='page'>{selectedPage?.title}</span>
-          </BreadCrumbContainer>
-          <SubTitle>{selectedPage?.title}</SubTitle>
-        </>
-      )}
-      {
-        !selectedPage && (
-          <>
-            <Title>{t('HELP', 'Help')}</Title>
-            <HelpContentWrapper>
-              {render(sectionRenderers, { group: 'main' })}
-            </HelpContentWrapper>
-          </>
-        )
-      }
-      {selectedPage?.id === 1 && <HelpStaticPage slug='helpOrder' />}
-      {selectedPage?.id === 2 && <HelpStaticPage slug='helpAccountAndPayment' />}
-      {selectedPage?.id === 3 && <HelpStaticPage slug='helpOrderingGuide' />}
+    <HelpContainer data-doc-section='help' data-doc-template={template}>
+      <HelpLastOrder auth={auth} {...props}>
+        {({ order }) => (
+          <Design topicId={topicId} auth={auth} topics={topics} order={order} contact={contact} sections={sections} go={(path) => history.push(path)} />
+        )}
+      </HelpLastOrder>
     </HelpContainer>
   )
 }

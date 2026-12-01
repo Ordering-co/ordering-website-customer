@@ -5,8 +5,13 @@ export const buildPwaPluginOptions = () => ({
   manifest: false,
   workbox: {
     globPatterns: ['**/*.{js,css,svg,png,jpg,jpeg,webp,woff,woff2,ico}'],
-    // The map illustration is optional. A failed request must never fail SW installation.
-    globIgnores: ['**/index.html', '**/*.html', '**/manifest.json', '**/address-map-illustration-*.svg'],
+    // Optional media and controls load on the pages that use them.
+    globIgnores: [
+      '**/index.html', '**/*.html', '**/manifest.json', '**/address-map-illustration-*.svg',
+      '**/cmsHtml-*.js', '**/smoothscroll-*.js',
+      '**/product-*.jpg', '**/{left-arrow,right-arrow,map-pin,not-found-lighting,search-icon,wallet-points}-*.svg',
+      '**/HeroCarousel-*.js', '**/HeroVideo-*.js', '**/useHeroPlayback-*.js'
+    ],
     navigateFallback: null,
     navigateFallbackDenylist: [/.*/],
     maximumFileSizeToCacheInBytes: 15 * 1024 * 1024

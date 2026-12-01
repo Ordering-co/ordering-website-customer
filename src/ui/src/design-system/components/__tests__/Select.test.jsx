@@ -627,7 +627,7 @@ describe('Select: a segment of the segmented radio group (the order-type capsule
     expect(segment.getAttribute('class')).toContain('ui:data-checked:bg-(--ui-tabs-active-background)')
     expect(segment.getAttribute('class')).toContain('ui:flex-[1_1_0]')
     // one look: what the radio segment writes, the select's segment writes
-    const shared = ['ui:text-(--ui-tabs-inactive)', 'ui:px-(--ui-tabs-padding-x)', 'ui:rounded-(--ui-tabs-tab-radius)']
+    const shared = ['ui:text-[color:var(--surface-muted,var(--ui-tabs-inactive))]', 'ui:px-(--ui-tabs-padding-x)', 'ui:rounded-(--ui-tabs-tab-radius)']
     shared.forEach((name) => { expect(segment.getAttribute('class')).toContain(name); expect(radio.getAttribute('class')).toContain(name) })
     // it paints no box of its own: the bar's variables reach it by inheritance
     expect(vars(segment, '--ui-tabs')).toEqual({})

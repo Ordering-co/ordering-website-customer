@@ -2,7 +2,6 @@ import React from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { useLocation } from 'react-router-dom'
 import { renderWithProviders } from '../../../__tests__/helpers/testUtils'
-import { themeWithValues } from '../../../ui/src/styles/__tests__/themeTestUtils'
 import { BusinessListingSearch } from '../index'
 
 const emit = vi.fn()
@@ -37,6 +36,7 @@ vi.mock('~ui/src/components/BusinessListingSearch', () => ({
     <div data-testid='business-listing-search-ui'>
       <span data-testid='default-term'>{props.defaultTerm}</span>
       <span data-testid='show-map'>{String(props.isShowMap)}</span>
+      <span data-testid='no-address'>{String(props.noAddress)}</span>
       <button type='button' onClick={() => props.onBusinessClick({ slug: 'demo-store' })}>business</button>
       <button
         type='button'
@@ -63,27 +63,30 @@ describe('BusinessListingSearch page', () => {
     }
   })
 
-  it('redirects home when there is no search location', () => {
-    orderState = { loading: false, options: {} }
-    const { queryByTestId } = renderWithProviders(<BusinessListingSearch />, {
-      initialEntries: ['/search'],
-      routePath: '/search'
-    })
-    expect(queryByTestId('business-listing-search-ui')).not.toBeInTheDocument()
-  })
-
-  it.each([
-    ['ordering_only', '/'],
-    ['full_website', '/order']
-  ])('without a search location it goes back to the menu: %s -> %s', (experience, menu) => {
+  it('without a search location the page stays and asks for the address, keeping the term (no redirect)', () => {
     orderState = { loading: false, options: {} }
     const Where = () => <span data-testid='where'>{useLocation().pathname}</span>
-    const theme = themeWithValues((values) => { values.site.experience = experience; return values })
     const { getByTestId } = renderWithProviders(<><BusinessListingSearch /><Where /></>, {
-      initialEntries: ['/search'],
-      theme
+      initialEntries: ['/business_search?term=pizza']
     })
-    expect(getByTestId('where')).toHaveTextContent(`${menu}`)
+    expect(getByTestId('where')).toHaveTextContent('/business_search')
+    expect(getByTestId('no-address')).toHaveTextContent('true')
+    expect(getByTestId('default-term')).toHaveTextContent('pizza')
+  })
+
+  it('with a location (the order\'s or the link\'s) it does not ask', () => {
+    const { getByTestId, unmount } = renderWithProviders(<BusinessListingSearch />, { initialEntries: ['/business_search'] })
+    expect(getByTestId('no-address')).toHaveTextContent('false')
+    unmount()
+    orderState = { loading: false, options: {} }
+    const view = renderWithProviders(<BusinessListingSearch />, { initialEntries: ['/business_search?lat=40.7&lng=-74.0'] })
+    expect(view.getByTestId('no-address')).toHaveTextContent('false')
+  })
+
+  it('while the order loads it does not ask yet', () => {
+    orderState = { loading: true, options: {} }
+    const { getByTestId } = renderWithProviders(<BusinessListingSearch />, { initialEntries: ['/business_search'] })
+    expect(getByTestId('no-address')).toHaveTextContent('false')
   })
 
   it('renders listing search with term and map view from query', () => {

@@ -12,6 +12,7 @@ import { useOrder } from '~components/contexts/OrderContext'
 import { getHourMin, getIconCard } from '~ui/utils'
 import { FallbackImage } from '~ui/src/styles/FallbackImage'
 import { businessLogoPlaceholder } from '~/utils/themeTokens'
+import { entityLogoOr } from '~/utils/siteBranding'
 
 import { Icon } from '~ui/src/design-system/components/Icon'
 
@@ -26,6 +27,7 @@ export const OrderSuccessModal = (props) => {
 
   const [, t] = useLanguage()
   const theme = useTheme()
+  const businessLogoOwn = entityLogoOr(theme, businessData, businessLogoPlaceholder(theme))
   const [OrderState] = useOrder()
 
   const businessAddress = () => {
@@ -102,10 +104,10 @@ export const OrderSuccessModal = (props) => {
         )}
         {isCheckOut && (
           <OrderItem>
-            {(businessData?.logo || businessLogoPlaceholder(theme)) && (
+            {(businessLogoOwn.src || businessLogoPlaceholder(theme)) && (
               <span className='item-icon business-logo'>
                 {/* a logo that fails to load: the theme's placeholder */}
-                <FallbackImage src={businessData?.logo} fallback={businessLogoPlaceholder(theme)} alt='' />
+                <FallbackImage src={businessLogoOwn.src} data-logo-plate={businessLogoOwn.plate || undefined} fallback={businessLogoPlaceholder(theme)} alt='' />
               </span>
             )}
             <span className='item-text'>

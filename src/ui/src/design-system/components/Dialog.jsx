@@ -87,7 +87,7 @@ export const modalVars = (theme, { size, closeButton = true, closeGroup, width, 
 }
 
 // The close (and a sheet's handle) sits over the scrolling body. Once the body has scrolled, the band
-// they own is clipped off it (not painted, not hit-tested): a field or action never goes under the
+// they own is covered (BandEdge): a field or action never shows or takes a tap under the
 // X or the grab bar, so a tap on it is the field's and a tap on the X closes only that layer. `scroll-padding`
 // keeps a focused control out of the band. The band is ONE measure, `--ui-protected-zone`: the larger of the
 // close's (unset without a close button) and the handle's grab zone (unset on a layer with no handle), so a
@@ -97,18 +97,21 @@ export const SCROLL_BAND = [
   'ui:[--ui-protected-zone:max(var(--ui-dialog-close-zone,0px),var(--sheet-handle-target,0px))]',
   // published for the layer's content (like --sheet-handle-target): a sticky bar inside the body stays below the band
   'ui:[--layer-protected-zone:var(--ui-protected-zone)]',
-  'ui:scroll-pt-(--ui-protected-zone) ui:data-scrolled:[clip-path:inset(var(--ui-protected-zone)_0_0_0)]'
+  'ui:scroll-pt-(--ui-protected-zone)'
 ].join(' ')
-// The band is the popup's own surface once the body scrolls. Its lower edge is drawn with the theme's divider so
+// The band is the popup's own surface once the body scrolls: an opaque cover over the body's top, under the X and the
+// handle (z-10), that takes the taps meant for what goes by under it. Its lower edge is drawn with the theme's divider so
 // the content that goes by ends at a line, not at nothing (the photo was cut off by a blank strip). It is the
-// popup's sibling, not the body's child, so the clip does not take it and it adds no row to the scroll.
+// popup's sibling, not the body's child, so it adds no row to the scroll.
+// Never a clip-path on the scroller itself : in WebKit it takes the scroll off the compositor, and on iPhone
+// the cart's list jumped, snapped back and its sticky Checkout flickered while scrolling.
 // It shows while the body before it is scrolled (data-scrolled), and repeats the band's measure (`--ui-protected-zone` is the scroller's own variable, not the popup's).
 export const BandEdge = () => (
   <div
     aria-hidden='true'
     data-slot='band-edge'
-    style={{ top: 'max(var(--ui-dialog-close-zone,0px),var(--sheet-handle-target,0px))' }}
-    className='ui:pointer-events-none ui:absolute ui:inset-x-none ui:hidden ui:[[data-scrolled]~&]:block ui:[border-top:var(--ui-dialog-band-line,none)]'
+    style={{ height: 'max(var(--ui-dialog-close-zone,0px),var(--sheet-handle-target,0px))' }}
+    className='ui:absolute ui:inset-x-none ui:top-none ui:z-[9] ui:hidden ui:[[data-scrolled]~&]:block ui:bg-(--ui-modal-background) ui:[border-bottom:var(--ui-dialog-band-line,none)]'
   />
 )
 // `bandFree` (a flush sheet, implementation notes): while a `[data-band-free]` piece (the product's photo) still fills the
@@ -225,7 +228,8 @@ const SCROLL = 'ui:flex ui:min-h-[0] ui:flex-1 ui:flex-col ui:overflow-y-auto ui
 // `--layer-end-gap` says the other half: after the content comes that padding and nothing else, so what ends the content (a
 // container's own trailing padding and margin) reads it as its end space, with its usual one as the fallback where no layer says it.
 const END_GAP = 'ui:[--layer-end-gap:0px]'
-const PAD_BOTTOM = `ui:[--layer-pad-bottom:var(--ui-modal-padding)] ${END_GAP}`
+// `--layer-side-gap` is the same for the sides: the body has its padding there, so a container that adds its own (the cart's) reads 0
+const PAD_BOTTOM = `ui:[--layer-pad-bottom:var(--ui-modal-padding)] ${END_GAP} ui:[--layer-side-gap:0px]`
 export const BODY = `${SCROLL} ${PAD_BOTTOM} ui:px-(--ui-modal-padding) ui:pt-(--ui-modal-padding-top) ui:pb-[calc(var(--ui-modal-padding)_+_var(--keyboard-inset,0px))]`
 // `flush`: the content reaches the edges (an image, a profile with its own cover); never both paddings in one class list.
 const body = (flush) => (flush ? `${SCROLL} ui:[--layer-pad-bottom:0px] ${END_GAP} ui:px-none ui:pt-none ui:pb-[var(--keyboard-inset,0px)]` : BODY)
@@ -281,9 +285,9 @@ const DialogHeader = ({ className, ...props }) => (
   <div data-slot='dialog-header' className={cn('ui:mb-(--ui-modal-gap) ui:flex ui:flex-col ui:gap-xs ui:pe-(--ui-dialog-close-room,0px)', className)} {...props} />
 )
 
-// The actions: over the content by `actions_gap`, `actions_spacing` apart, sharing the row.
+// The actions: over the content by `actions_gap`, `actions_spacing` apart, sharing the row; one that does not fit beside the other goes under it, never cut.
 const DialogFooter = ({ className, ...props }) => (
-  <div data-slot='dialog-footer' className={cn('ui:mt-(--ui-modal-actions-gap) ui:flex ui:gap-(--ui-modal-actions-spacing) ui:*:flex-1', className)} {...props} />
+  <div data-slot='dialog-footer' className={cn('ui:mt-(--ui-modal-actions-gap) ui:flex ui:flex-wrap ui:gap-(--ui-modal-actions-spacing) ui:*:min-w-max ui:*:flex-1', className)} {...props} />
 )
 
 // The title is the modal's own text style (`components.modal.base.title`).

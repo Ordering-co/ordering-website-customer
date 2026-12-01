@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useId, useRef } from 'react'
+import React, { Suspense, lazy, useState, useEffect, useId, useRef } from 'react'
 import { useTheme } from 'styled-components'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
-import { StudentsList } from '../StudentsList'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 import {
   Container,
@@ -10,11 +10,9 @@ import {
   UserImage,
   Image,
   SideForm,
-  SavedPlaces,
   UploadImageIcon,
   SkeletonWrapper,
   WrapperForm,
-  EditPhotoAction,
   FieldError
 } from './styles'
 
@@ -32,17 +30,32 @@ import { Alert } from '~ui/src/components/Confirm'
 import { useCountdownTimer } from '~ui/hooks/useCountdownTimer'
 import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { FallbackImage } from '~ui/src/styles/FallbackImage'
-import { AddressList } from '~ui/src/components/AddressList'
 import { VerifyCodeForm } from '~ui/src/components/VerifyCodeForm'
 import { UserFormDetailsUI } from '~ui/src/components/UserFormDetails'
 import { usePageSections } from '~ui/hooks/usePageSections'
 import { AccountInviteOnEnter } from '../AccountInvite'
-import { slotButtonOptions } from '~/utils/themeGroups'
 
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { Button } from '~ui/src/design-system/components/Button'
+import { Input } from '~ui/src/design-system/components/Input'
+import { ProfileOptions } from './ProfileOptions'
+import { ProfileClassic } from './ProfileClassic'
+import { ProfileRecord } from './ProfileRecord'
+import { ProfileLanguage } from './ProfileLanguage'
+import { PROFILE_TEMPLATE_RECORD, profileTemplate } from './profileTemplate'
+import { PhotoLine } from './classicStyles'
 import { themeValue } from '~/utils/themeTokens'
 import { getFormApiFeedback } from '~/utils/formApiFeedback'
+
+// The views the customer does not open first load when they are opened: the address list brings its maps and forms,
+// the students their own form
+const ProfileSavedPlaces = lazy(() => lazyRetry(() => import('./ProfileSavedPlaces')))
+const StudentsList = lazy(() => lazyRetry(() => import('../StudentsList').then((module) => ({ default: module.StudentsList }))))
+
+// the tab each view of the profile is (ProfileOptions)
+const TAB_OF_VIEW = { account: 'account', notifications: 'notifications', language: 'language', savedPlaces: 'savedPlaces', students: 'students' }
+
+const initialsOf = (user) => [user?.name, user?.lastname].map((word) => String(word || '').trim().charAt(0)).join('').toUpperCase()
 
 const UserProfileFormUI = (props) => {
   const {
@@ -81,10 +94,6 @@ const UserProfileFormUI = (props) => {
   // profile_photo), the theme may hide it
   const { isVisible } = usePageSections('profile')
   const showCustomerPicture = view === 'account' && isVisible('profile_photo')
-  // the pencil is a button that opens the file picker, the
-  // profile_photo.slots.edit piece (an icon button, ghost and neutral when
-  // the theme leaves it out)
-  const editOptions = slotButtonOptions(theme, 'profile_photo', 'edit', { color: 'neutral', appearance: 'ghost', size: 'md', shape: 'icon' })
   const photoSize = themeValue(theme, 'profile_photo', 'base.size')
   const photoTitle = t('CHANGE_PROFILE_PHOTO', 'Change profile photo')
   const codeTitle = t('ENTER_VERIFICATION_CODE', 'Enter verification code')
@@ -150,7 +159,8 @@ const UserProfileFormUI = (props) => {
   useEffect(() => {
     if (showCustomerPicture && formState.changes?.photo) {
       photoRequest.current = { previousResult: formState.result }
-      handleButtonUpdateClick(null, true)
+      // (the photo is its own request: it leaves the edit mode, and with it what is typed, as it was)
+      handleButtonUpdateClick(null, true, undefined, { dontToggleEditMode: true })
     }
   }, [formState.changes?.photo])
 
@@ -232,6 +242,110 @@ const UserProfileFormUI = (props) => {
     </UploadImageIcon>
   )
 
+  // The account's unsaved edits stay with the account view: another view (notifications, language) sends only what it
+  // changes, never a name left half edited
+  useEffect(() => {
+    if (view === 'account') return
+    const { photo, ...edits } = formState.changes || {}
+    if (cleanFormState && Object.keys(edits).length) cleanFormState({ changes: photo !== undefined ? { photo } : {} })
+  }, [view])
+
+  // ---- the profile's two designs ----
+  const template = profileTemplate(theme)
+  const isRecord = template === PROFILE_TEMPLATE_RECORD
+  const account = userData || user
+
+  // The photo is taken off with the same request that changes it (the photo set to nothing)
+  const removingPhoto = useRef(false)
+  const handleRemovePhoto = () => {
+    removingPhoto.current = true
+    setPhotoFieldError(null)
+    setFormState({ ...formState, changes: { ...formState.changes, photo: null } })
+  }
+  useEffect(() => {
+    if (removingPhoto.current && formState.changes && formState.changes.photo === null) {
+      removingPhoto.current = false
+      photoRequest.current = { previousResult: formState.result }
+      // (the photo is its own request: it leaves the edit mode, and with it what is typed, as it was)
+      handleButtonUpdateClick(null, true, undefined, { dontToggleEditMode: true })
+    }
+  }, [formState.changes?.photo])
+
+  // What the details form is given in both designs: the form's state without what a failed photo or code request left,
+  // and a save that does not leave the edit mode (the account sheet keeps a row's form while it is open)
+  const detailsProps = {
+    formState: photoFailed || codeFeedback || (handledSave && saveError === handledSave)
+      ? { ...formState, result: { error: false } }
+      : formState,
+    handleButtonUpdateClick: (changes, isImage, image, options) => {
+      photoRequest.current = null
+      handleButtonUpdateClick(changes, isImage, image, isRecord ? { dontToggleEditMode: true, ...options } : options)
+    },
+    onCancel: toggleEditState,
+    isHiddenAddress,
+    setWillVerifyOtpState
+  }
+
+  const hasPhoto = !!user?.photo
+  const photoSource = formState.changes?.photo && !formState.result?.error ? formState.changes.photo : user?.photo
+  const photo = {
+    visible: showCustomerPicture,
+    src: photoSource,
+    hasPhoto,
+    loading: !!formState.loading,
+    initials: initialsOf(account),
+    pick: handleClickImage,
+    remove: handleRemovePhoto,
+    error: photoFieldError,
+    errorId: photoErrorId,
+    changeLabel: photoTitle
+  }
+
+  // the classic design's photo: the card of today, its picture and its pencil, with Remove photo and what a photo may be
+  const photoCard = showCustomerPicture
+    ? (
+      <>
+        <UserImage className='user-image' data-doc-control='profile-photo' $aside>
+          <p>{t('UPDATE_INFORMATION', 'Update Information')}</p>
+          <Image onClick={() => handleClickImage()} isImage={user?.photo || (formState?.changes?.photo && !formState.result?.error)}>
+            <ExamineClick onFiles={handleFiles} childRef={(e) => { inputRef.current = e }} accept='image/png, image/jpeg, image/jpg' disabled={formState.loading}>
+              <DragAndDrop onDrop={dataTransfer => handleFiles(dataTransfer.files)} accept='image/png, image/jpeg, image/jpg' disabled={formState.loading}>
+                {formState.changes?.photo && formState.loading
+                  ? (<SkeletonWrapper><Skeleton /></SkeletonWrapper>)
+                  : ((!formState.changes?.photo || formState.result?.error)
+                      ? user?.photo
+                        /* a photo that fails to load shows the placeholder of
+                           components.profile_photo (as without one), never the
+                           broken image with its alt text */
+                        ? (<FallbackImage src={user?.photo} alt={t('PROFILE_PHOTO', 'Profile photo')} width={photoSize} height={photoSize} loading='lazy' failedContent={photoPlaceholder} />)
+                        : photoPlaceholder
+                      : <img src={formState.changes.photo} alt={t('PROFILE_PHOTO', 'Profile photo')} loading='lazy' />
+                    )}
+              </DragAndDrop>
+            </ExamineClick>
+          </Image>
+        </UserImage>
+        <PhotoLine>
+          {/* one text action opens the file picker (the card is the drop zone too); no button sits over the photo */}
+          <Button type='button' appearance='link' loading={!!formState.loading} aria-describedby={photoFieldError ? photoErrorId : undefined} onClick={handleClickImage}>
+            {t('PROFILE_UPLOAD_PHOTO', 'Upload photo')}
+          </Button>
+          {hasPhoto && (
+            <Button type='button' appearance='link' linkVariant='muted' disabled={formState.loading} onClick={handleRemovePhoto}>
+              {t('PROFILE_REMOVE_PHOTO', 'Remove photo')}
+            </Button>
+          )}
+          <small>{t('PROFILE_PHOTO_HELP', 'JPG or PNG, up to 2 MB')}</small>
+        </PhotoLine>
+        {photoFieldError && <FieldError id={photoErrorId} role='alert'>{photoFieldError}</FieldError>}
+      </>
+      )
+    : null
+
+  const tab = TAB_OF_VIEW[view] || 'account'
+  // the title of the views that have one over their content (the account sheet has its own)
+  const showTitle = view !== 'savedPlaces' && view !== 'students' && !(isRecord && view === 'account')
+
   return (
     <>
       {/* the account page; the other views (notifications, languages...) are not where a guest is invited */}
@@ -240,8 +354,12 @@ const UserProfileFormUI = (props) => {
         $alignToContent={['account', 'language'].includes(view)}
         data-doc-section='user-profile'
         data-doc-state={view === 'account' ? 'editable' : 'ready'}
+        data-profile-template={template}
       >
-        {view !== 'savedPlaces' && view !== 'students' && (
+        {/* the account's tabs  are the classic design's: the account sheet has its side index, and the other
+            pages of the account (orders, invite, addresses) are in the app's side menu */}
+        {!isRecord && <ProfileOptions value={tab} />}
+        {showTitle && (
           <>
             <h1>{view === 'account'
               ? t('MY_ACCOUNT', 'My Account')
@@ -258,71 +376,53 @@ const UserProfileFormUI = (props) => {
                 </>
               )}
             </p>
-            {/* the notifications take the whole page box, as the
-                other account pages' content */}
-            <UserProfileContainer mbottom={(isHiddenAddress || view !== 'savedPlaces') && 25} $fullWidth={view === 'notifications'}>
-              {showCustomerPicture && (
-                <UserImage className='user-image' data-doc-control='profile-photo'>
-                  <p>{t('UPDATE_INFORMATION', 'Update Information')}</p>
-                  <Image onClick={() => handleClickImage()} isImage={user?.photo || (formState?.changes?.photo && !formState.result?.error)}>
-                    <ExamineClick onFiles={handleFiles} childRef={(e) => { inputRef.current = e }} accept='image/png, image/jpeg, image/jpg' disabled={formState.loading}>
-                      <DragAndDrop onDrop={dataTransfer => handleFiles(dataTransfer.files)} accept='image/png, image/jpeg, image/jpg' disabled={formState.loading}>
-                        {formState.changes?.photo && formState.loading
-                          ? (<SkeletonWrapper><Skeleton /></SkeletonWrapper>)
-                          : ((!formState.changes?.photo || formState.result?.error)
-                              ? user?.photo
-                                /* a photo that fails to load shows the placeholder of
-                                   components.profile_photo (as without one), never the
-                                   broken image with its alt text */
-                                ? (<FallbackImage src={user?.photo} alt={t('PROFILE_PHOTO', 'Profile photo')} width={photoSize} height={photoSize} loading='lazy' failedContent={photoPlaceholder} />)
-                                : photoPlaceholder
-                              : <img src={formState.changes.photo} alt={t('PROFILE_PHOTO', 'Profile photo')} loading='lazy' />
-                            )}
-                      </DragAndDrop>
-                    </ExamineClick>
-                  </Image>
-                  <EditPhotoAction>
-                    <Button
-                      type='button'
-                      {...editOptions}
-                      aria-label={photoTitle}
-                      aria-describedby={photoFieldError ? photoErrorId : undefined}
-                      disabled={formState.loading}
-                      onClick={handleClickImage}
-                    >
-                      <Icon name='pencil' />
-                    </Button>
-                  </EditPhotoAction>
-                </UserImage>
-              )}
-              {showCustomerPicture && photoFieldError && <FieldError id={photoErrorId} role='alert'>{photoFieldError}</FieldError>}
-              <SideForm className='user-form' $fullWidth={view === 'notifications'}>
-                <WrapperForm>
-                  <UserFormDetailsUI
-                    {...props}
-                    formState={photoFailed || codeFeedback || (handledSave && saveError === handledSave)
-                      ? { ...formState, result: { error: false } }
-                      : formState}
-                    handleButtonUpdateClick={(...args) => {
-                      photoRequest.current = null
-                      handleButtonUpdateClick(...args)
-                    }}
-                    onCancel={toggleEditState}
-                    isHiddenAddress={isHiddenAddress}
-                    setWillVerifyOtpState={setWillVerifyOtpState}
-                  />
-                </WrapperForm>
-              </SideForm>
-            </UserProfileContainer>
           </>
         )}
+        {/* the record design draws the photo's file picker itself (a hidden input its camera and Upload photo open) */}
+        {isRecord && view === 'account' && showCustomerPicture && (
+          <Input
+            variant='file-picker'
+            accept='image/png, image/jpeg, image/jpg'
+            disabled={formState.loading}
+            ref={(element) => { inputRef.current = element }}
+            onChange={(event) => handleFiles(event.target.files)}
+          />
+        )}
+        {view === 'account' && (isRecord
+          ? <ProfileRecord props={props} detailsProps={detailsProps} photo={photo} user={account} />
+          : <ProfileClassic props={props} detailsProps={detailsProps} photoCard={photoCard} user={account} />)}
+        {view === 'notifications' && (
+          /* the notifications take the whole page box, as the other account pages' content */
+          <UserProfileContainer mbottom={25} $fullWidth>
+            <SideForm className='user-form' $fullWidth>
+              <WrapperForm>
+                <UserFormDetailsUI
+                  {...props}
+                  {...detailsProps}
+                />
+              </WrapperForm>
+            </SideForm>
+          </UserProfileContainer>
+        )}
+        {/* the language is always a choice (never the account's form): the list, one language only, or loading */}
+        {view === 'language' && (
+          <UserProfileContainer mbottom={25}>
+            <SideForm className='user-form'>
+              <WrapperForm>
+                <ProfileLanguage />
+              </WrapperForm>
+            </SideForm>
+          </UserProfileContainer>
+        )}
         {(userData?.addresses || user?.addresses) && !isHiddenAddress && view === 'savedPlaces' && (
-          <SavedPlaces>
-            <AddressList isModal addressList={user?.addresses} isProfile titleAs='h1' title={t('PROFILE_ADDRESSES', 'Addresses')} />
-          </SavedPlaces>
+          <Suspense fallback={<Skeleton count={3} />}>
+            <ProfileSavedPlaces addresses={user?.addresses} />
+          </Suspense>
         )}
         {view === 'students' && configs?.school_module_enabled?.value === '1' && (
-          <StudentsList />
+          <Suspense fallback={<Skeleton count={3} />}>
+            <StudentsList />
+          </Suspense>
         )}
       </Container>
       <Alert

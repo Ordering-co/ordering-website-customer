@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import { useTheme } from 'styled-components'
 import { Link, useHistory, useLocation } from 'react-router-dom'
@@ -9,8 +8,6 @@ import { EmptyCartMessage } from '../RenderProductsLayout/styles'
 
 import {
   ProductsContainer,
-  ProductLoading,
-  SkeletonItem,
   MobileCartViewWrapper,
   MobileCartActions,
   BusinessCartContent,
@@ -32,6 +29,7 @@ import { useSession } from '~components/contexts/SessionContext'
 import { useSite } from '~components/contexts/SiteContext'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useBusiness } from '~components/contexts/BusinessContext'
+import { useApi } from '~components/contexts/ApiContext'
 import { shouldRequireOrderAddress } from '~components/utils/orderTypeAddress'
 import { useFreeDeliveryProgress } from '~components/hooks/useFreeDeliveryProgress'
 
@@ -41,6 +39,11 @@ import { useWindowSize } from '~ui/hooks/useWindowSize'
 import { useCartBarPulse } from '~ui/hooks/useStoreCartFeedback'
 import { setStoreCartInPage } from '~/utils/storeCartInPage'
 import { useIsMounted } from '~ui/hooks/useIsMounted'
+import { useLoadDeadline } from '~ui/src/hooks/useLoadDeadline'
+import { useAutoRetry } from '~ui/src/hooks/useAutoRetry'
+import { useScheduleRevalidation } from '~ui/src/hooks/useScheduleRevalidation'
+import { setStoreOrderTypes, storeOrderTypesOwner, useStoreOrderTypes } from '~ui/src/hooks/useStoreOrderTypes'
+import { MENU_ORDER_TYPE_FIELDS, narrowToStoreTypes, orderTypeName, orderTypesAllowedFromConfigs, storeOrderTypesFromMenus } from '~/utils/orderTypes'
 import { Alert } from '~ui/src/components/Confirm'
 import { OrderContextUI } from '~ui/src/components/OrderContextUI'
 import { dockOrderContextBar } from '~ui/src/components/Header/orderContextPlacement'
@@ -49,6 +52,7 @@ import { PageNotFound } from '~ui/src/components/PageNotFound'
 import { Cart } from '~ui/src/components/Cart'
 import { ProductForm } from '~ui/src/components/ProductForm'
 import { ProductModal } from '~ui/src/components/ProductForm/ProductModal'
+import { ProductSkeleton } from '~ui/src/components/ProductForm/ProductSkeleton'
 import { ServiceForm } from '~ui/src/components/ServiceForm'
 import { BusinessPreorder } from '~ui/src/components/BusinessPreorder'
 import { MomentContent } from '~ui/src/components/MomentContent'
@@ -63,25 +67,34 @@ import { BackLink } from './BackLink'
 import { ModalHeading } from '~ui/src/components/Overlay/ModalHeading'
 import { franchiseSlug, isFullWebsite, menuPath, singleStoreSlug } from '~/utils/siteSettings'
 import {
+  bootLoadingHolds,
+  ENTRY_WRITE_TIMEOUT_MS,
   bootPickupRelease,
-  bootPickupStart,
+  bootStoreEntryStart,
   isEntryStore,
   setStorePickupForcedFrom,
+  storeEntryLanding,
+  storeEntryOrderType,
   storePickupApplies,
-  storePickupLanding,
   storePickupStartTaken,
   takeStorePickupForcedFrom,
   themeStorePath,
   unaddressedTypesFor
 } from '~/utils/singleStore'
+import { readChosenStore, saveChosenStore } from '~/utils/franchiseStore'
+import { useFranchiseCart } from '~/contexts/FranchiseCartContext'
+import { useBrandMenu } from './brandMenu'
+import { canQuickAddDestinationProduct, destinationProductLocation, readSharedDestinationProduct } from './franchise-destination'
 import { appendLocationToSearch, applySearchOrderType, hasValidSearchLocation, parseSearchQueryLocation } from '~/utils/searchQueryLocation'
-import { isValidOrderMoment, productRequiresSchedule } from '~/utils/businessTime'
+import { isClosedNow, isValidOrderMoment, productRequiresSchedule } from '~/utils/businessTime'
 import { themeVisible } from '~/utils/themeVisibility'
+import { isPreorderAvailable } from '~/utils/preorder'
 import { DESKTOP_MIN_WIDTH, storeCartColumn, storePageVariant } from '../RenderProductsLayout/storePageTemplate'
 import { getThemeCss } from '~/utils/themeCss'
 import { BOTTOM_NAV_DOCKED, bottomNavHeight } from '~ui/src/components/NavigationBar/styles'
 
 const PIXELS_TO_SCROLL = 300
+const EMPTY_BUSINESS = {}
 
 const BusinessProductsListingUI = (props) => {
   const {
@@ -129,13 +142,26 @@ const BusinessProductsListingUI = (props) => {
     handleFavoriteBusiness
   } = props
 
-  const { business, loading, error } = businessState
+  const { business: controllerBusiness, loading, error } = businessState
+  const hasBusinessError = Array.isArray(error) ? error.length > 0 : Boolean(error)
+  // after a route change (/store/a to /store/b) the controller keeps store A while it asks for B. A
+  // store that is not the one the route names is never shown (not as a menu, not once the deadline ends the
+  // skeleton): while B loads it is the skeleton, if B fails or is late, the error with Retry
+  const asked = String(props.slug ?? '').toLowerCase()
+  const staleStore = !!asked && !!controllerBusiness?.id && (loading || hasBusinessError) &&
+    ![controllerBusiness.id, controllerBusiness.slug].some(value => value != null && String(value).toLowerCase() === asked)
+  const business = staleStore ? EMPTY_BUSINESS : controllerBusiness
   const [{ configs }] = useConfig()
   const theme = useTheme()
+  const brandMenu = useBrandMenu()
+  const { menu, menuChoicePending, requestCart, chooseBeforeAdd } = useFranchiseCart()
+  const requestStoreBeforeAdd = !brandMenu && menuChoicePending ? requestCart : undefined
+  const [ordering] = useApi()
+  const [, { showToast }] = useToast()
   // the product modal's width (product_modal.base.width)
   const productModalWidth = getThemeCss(theme, 'product_modal').base.width
   const [, t] = useLanguage()
-  const [orderState, { addProduct, updateProduct, changeType, setPickupWithoutAddress }] = useOrder()
+  const [orderState, { addProduct, updateProduct, changeType, setPickupWithoutAddress, setAlert }] = useOrder()
   const { carts, options } = orderState
   const [{ parsePrice }] = useUtils()
   const [events] = useEvent()
@@ -160,7 +186,14 @@ const BusinessProductsListingUI = (props) => {
   const [{ auth }] = useSession()
   const [{ site }] = useSite()
   const [, { setBusiness }] = useBusiness()
-  const [openProduct, setModalIsOpen] = useState(false)
+  const [openProduct, setOpenProduct] = useState(false)
+  // A click that lands before the effects of the last render have run reaches them
+  // with the old `openProduct`: they must read this one, set at click time.
+  const openProductRef = useRef(false)
+  const setModalIsOpen = (open) => {
+    openProductRef.current = open
+    setOpenProduct(open)
+  }
   const productContentRef = useRef(null)
   const wasOnProductRoute = useRef(false)
   const [curProduct, setCurProduct] = useState(props.product)
@@ -173,7 +206,7 @@ const BusinessProductsListingUI = (props) => {
   const [subcategoriesSelected, setSubcategoriesSelected] = useState([])
   const [productLoading, setProductLoading] = useState(false)
   // the product form's own "Schedule for later" button asked for a moment
-  // (implementation notesthe product itself opens read-only, never a modal first);
+  // (the product itself opens read-only, never a modal first);
   // the preorder modal below (BusinessPreorder) is rendered right here, not
   // in BusinessBasicInformation, because RenderProductsLayout remounts that
   // one (skeleton vs loaded) on every business reload — implementation notes. This
@@ -186,7 +219,7 @@ const BusinessProductsListingUI = (props) => {
   const isConfirmedMenu = !!confirmedScheduleMoment && menuLoad?.moment === confirmedScheduleMoment && menuLoad.id > pendingSchedule.afterMenuRequestId
   const scheduleMenuFailed = isConfirmedMenu && menuLoad.status === 'error'
   const waitingForScheduledMenu = !!confirmedScheduleMoment && !scheduleMenuFailed
-  // implementation notesthe Preorder button's own modal (BusinessInfoComponent),
+  // the Preorder button's own modal (BusinessInfoComponent),
   // lifted here for the same reason as pendingSchedule above — a moment
   // picked inside it reloads the business, which remounts
   // BusinessBasicInformation (and would close a modal state kept there)
@@ -201,20 +234,84 @@ const BusinessProductsListingUI = (props) => {
   const hideGoToBusinesses = !!updatedBusinessSlug
   const showStoreSwitcher = !!props.franchiseId && !props.useKioskApp && !isCustomerMode && !!business?.id
   const isQuickAddProduct = configs?.add_product_with_one_click?.value === '1'
-  const isPreorderEnabled = configs?.preorder_status_enabled?.value === '1'
+  const isPreorderEnabled = isPreorderAvailable({ configs, orderType: orderState?.options?.type })
   // The controller only exposes a GET result for the active route. During a
   // route transition, the previous catalog selection must not fill the form.
   const matchesProductRoute = !productId || [curProduct?.id, curProduct?.slug].some(id => id != null && String(id) === String(productId))
   const shownProduct = productModal.product || (matchesProductRoute ? curProduct : null)
+  const requestedProduct = location.state?.franchiseRequestedProduct
   const unaddressedTypes = unaddressedTypesFor(configs, orderState)
   const checkoutMultiBusinessEnabled = configs?.checkout_multi_business_enabled?.value === '1'
   const currentCart = Object.values(carts).find(cart => cart?.business?.slug === business?.slug) ?? {}
-  const hasBusinessError = Array.isArray(error) ? error.length > 0 : Boolean(error)
+  // the skeleton always has an exit. A request the SDK never settles (a cancelled XHR) or a
+  // failed one leaves the page without a store: an error with Retry, never the skeleton for good nor the
+  // empty-menu message
+  const { timedOut: loadTimedOut, restart: restartLoadDeadline } = useLoadDeadline(Boolean(loading) && !hasBusinessError, { label: 'store' })
+  // a reload that lasts (a new order moment) keeps the menu it has: only a page without a store shows the error
+  // a 4xx the SDK resolves ({ error: true, result: ['…'] }) leaves a result that is not a store (an array, an object
+  // without id): the page has no store either, and shows the message the API sent, if any
+  const notAStore = !loading && !!business && typeof business === 'object' && !business.id && (Array.isArray(business) || Object.keys(business).length > 0)
+  const storeLoadFailed = !business?.id && (loadTimedOut || (!loading && hasBusinessError) || notAStore)
+  const apiMessage = Array.isArray(business) && typeof business[0] === 'string' ? business[0] : null
+  const retryStoreLoad = () => {
+    restartLoadDeadline()
+    reloadBusiness?.()
+  }
+  // a store whose GET died (the network, the SDK's 30 s timeout) asks again by itself; an answer of the
+  // API (notAStore) is not asked again, nor a request still alive past the deadline (the SDK ends it first)
+  useAutoRetry({ failed: !business?.id && !loading && hasBusinessError, loading: Boolean(loading), retry: retryStoreLoad })
+  // the open/closed state follows the schedule while the page is open (ASAP: with a scheduled moment the
+  // state is the moment's), and the store is asked again when the API refuses a product for want of a menu
+  useScheduleRevalidation({ business, enabled: !!business?.id && !loading && !isValidOrderMoment(options?.moment), reload: retryStoreLoad })
+  const retryStoreLoadRef = useRef(retryStoreLoad)
+  retryStoreLoadRef.current = retryStoreLoad
+  useEffect(() => {
+    const onMenuUnavailable = () => retryStoreLoadRef.current()
+    events.on('menu_unavailable', onMenuUnavailable)
+    return () => events.off('menu_unavailable', onMenuUnavailable)
+  }, [])
+  // the store closed while the product was open: the form says so next to its Schedule for later
+  const [storeJustClosed, setStoreJustClosed] = useState(false)
+  const lastOpen = useRef(business?.open)
+  useEffect(() => {
+    if (lastOpen.current === true && business?.open === false && openProductRef.current) setStoreJustClosed(true)
+    if (business?.open != null) lastOpen.current = business.open
+  }, [business?.open])
+  useEffect(() => {
+    if (!openProduct) setStoreJustClosed(false)
+  }, [openProduct])
+  // the order types the store's menus offer narrow the header's selector (a type counts when an enabled
+  // menu offers it, open now or not); the order moves off a type the store does not offer, saying so. Read once per
+  // store; a store that does not say (or a failed read) leaves the site's types.
+  const storeTypes = useStoreOrderTypes()
+  const storeId = business?.id
+  useEffect(() => {
+    if (!storeId) return undefined
+    if (storeOrderTypesOwner() !== storeId) setStoreOrderTypes(null)
+    let live = true
+    // any failure (even a synchronous one of the SDK) leaves the site's types
+    Promise.resolve()
+      .then(() => ordering.businesses(storeId).menus().select(['id', 'enabled', ...MENU_ORDER_TYPE_FIELDS]).get())
+      .then(({ content }) => { if (live && !content?.error) setStoreOrderTypes(storeOrderTypesFromMenus(content?.result), storeId) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [storeId])
+  // leaving the store page goes back to the site's types (on a single store site every page is the store's)
+  useEffect(() => () => { if (!updatedBusinessSlug) setStoreOrderTypes(null) }, [])
+  const typesHere = narrowToStoreTypes(orderTypesAllowedFromConfigs(configs), storeTypes)
+  useEffect(() => {
+    const type = options?.type
+    if (!storeTypes || !type || orderState?.loading || typesHere.includes(type) || !typesHere.length) return
+    changeType(typesHere[0])
+    showToast(ToastType.Info, t('ORDER_TYPE_NOT_OFFERED_BY_STORE', 'This store does not offer _TYPE_: your order is now _NEW_.')
+      .replace('_TYPE_', orderTypeName(t, type) ?? '')
+      .replace('_NEW_', orderTypeName(t, typesHere[0]) ?? ''))
+  }, [storeTypes, options?.type, orderState?.loading])
   const freeDeliveryProgress = useFreeDeliveryProgress({
     business,
     cart: currentCart,
     franchiseId: effectiveFranchiseId,
-    enabled: !props.useKioskApp && !loading && !hasBusinessError
+    enabled: !brandMenu && !props.useKioskApp && !loading && !hasBusinessError
   })
   // the bar with the cart's total and "View cart" (visibility business.cart_bar)
   // (the direct menu is on its desktop layout from the desktop cut: the cart is beside the menu, or, without that
@@ -224,17 +321,29 @@ const BusinessProductsListingUI = (props) => {
   const cartBeside = directMenuDesktop && storeCartColumn(theme)
   const cartBarVisible = themeVisible(theme, 'business.cart_bar')
   const mobileCartVisible = currentCart?.products?.length > 0 && !isCartModal && !directMenuDesktop && cartBarVisible
-  // implementation notesin the direct menu the cart is always on the page (the panel beside the menu, else the bar), so
-  // adding a product does not open the header's drawer: the panel highlights the line, the bar animates. Without
-  // the cart column the desktop's cart is the header's drawer, which an add does not open either: the
-  // icon's count animates. The header reads this (storeCartInPage) in another tree.
-  const cartInPage = cartBeside ? 'aside' : (directMenuDesktop ? 'header' : (isDirectMenu && cartBarVisible ? 'bar' : null))
-  const cartBarPulse = useCartBarPulse(cartInPage === 'bar')
+  // in the direct menu (B) the cart is always on the page (the panel beside the menu, else the bar), so
+  // adding a product does not open the header's drawer: the panel highlights the line, the bar animates. The design
+  // without the cart column  keeps the cart in that drawer, which an add opens  wherever the
+  // header has it (from 769px; a phone has no drawer, so there it keeps the bar and its animation). The header reads
+  // this (storeCartInPage) in another tree.
+  const cartPlace = cartBeside ? 'aside' : (directMenuDesktop ? 'header' : (isDirectMenu && cartBarVisible ? 'bar' : null))
+  const cartBarPulse = useCartBarPulse(cartPlace === 'bar')
+  const cartInPage = cartPlace === 'bar' && !storeCartColumn(theme) ? 'header' : cartPlace
   useEffect(() => {
     setStoreCartInPage(cartInPage)
     return () => setStoreCartInPage(null)
   }, [cartInPage])
-  const isLazy = businessState?.business?.lazy_load_products_recommended
+  // a store's page of a franchise's site is the store the visitor chose (even by its URL): the header's chip says so
+  const franchiseKey = franchiseSlug(theme, settings)
+  const orderType = orderState?.options?.type
+  useEffect(() => {
+    // (a store that takes no orders online, reached by its URL, is not "the store the visitor chose")
+    if (brandMenu || menuChoicePending || !franchiseKey || !business?.id || staleStore || [false, 0, '0'].includes(business.online_ordering)) return
+    const chosen = readChosenStore(franchiseKey)
+    if (chosen && String(chosen.id) === String(business.id) && chosen.type === (orderType ?? null) && chosen.name === (business.name || '')) return
+    saveChosenStore(franchiseKey, business, orderType)
+  }, [brandMenu, menuChoicePending, franchiseKey, business?.id, business?.slug, business?.name, business?.online_ordering, orderType, staleStore])
+  const isLazy = business?.lazy_load_products_recommended
   const showViewOrderButton = false
   const singleBusinessRedirect = true || window.localStorage.getItem('single_business')
   // The back arrow to the list, unless the site has no list to go back to (a
@@ -269,8 +378,15 @@ const BusinessProductsListingUI = (props) => {
   // rules it out (ASAP + closed shows the full menu now — implementation notes); an open
   // business keeps its previous flow
   const requiresSchedule = (product) => productRequiresSchedule(business, product, options?.moment)
+  // the product form's mount: a new one each time the product stops waiting for a schedule (see its `key`)
+  const formGated = !!(pendingSchedule || requiresSchedule(shownProduct))
+  const formMountRef = useRef({ gated: formGated, count: 0 })
+  if (formMountRef.current.gated && !formGated) formMountRef.current.count += 1
+  formMountRef.current.gated = formGated
+  const formMount = formMountRef.current.count
+  const needsDestination = (product) => brandMenu && (isClosedNow(business, options?.moment) || requiresSchedule(product))
 
-  // the product's own "Schedule for later" button asks for a
+  // the product's own "Schedule for later" button  asks for a
   // moment through the preorder modal below; it only renders when preorder
   // is enabled (ProductForm's onRequestSchedule prop)
   const requestProductSchedule = (product) => setPendingSchedule({ product, businessId: business?.id })
@@ -304,12 +420,35 @@ const BusinessProductsListingUI = (props) => {
     return flatten(business?.categories).find((product) => product?.id === id) || null
   }
 
-  // The product goes straight to the cart, with no form: nothing to choose (no options), nothing the form
+  // The product goes straight to the cart, with no form: nothing to choose (no options or ingredients), nothing the form
   // does that the cart does not (a closed store asks for a moment first; an inventoried one has its own checks)
   // and a person who can add (a guest goes through the form, which signs her in)
-  const canQuickAdd = (product) => auth && !requiresSchedule(product) && product.extras.length === 0 && !product.inventoried
+  const canQuickAdd = (product) => auth && !requiresSchedule(product) && product.extras.length === 0 && Object.keys(product?.ingredients || {}).length === 0 && !product.inventoried
+
+  const chooseForProduct = (product, { quick = false } = {}) => chooseBeforeAdd?.(async (store, { type = options?.type, signal, addProductOnce } = {}) => {
+    const destination = await readSharedDestinationProduct({ ordering, franchiseId: menu?.franchiseId, store, product, type, moment: options?.moment, signal })
+    if (signal?.aborted) return false
+    const location = destinationProductLocation({ theme, site, store, requested: product, product: destination })
+    if (!destination || !quick || !auth || store.open === false || type !== options?.type || !canQuickAddDestinationProduct(destination) ||
+      shouldRequireOrderAddress(type, options, unaddressedTypes) || carts[`businessId:${store.id}`]?.products?.length) return { location }
+
+    const saved = await addProductOnce({
+      productId: destination.id,
+      quantity: 1,
+      submit: () => addProduct({ ...destination, ingredients: {}, quantity: 1 }, { business_id: store.id }, isQuickAddProduct)
+    })
+    return saved ? { location: themeStorePath(theme, site, store.slug) } : false
+  }, product.name)
+
+  const showQuickAddError = (isUpdate) => {
+    const content = isUpdate
+      ? t('FAILED_TO_UPDATE_PRODUCT', 'Failed to update product')
+      : t('FAILED_TO_ADD_PRODUCT', 'Failed to add product')
+    setAlert(alert => alert?.show ? alert : { show: true, content })
+  }
 
   const quickAddProduct = async (product) => {
+    if (requestStoreBeforeAdd?.()) return
     if (shouldRequireOrderAddress(options?.type, options, unaddressedTypes)) {
       events.emit('require_order_address', { orderType: options?.type })
       return
@@ -320,6 +459,7 @@ const BusinessProductsListingUI = (props) => {
     const minimumPerOrder = product?.minimum_per_order || 1
     const addCurrentProduct = {
       ...product,
+      ingredients: {},
       quantity: minimumPerOrder
     }
     const updateCurrentProduct = {
@@ -328,19 +468,23 @@ const BusinessProductsListingUI = (props) => {
       quantity: productQuantity + 1
     }
     const cartData = currentCart?.business_id ? currentCart : { business_id: business.id }
-    if (isProductAddedToCart) {
-      await updateProduct(updateCurrentProduct, cartData, isQuickAddProduct)
-    } else {
-      await addProduct(addCurrentProduct, cartData, isQuickAddProduct)
+    try {
+      const successful = isProductAddedToCart
+        ? await updateProduct(updateCurrentProduct, cartData, isQuickAddProduct)
+        : await addProduct(addCurrentProduct, cartData, isQuickAddProduct)
+      if (!successful) showQuickAddError(Boolean(isProductAddedToCart))
+    } catch {
+      showQuickAddError(Boolean(isProductAddedToCart))
+    } finally {
+      setProductLoading(false)
     }
-    setProductLoading(false)
   }
 
   const openProductForm = (product) => {
     const productSlug = product?.slug || product?.id
     const categorySlug = product?.category?.slug || product?.category_id
     if (!((product?.type === 'service') && business?.professionals?.length > 0)) {
-      if (site?.product_url_template) {
+      if (!brandMenu && site?.product_url_template) {
         onProductRedirect({
           slug: business?.slug,
           product: site.product_url_template.includes('product_slug') ? productSlug : product.id,
@@ -365,7 +509,11 @@ const BusinessProductsListingUI = (props) => {
       openAlertErrorStatus()
       return
     }
-    // closed + unscheduled: never quick-add straight to cart,
+    if (needsDestination(product)) {
+      if (!auth || !isQuickAddProduct || !canQuickAddDestinationProduct(product) || !chooseForProduct(product, { quick: true })) openProductForm(product)
+      return
+    }
+    // closed + unscheduled : never quick-add straight to cart,
     // open the form instead — it shows the product read-only with its own
     // "Schedule for later" button
     if (canQuickAdd(product) && isQuickAddProduct) await quickAddProduct(product)
@@ -378,6 +526,10 @@ const BusinessProductsListingUI = (props) => {
   const onProductAdd = async (product) => {
     if (currentCart?.status === 2) {
       openAlertErrorStatus()
+      return
+    }
+    if (needsDestination(product)) {
+      if (!auth || !canQuickAddDestinationProduct(product) || !chooseForProduct(product, { quick: true })) openProductForm(product)
       return
     }
     const inCart = currentCart?.products?.find(Cproduct => Cproduct.id === product.id)?.quantity ?? 0
@@ -395,7 +547,7 @@ const BusinessProductsListingUI = (props) => {
     const productSlug = product?.slug || product?.id
     const categorySlug = product?.category?.slug || product?.category_id
     if (!((product?.type === 'service') && business?.professionals?.length > 0)) {
-      if (site?.product_url_template) {
+      if (!brandMenu && site?.product_url_template) {
         onProductRedirect({
           slug: business?.slug,
           product: site.product_url_template.includes('product_slug') ? productSlug : product.id,
@@ -552,7 +704,8 @@ const BusinessProductsListingUI = (props) => {
     if (loading) return
     if (openProduct) {
       onChangeMetaTag && onChangeMetaTag(curProduct?.seo_title, curProduct?.seo_description, curProduct?.seo_keywords)
-    } else {
+    } else if (!openProductRef.current) {
+      // (not when a click opened it after this render: clearing curProduct would leave an empty dialog)
       onChangeMetaTag && onChangeMetaTag(business?.name, business?.description, business?.name)
       updateProductModal(null)
       setCurProduct(null)
@@ -564,36 +717,46 @@ const BusinessProductsListingUI = (props) => {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [handleScroll])
 
-  // Enable addressless pickup for the eligible store. If the
-  // startup gates have not decided yet, apply the shared pickup default
-  // using the loaded business and order.
+  // The order type a store is entered in : on a
+  // One store site or a store opened directly, the project's
+  // `store_entry_order_type` (pickup by default), without an address when it is
+  // pickup. If the startup gates have not decided yet, apply the shared entry
+  // type using the loaded business and order.
   useEffect(() => {
     // waits for the project's order types and the order's own boot (local
-    // storage / API options), so neither overwrites the pickup it starts
+    // storage / API options), so neither overwrites the type it starts
     if (!business?.id || orderState.loading || !configs?.order_types_allowed?.value) return
-    const pickupStore = {
+    const entryStore = {
       singleStore: !!updatedBusinessSlug,
       entry: isEntryStore(site, business?.slug, { fullWebsite: isFullWebsite(theme) }),
+      configs,
       configTypes: configs?.order_types_allowed?.value?.split('|').map(value => Number(value)) || [],
-      business
+      business,
+      // once the store's menus are read, a type they do not offer is not an entry type
+      storeTypes: storeOrderTypesOwner() === business.id ? storeTypes : null
     }
-    const applies = storePickupApplies(pickupStore)
-    setPickupWithoutAddress?.(applies)
+    // what the business itself leaves of the entry type (null: not an entry store)
+    const entryType = storeEntryOrderType(entryStore)
+    // pickup without an address does not depend on the entry type : a
+    // store entered in delivery that gives pickup does not ask for an address either
+    setPickupWithoutAddress?.(storePickupApplies(entryStore))
     // consumed every run so a stale record never lingers; put it right back
     // if it wasn't for this business (a fast client nav to another store
     // before the first one's own business ever loaded) — it isn't ours to use
     const forcedFrom = takeStorePickupForcedFrom()
     const forcedFromMatches = forcedFrom?.slug === business?.slug
     if (forcedFrom && !forcedFromMatches) {
-      setStorePickupForcedFrom(forcedFrom.type, forcedFrom.slug)
+      setStorePickupForcedFrom(forcedFrom.type, forcedFrom.slug, forcedFrom.target)
     }
-    const pickupStart = bootPickupStart({ ...pickupStore, options, carts: orderState.carts, slug: business.slug })
-    if (pickupStart.action === 'force') {
-      changeType(2)
-    } else if (!applies && forcedFromMatches && options?.type === 2) {
-      // implementation notesthe gate below forced pickup before this business loaded
-      // (business was unknown then); it disables pickup after all, so undo it
-      changeType(forcedFrom.type)
+    const entryStart = bootStoreEntryStart({ ...entryStore, options, carts: orderState.carts, slug: business.slug })
+    if (entryStart.action === 'force') {
+      changeType(entryStart.type)
+    } else if (forcedFromMatches && entryType !== forcedFrom.target && options?.type === forcedFrom.target) {
+      // the gate below forced the entry type before this business
+      // loaded (business was unknown then); it does not offer it after all
+      // (e.g. pickup disabled): move to the type it does give, or undo the
+      // force when it gives none
+      changeType(entryType ?? forcedFrom.type)
     }
   }, [business?.id, business?.slug, orderState.loading, configs?.order_types_allowed?.value])
 
@@ -643,6 +806,15 @@ const BusinessProductsListingUI = (props) => {
       window.removeEventListener('resize', measureFooter)
     }
   }, [mobileCartVisible, freeDeliveryProgress.status, freeDeliveryProgress.remainingAmount, currentCart?.total])
+
+  // From 576px the bar is over the page's end (the container's padding is above the app's footer, not under it): the app leaves the
+  // bar's height below the footer too (App.js), so it does not cover the footer's last controls (the appearance switch)
+  useEffect(() => {
+    if (!mobileCartFooterHeight || !(windowSize?.width >= 576)) return undefined
+    const root = document.documentElement
+    root.style.setProperty('--store-cart-bar-room', `${mobileCartFooterHeight}px`)
+    return () => root.style.removeProperty('--store-cart-bar-room')
+  }, [mobileCartFooterHeight, windowSize?.width])
 
   const renderMissingStore = () => {
     const orderHasLocation = hasValidSearchLocation(orderState.options?.address?.location)
@@ -725,12 +897,22 @@ const BusinessProductsListingUI = (props) => {
         <ProductsContainer
           ref={productsRef}
           data-doc-section='business-menu'
+          data-franchise-menu={brandMenu ? 'brand' : undefined}
           tabIndex={-1}
-          data-doc-state={loading ? 'loading' : error ? 'error' : business?.id ? (business?.categories?.length ? 'results' : 'empty') : 'empty'}
+          data-doc-state={storeLoadFailed ? 'error' : loading ? 'loading' : error ? 'error' : business?.id ? (business?.categories?.length ? 'results' : 'empty') : 'empty'}
           singleBusinessRedirect={singleBusinessRedirect}
           $docked={dockOrderContext}
           style={mobileCartVisible ? { paddingBottom: mobileCartFooterHeight + (windowSize?.width < 576 ? bottomNavHeight(theme) : 0) + 16 } : undefined}
         >
+        {!brandMenu && requestedProduct?.name && requestedProduct.businessSlug === business?.slug && (
+          <NotFoundSource
+            headingLevel='h2'
+            variant='empty'
+            icon='shop'
+            content={t('FRANCHISE_MENU_FIND_ITEM_AT_STORE', 'Choose “_product_” from this store’s menu').replace('_product_', requestedProduct.name)}
+            subtitle={t('FRANCHISE_MENU_ITEM_VARIATION', 'Check this location’s options and availability before adding.')}
+          />
+        )}
         {!props.useKioskApp && (showBackArrow || !dockOrderContext) && (
           <HeaderContent switchFlex={windowSize?.width < 576}>
             {showBackArrow && (
@@ -749,7 +931,7 @@ const BusinessProductsListingUI = (props) => {
           errors={errors}
           onBackToList={showBackArrow ? handleGoToBusinessList : null}
           isError={error}
-          isLoading={loading}
+          isLoading={loading && !loadTimedOut}
           isLazy={isLazy}
           business={business}
           categoryId={categoryId}
@@ -757,7 +939,7 @@ const BusinessProductsListingUI = (props) => {
           sortByValue={sortByValue}
           currentCart={currentCart}
           freeDeliveryProgress={freeDeliveryProgress}
-          businessState={businessState}
+          businessState={staleStore ? { ...businessState, business } : businessState}
           sortByOptions={sortByOptions}
           categoryState={categoryState}
           isCustomLayout={isCustomLayout}
@@ -776,12 +958,13 @@ const BusinessProductsListingUI = (props) => {
           handler={handler}
           onProductClick={onProductClick}
           onProductAdd={onProductAdd}
+          onViewCart={() => { if (!requestCart() && !brandMenu) setisCartModal(true) }}
           handleSearchRedirect={handleSearchRedirect}
           handleChangeSearch={handleChangeSearch}
           setOpenBusinessInformation={setOpenBusinessInformation}
           isPreOrder={isPreOrder}
           setIsPreOrder={setIsPreOrder}
-          handleCartOpen={(val) => setIsCartOpen(val)}
+          handleCartOpen={setIsCartOpen}
           setSubcategoriesSelected={setSubcategoriesSelected}
           handleUpdateProducts={handleUpdateProducts}
           professionalSelected={professionalSelected}
@@ -802,7 +985,7 @@ const BusinessProductsListingUI = (props) => {
         />
 
         {
-          isMounted && !loading && loadedFirstTime && business && !Object.keys(business).length && (
+          isMounted && !loading && loadedFirstTime && !hasBusinessError && business && !Object.keys(business).length && (
             <div data-resume-recover='products'>
               <NotFoundSource
                 headingLevel='h2'
@@ -818,6 +1001,16 @@ const BusinessProductsListingUI = (props) => {
         }
 
         {!loading && !business && (props.slug ? renderMissingStore() : <PageNotFound />)}
+
+        {storeLoadFailed && (
+          <NotFoundSource
+            headingLevel='h2'
+            icon='shop'
+            content={apiMessage || t('STORE_COULD_NOT_LOAD', "We couldn't load this store")}
+            btnTitle={t('RETRY', 'Retry')}
+            onClickButton={retryStoreLoad}
+          />
+        )}
 
         {error && error.length > 0 && business && Object.keys(business).length && (
           <NotFoundSource
@@ -845,7 +1038,7 @@ const BusinessProductsListingUI = (props) => {
           }
           isSecondaryBtn={!currentCart?.valid_maximum || subtotalWithTaxes < currentCart?.minimum}
           btnValue={currentCart?.products?.length}
-          handleClick={() => setOpenUpselling(true)}
+          handleClick={() => { if (!requestCart()) setOpenUpselling(true) }}
           disabled={openUpselling || !currentCart?.valid_maximum || subtotalWithTaxes < currentCart?.minimum}
         />
       )}
@@ -856,12 +1049,12 @@ const BusinessProductsListingUI = (props) => {
           data-doc-section='business-cart-bar'
           data-cart-pulse={cartBarPulse > 0 ? cartBarPulse % 2 : undefined}
         >
-          {['progress', 'unlocked', 'unconfirmed'].includes(freeDeliveryProgress.status) && themeVisible(theme, 'cart.free_delivery_progress') && (
+          {!brandMenu && ['progress', 'unlocked', 'unconfirmed'].includes(freeDeliveryProgress.status) && themeVisible(theme, 'cart.free_delivery_progress') && (
             <FreeDeliveryProgress {...freeDeliveryProgress} variant='compact' />
           )}
           <MobileCartActions>
-            <span>{parsePrice(currentCart?.total)}</span>
-            <Button ref={cartOpenerRef} color='primary' size='md' onClick={() => setisCartModal(true)}>{t('VIEW_CART', 'View cart')}</Button>
+            {!brandMenu && <span>{parsePrice(currentCart?.total)}</span>}
+            <Button ref={cartOpenerRef} color='primary' size='md' fullWidth={brandMenu} onClick={() => { if (!requestCart() && !brandMenu) setisCartModal(true) }}>{t('VIEW_CART', 'View cart')}</Button>
           </MobileCartActions>
         </MobileCartViewWrapper>
       )}
@@ -877,7 +1070,7 @@ const BusinessProductsListingUI = (props) => {
           {currentCart?.products?.length > 0
             ? (
               <>
-                {/* how and when */}
+                {/* how and when  */}
                 <OrderContextUI isCart />
                 <Cart
                   isStore
@@ -925,13 +1118,7 @@ const BusinessProductsListingUI = (props) => {
           onClose={() => closeModalProductForm()}
         >
 
-          {productModal.loading && !productModal.error && !productModal.product && (
-            <ProductLoading>
-              <SkeletonItem>
-                <Skeleton height={45} count={props.useKioskApp ? 12 : 8} />
-              </SkeletonItem>
-            </ProductLoading>
-          )}
+          {productModal.loading && !productModal.error && !productModal.product && <ProductSkeleton />}
 
           {productModal.error && productModal.error.length > 0 && (
             <NotFoundSource
@@ -947,7 +1134,7 @@ const BusinessProductsListingUI = (props) => {
           )}
           {shownProduct && (
             <>
-              {(shownProduct?.type === 'service' && business?.professionals?.length > 0)
+              {(shownProduct?.type === 'service' && business?.professionals?.length > 0 && !needsDestination(shownProduct))
                 ? (
                   <ServiceForm
                     businessSlug={business?.slug}
@@ -955,6 +1142,7 @@ const BusinessProductsListingUI = (props) => {
                     product={shownProduct}
                     businessId={business?.id}
                     onSave={handlerProductAction}
+                    requestStoreBeforeAdd={requestStoreBeforeAdd}
                     professionalList={business?.professionals}
                     businessTimezone={business?.timezone}
                     professionalSelected={professionalSelected}
@@ -966,13 +1154,15 @@ const BusinessProductsListingUI = (props) => {
                   )
                 : (
                   <ProductForm
-                    // closed + unscheduled vs. scheduled/open is the only
-                    // transition that needs a fresh mount: a
+                    // closed + unscheduled → scheduled/open is the only
+                    // transition that needs a fresh mount : a
                     // lazy product's own fetch only runs once, on mount, so
                     // it must remount to pick up the newly valid moment;
-                    // other moment changes (while already active) must not
-                    // remount and lose the user's in-progress selections
-                    key={`${shownProduct?.id}:${pendingSchedule || requiresSchedule(shownProduct) ? 'pending' : 'ready'}`}
+                    // other changes must not remount and lose the user's
+                    // in-progress selections, nor the store closing while
+                    // the form is open (it turns read-only)
+                    key={`${shownProduct?.id}:${formMount}`}
+                    storeJustClosed={storeJustClosed}
                     businessSlug={business?.slug}
                     useKioskApp={props.useKioskApp}
                     product={shownProduct}
@@ -982,10 +1172,14 @@ const BusinessProductsListingUI = (props) => {
                     productId={shownProduct?.id}
                     handleUpdateProducts={handleUpdateProducts}
                     onSave={handlerProductAction}
+                    requestStoreBeforeAdd={requestStoreBeforeAdd}
                     isCustomerMode={isCustomerMode}
                     productAddedToCartLength={currentCart?.products?.reduce((productsLength, Cproduct) => { return productsLength + (Cproduct?.id === shownProduct?.id ? Cproduct?.quantity : 0) }, 0) || 0}
                     setProductLoading={setProductLoading}
                     showMenuWhenClosed={props.showMenuWhenClosed}
+                    onChooseStore={needsDestination(shownProduct) && chooseBeforeAdd
+                      ? () => chooseForProduct(shownProduct, { quick: canQuickAddDestinationProduct(shownProduct) })
+                      : undefined}
                     onRequestSchedule={isPreorderEnabled ? () => requestProductSchedule(shownProduct) : undefined}
                     // Keep the form read-only until the fresh product arrives.
                     schedulePending={!!pendingSchedule}
@@ -1053,18 +1247,19 @@ const BusinessProductsListingUI = (props) => {
 }
 
 /**
- * implementation noteson a single-store site or a store opened directly by link
- * (entry store), decides pickup BEFORE the controller's first business
- * request, so it only ever requests the business once (with the final
- * type) instead of once with the default type and again once implementation notes
- * (the effect in BusinessProductsListingUI above) forces pickup after the
- * business has already loaded.
+ * on a single-store site or a store opened directly by link
+ * (entry store), decides the entry type (`store_entry_order_type`, pickup by
+ * default; implementation notes) BEFORE the controller's first business request, so it
+ * only ever requests the business once (with the final type) instead of once
+ * with the default type and again once implementation notes (the effect in
+ * BusinessProductsListingUI above) forces it after the business has already
+ * loaded.
  *
  * App.js's own boot gate (src/App.js, around its `loaded` effect) decides
  * this earlier still, before the Header/address UI paints — this gate is
  * the fallback for whatever App.js's own check can't tell yet from the URL
  * alone (a marketplace entry store, resolved only once this component
- * knows which business it is). `bootPickupStart` (src/utils/singleStore.js)
+ * knows which business it is). `bootStoreEntryStart` (src/utils/singleStore.js)
  * is the decision both share, so only one of them ever forces it.
  *
  * The controller (`~components/components/BusinessAndProductList`) only
@@ -1086,28 +1281,30 @@ const useBusinessListingPickupGate = (props, theme) => {
   const [orderState, { changeType }] = useOrder()
   const [{ site }] = useSite()
   // never-hang backstop for the force below, same as App.js's own boot gate:
-  // settles once changeType(2) resolves/rejects even without landing, and a
+  // settles once changeType(<entry type>) resolves/rejects even without landing, and a
   // 4s fallback in case it never settles at all
   const [pickupForceSettled, setPickupForceSettled] = useState(false)
   const [pickupForceTimedOut, setPickupForceTimedOut] = useState(false)
   const pickupForceTimeoutRef = useRef(null)
+  // this gate fired the write: the order's loading holds it only until the entry write timeout
+  const pickupForcedRef = useRef(false)
 
   const [gate, setGate] = useState(() => {
     if (!(singleStoreSlug(theme, settings) || isEntryStore(site, props.slug, { fullWebsite: isFullWebsite(theme) }))) return 'released'
     if (!storePickupStartTaken()) return 'pending'
     // someone else (e.g. App.js's boot gate) already took the latch this
     // page load: wait for its forced type to land instead of redeciding
-    return storePickupLanding(orderState.options?.type) ? 'pending' : 'released'
+    return storeEntryLanding(orderState.options?.type) ? 'pending' : 'released'
   })
 
   useEffect(() => {
     if (gate !== 'pending') return
-    if (orderState.loading || configLoading) return
+    if (bootLoadingHolds({ loading: orderState.loading, forced: pickupForcedRef.current, timedOut: pickupForceTimedOut }) || configLoading) return
     if (storePickupStartTaken()) {
       // still waiting on it, unless it settled (or our own fallback timed
       // out) without ever landing — then give up instead of hanging
       const pickupRelease = bootPickupRelease({
-        landing: storePickupLanding(orderState.options?.type),
+        landing: storeEntryLanding(orderState.options?.type),
         settled: pickupForceSettled,
         timedOut: pickupForceTimedOut
       })
@@ -1117,9 +1314,10 @@ const useBusinessListingPickupGate = (props, theme) => {
       return
     }
     const configTypes = configs?.order_types_allowed?.value?.split('|').map(value => Number(value)) || []
-    const decision = bootPickupStart({
+    const decision = bootStoreEntryStart({
       singleStore: !!singleStoreSlug(theme, settings),
       entry: isEntryStore(site, props.slug, { fullWebsite: isFullWebsite(theme) }),
+      configs,
       configTypes,
       options: orderState.options,
       carts: orderState.carts,
@@ -1129,13 +1327,14 @@ const useBusinessListingPickupGate = (props, theme) => {
       setGate('open')
       return
     }
-    // opens the gate itself once options.type === 2 lands (deps below), not
+    // opens the gate itself once options.type === decision.type lands (deps below), not
     // here — the controller's own orderOptions effect copies that same type
     // change in this commit, so both land together and the held request
     // fires only once; settled/timedOut are read fresh above, never from a
     // stale closure inside .finally
-    changeType(2)?.finally?.(() => setPickupForceSettled(true))?.catch?.(() => {})
-    pickupForceTimeoutRef.current = setTimeout(() => setPickupForceTimedOut(true), 4000)
+    pickupForcedRef.current = true
+    changeType(decision.type)?.finally?.(() => setPickupForceSettled(true))?.catch?.(() => {})
+    pickupForceTimeoutRef.current = setTimeout(() => setPickupForceTimedOut(true), ENTRY_WRITE_TIMEOUT_MS)
   }, [gate, orderState.loading, configLoading, configs?.order_types_allowed?.value, orderState.options?.type, pickupForceSettled, pickupForceTimedOut])
 
   useEffect(() => {

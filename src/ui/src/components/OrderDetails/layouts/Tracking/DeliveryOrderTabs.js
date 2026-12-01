@@ -10,7 +10,9 @@ import { Avatar } from '~ui/src/design-system/components/Avatar'
 import { themeVisible } from '~/utils/themeVisibility'
 import { themeValue } from '~/utils/themeTokens'
 import { ORDER_TRACKING } from '~/utils/orderTheme'
-import { getDriverPlate, getDriverVehicle, toLangKey, formatRate } from './trackingUtils'
+import { orderDiscountRowLabel } from '../../../Cart/referralDiscountRow'
+import { labelFromApi } from '~ui/utils/labelFromApi'
+import { getDriverPlate, getDriverVehicle, formatRate } from './trackingUtils'
 import {
   TabsContainer,
   Panel,
@@ -96,7 +98,7 @@ export const DeliveryOrderTabs = (props) => {
   const cardLast4 = order?.paymethod_data?.card?.last4 || order?.paymethod_data?.last4
   const paymentText = cardBrand
     ? cardBrand.toUpperCase()
-    : (paymentLabel ? t(toLangKey(paymentLabel), paymentLabel) : t('CARD', 'Card'))
+    : (paymentLabel ? labelFromApi(t, paymentLabel) : t('CARD', 'Card'))
   const subtotalWithDiscount = order?.tax_type === 1
     ? (summary?.subtotal_with_discount + getIncludedTaxesDiscounts(order))
     : (summary?.subtotal_with_discount ?? 0)
@@ -119,7 +121,7 @@ export const DeliveryOrderTabs = (props) => {
 
   const renderOffer = (offer) => (
     <SummaryRow key={offer.id}>
-      <span>{t(toLangKey(offer.name), offer.name)}{offer.rate_type === 1 ? ` (${formatRate(offer?.rate)}%)` : ''}</span>
+      <span>{labelFromApi(t, offer.name)}{offer.rate_type === 1 ? ` (${formatRate(offer?.rate)}%)` : ''}</span>
       <span>- {parsePrice(offer?.summary?.discount)}</span>
     </SummaryRow>
   )
@@ -217,7 +219,7 @@ export const DeliveryOrderTabs = (props) => {
               {summary?.discount > 0 && !hasOffers && (
                 <SummaryRow>
                   <span>
-                    {t('DISCOUNT', 'Discount')}
+                    {orderDiscountRowLabel(order, t)}
                     {order?.offer_type === 1 ? ` (${formatRate(order?.offer_rate)}%)` : ''}
                   </span>
                   <span>- {parsePrice(summary?.discount ?? order?.discount)}</span>
@@ -249,7 +251,7 @@ export const DeliveryOrderTabs = (props) => {
 
               {productTaxes.map(tax => (
                 <SummaryRow key={tax.id}>
-                  <span>{t(toLangKey(tax?.name), tax?.name)} ({formatRate(tax?.rate)}%)</span>
+                  <span>{labelFromApi(t, tax?.name)} ({formatRate(tax?.rate)}%)</span>
                   <span>{parsePrice(tax?.summary?.tax_after_discount ?? tax?.summary?.tax ?? 0)}</span>
                 </SummaryRow>
               ))}
@@ -257,7 +259,7 @@ export const DeliveryOrderTabs = (props) => {
               {productFees.map(fee => (
                 <SummaryRow key={fee.id}>
                   <span>
-                    {t(toLangKey(fee?.name), fee?.name)}
+                    {labelFromApi(t, fee?.name)}
                     {' ('}{fee?.fixed > 0 ? parsePrice(fee.fixed) : ''}{fee?.fixed > 0 && fee?.percentage > 0 ? ' + ' : ''}{fee?.percentage > 0 ? `${fee.percentage}%` : ''}{')'}
                   </span>
                   <span>{parsePrice((fee?.summary?.fixed || 0) + (fee?.summary?.percentage_after_discount ?? fee?.summary?.percentage ?? 0))}</span>
@@ -282,7 +284,7 @@ export const DeliveryOrderTabs = (props) => {
 
               {deliveryTaxes.map(tax => (
                 <SummaryRow key={tax.id}>
-                  <span>{t(toLangKey(tax?.name), tax?.name)} ({formatRate(tax?.rate)}%)</span>
+                  <span>{labelFromApi(t, tax?.name)} ({formatRate(tax?.rate)}%)</span>
                   <span>{parsePrice(tax?.summary?.tax_after_discount ?? tax?.summary?.tax ?? 0)}</span>
                 </SummaryRow>
               ))}
@@ -298,7 +300,7 @@ export const DeliveryOrderTabs = (props) => {
 
               {extraValueAdjustment && !!extraValueAdjustmentAmount && (
                 <SummaryRow>
-                  <span>{couponName ? couponName.value : t(toLangKey(extraValueAdjustment.key), extraValueAdjustment.key)}</span>
+                  <span>{couponName ? couponName.value : labelFromApi(t, extraValueAdjustment.key)}</span>
                   <span>
                     {extraValueAdjustmentAmount > 0
                       ? parsePrice(extraValueAdjustmentAmount)

@@ -114,7 +114,8 @@ const fixtureFor = async capture => {
 
   helpOrders.assert = { count: help ? 1 : 0 }
   topics.forEach((route, index) => { route.assert = { count: capture.id.includes(['order-desktop', 'account-desktop', 'ordering-mobile'][index]) ? 1 : 0 } })
-  pages.assert = { count: pagesList || footer ? 1 : 0 }
+  // (a content page reads the project's pages too: its breadcrumb and the way to the list of pages)
+  pages.assert = { count: pagesList || footer || cms ? 1 : 0 }
   topicPage.assert = { count: cms && !missing ? 1 : 0 }
   missingPage.assert = { count: missing ? 1 : 0 }
   exactFooter.assert = { count: 0 }
@@ -128,7 +129,7 @@ const fixtureFor = async capture => {
   settings.assert = { count: 0 }
   paymethods.assert = { count: help ? 1 : 0 }
   validation.assert = { count: help ? 1 : 0 }
-  languages.assert = { count: 1 }
+  languages.assert = { minCount: 1, maxCount: 4 }
   orderOptions.assert = { count: help ? 1 : 0 }
   addresses.assert = { count: 0 }
   banner.assert = { count: footer ? 1 : 0 }
@@ -152,7 +153,11 @@ const assertInertDom = async locator => {
       if (node.nodeType === Node.COMMENT_NODE) forbiddenNodes.push('#comment')
       else {
         if (!['H2', 'H3', 'P', 'UL', 'OL', 'LI', 'STRONG', 'EM'].includes(node.tagName)) forbiddenNodes.push(node.tagName)
-        attributes.push(...[...node.attributes].map(attribute => `${node.tagName}:${attribute.name}`))
+        // (the page anchors its headings: an id and a tabindex so a link to a section lands on it; nothing else is allowed)
+        const anchored = ['H2', 'H3'].includes(node.tagName)
+        attributes.push(...[...node.attributes]
+          .filter(attribute => !(anchored && ['id', 'tabindex'].includes(attribute.name)))
+          .map(attribute => `${node.tagName}:${attribute.name}`))
       }
     }
     return { forbiddenNodes, attributes, text: root.textContent }
@@ -205,8 +210,8 @@ const setup = async (page, capture) => {
     await assertInertDom(body)
   } else if (capture.id.includes('not-found')) {
     const root = page.locator("[data-doc-section='content-page']")
-    await expect(root).toContainText('Sorry, the selected page was not found.')
-    await expect(root.getByRole('button', { name: 'Go to pages list' })).toBeVisible()
+    await expect(root).toContainText('This page does not exist')
+    await expect(root.getByRole('link', { name: 'See all pages' }).or(root.getByRole('button', { name: 'See all pages' }))).toBeVisible()
     await expect(root).not.toContainText('Synthetic page not found.')
   } else {
     const body = page.locator("[data-doc-section='localized-footer-content']")

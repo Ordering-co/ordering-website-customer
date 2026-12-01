@@ -1,7 +1,7 @@
 import React from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { fireEvent, waitFor, within } from '@testing-library/react'
-import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { renderWithClassicAuth as renderWithProviders } from '~ui/src/components/__tests__/helpers/authClassicTheme'
 import { productFixture } from '../../__tests__/helpers/menuTestMocks'
 import { cssFor, renderWith, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { SingleProductCard } from '../index'

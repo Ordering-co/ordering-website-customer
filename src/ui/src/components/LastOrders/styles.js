@@ -2,6 +2,7 @@ import { OrderCardButton } from '~ui/src/design-system/components/ButtonAppearan
 import styled, { css, useTheme } from 'styled-components'
 import React from 'react'
 import { themeColor } from '~/utils/themeColors'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
 import { themeBorderStyle, themeBorderWidth, themeMedia, themePart, themePartText, themeRadius, themeSize, themeSpace } from '~/utils/themeTokens'
 
 /* The texts of the last order's card from components.order_card,
@@ -134,11 +135,14 @@ const ImageStyled = styled.span`
   object-fit: contain;
   background-position: center;
   border-radius: ${props => themeRadius(props.theme, 'md')};
+  /* the store's logo without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateBackdropCss(props.theme)}
 `
-export const Image = (props) => {
+export const Image = ({ plate, ...props }) => {
   return (
     <ImageStyled
       {...props}
+      data-logo-plate={plate || undefined}
       style={{ backgroundImage: `url("${props.bgimage}")` }}
     >
       {props.children}

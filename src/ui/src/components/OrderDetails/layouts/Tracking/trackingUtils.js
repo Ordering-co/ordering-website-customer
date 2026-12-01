@@ -85,13 +85,7 @@ export const getTrackingSurveyImage = (theme, order) => (
   themeImage(theme, 'tracking.survey') || order?.business?.logo || null
 )
 
-export const toLangKey = (value) => value
-  ?.normalize('NFD')
-  ?.replace(/[̀-ͯ]/g, '')
-  ?.trim()
-  ?.toUpperCase()
-  ?.replace(/[^A-Z0-9]+/g, '_')
-  ?.replace(/^_+|_+$/g, '')
+export { toLangKey } from '~ui/utils/labelFromApi'
 
 export const formatRate = (value) => {
   const number = parseFloat(value) || 0

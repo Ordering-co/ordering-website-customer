@@ -62,6 +62,21 @@ describe('useKeyboardOpen', () => {
     unmount()
   })
 
+  it('the bars do not come back under a press that takes the focus out of the field, only when the press ends', () => {
+    const { getByTestId } = render(<Harness />)
+    getByTestId('name').focus()
+    // (jsdom has no coarse pointer: the keyboard of the viewport stands for the typing)
+    keyboard(300)
+    expect(open()).toBe(true)
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })) })
+    act(() => getByTestId('name').blur())
+    act(() => { vi.runOnlyPendingTimers() })
+    expect(open()).toBe(true)
+    act(() => { document.body.dispatchEvent(new Event('pointerup', { bubbles: true })) })
+    act(() => { vi.runOnlyPendingTimers() })
+    expect(open()).toBe(false)
+  })
+
   it('a checkbox, a field in the header or a browser bar sliding away are not the keyboard', () => {
     const { getByTestId } = render(<Harness />)
     getByTestId('check').focus()

@@ -7,6 +7,7 @@ import { headingText, themeFocusRing, themeShadowDown, themeShadowToward, themeS
 import { componentVars } from '~ui/src/design-system/lib/componentVars'
 import { focusRingCss } from '~ui/src/styles/Focus'
 import { layerBackgroundCss } from '~ui/src/styles/Layer'
+import { badgeCss } from '~ui/src/styles/Badge'
 
 /* components.sidebar_menu.base: its values (to decide) and as CSS (to paint) */
 const sidebarTheme = (theme) => getThemeComponent(theme, 'sidebar_menu').base
@@ -51,7 +52,7 @@ export const Container = styled.div`
   justify-content: center;
   align-items: center;
   /* the menu button sits at the header's side */
-  ${({ theme }) => `padding-${theme?.rtl ? 'right' : 'left'}: ${gutter(theme)};`}
+  ${({ theme, $withPageGutter }) => $withPageGutter && `padding-${theme?.rtl ? 'right' : 'left'}: ${gutter(theme)};`}
 `
 
 // The panel's header (the greeting), laid out as a row
@@ -377,6 +378,22 @@ export const TextInfo = styled.span.attrs(({ active, children, title }) => ({
   }}
   ${({ bold }) => bold && 'font-weight: 600;'}
 `
+/* The referral row: the name and the Give & Get badge on one line. */
+export const InviteRow = styled.span`
+  display: flex;
+  align-items: center;
+  gap: ${props => themeSpace(props.theme, 'sm')};
+  width: 100%;
+  min-width: 0;
+`
+
+/* The referral row's label, the warning badge of the theme. */
+export const InvitePill = styled.span`
+  ${({ theme }) => badgeCss(theme, { variant: 'warning', size: 'sm', weight: 700 })}
+  align-self: center;
+  margin-left: auto;
+`
+
 /* The overlay behind the open panel (`overlay`, transparent by
    default: none). It lets the clicks through, as the page without it. */
 export const SidebarOverlay = styled.div`

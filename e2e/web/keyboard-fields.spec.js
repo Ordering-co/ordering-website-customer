@@ -75,7 +75,8 @@ const FLOWS = {
   login: {
     popup: true,
     async open ({ app, page }) {
-      await app.open('sign-in-create-account', '/home')
+      // `auth_template=classic` (development override): the sign-in window; the theme's default is the /acceso page
+      await app.open('sign-in-create-account', '/home?auth_template=classic')
       await page.getByRole('button', { name: 'Open menu', exact: true }).click()
       await page.locator('#sidebar_menu').getByRole('button', { name: 'Sign in', exact: true }).click()
       const login = page.locator("[data-doc-section='authentication-login']")
@@ -119,7 +120,7 @@ const FLOWS = {
   profile: {
     popup: false,
     async open ({ app, page }) {
-      await app.open('profile', '/profile?view=account', { authenticated: true })
+      await app.open('profile', '/profile?view=account&profile_template=classic', { authenticated: true })
       await expect(page.locator("[data-doc-section='user-profile'] input[name=name]")).toBeEnabled({ timeout: 30_000 })
     }
   }

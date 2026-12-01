@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('complete-checkout.manifest')
@@ -238,7 +239,7 @@ const setup = async (page, { selectedCash = false } = {}) => {
     void popup.close()
   })
   page.on('pageerror', error => browserEvents.pageErrors.push(error.message))
-  page.on('requestfailed', request => browserEvents.failedRequests.push(request.url()))
+  page.on('requestfailed', request => { if (!isAppCancelled(request)) browserEvents.failedRequests.push(request.url()) })
   page.on('frameattached', frame => browserEvents.attachedFrames.push(frame))
   page.context().on('page', openedPage => {
     if (openedPage !== page) browserEvents.extraPages.push(openedPage)
@@ -256,7 +257,8 @@ const setup = async (page, { selectedCash = false } = {}) => {
   await expect(checkout).toBeVisible({ timeout: 30_000 })
   await expect(checkout.locator("[data-doc-section='checkout-customer-details']")).toContainText('Synthetic Product Customer')
   await expect(checkout.locator("[data-doc-section='checkout-context']")).toContainText('200 Synthetic Checkout Avenue')
-  await expect(checkout.locator("[data-doc-section='checkout-order-summary']")).toBeVisible()
+  // the order's lines: the summary card, or on a phone the folded row that opens them
+  await expect(checkout.locator("[data-doc-section='checkout-order-summary'], [data-doc-section='checkout-summary-toggle']").first()).toBeVisible()
   await expect(checkout.locator("[data-doc-section='checkout-totals']")).toBeVisible()
   return { fixture, requestLog, browserEvents, checkout }
 }
@@ -314,6 +316,7 @@ const assertSafeNetwork = async (page, fixture, requestLog, { allowPlace = false
       amount: 21,
       paymethod_id: 1,
       paymethod_data: JSON.stringify(callbackData()),
+      use_referral_discount: false,
       user_id: 9201
     })
     expect(JSON.parse(placeRequests[0].body.paymethod_data)).toEqual(callbackData())

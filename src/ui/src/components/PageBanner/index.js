@@ -27,6 +27,7 @@ import { Icon } from '~ui/src/design-system/components/Icon'
 import { Button } from '~ui/src/design-system/components/Button'
 
 import { checkSiteUrl } from '~ui/utils'
+import { useLoadDeadline } from '~ui/src/hooks/useLoadDeadline'
 import { swiperSpeed } from '~/utils/themeMotion'
 import { slotButtonOptions } from '~/utils/themeGroups'
 
@@ -37,7 +38,8 @@ const PageBannerUI = (props) => {
     isCustomerMode,
     handleCustomProductBannerClick,
     business,
-    isHorizontal
+    isHorizontal,
+    hideLoading
   } = props
 
   const [{ site }] = useSite()
@@ -50,6 +52,8 @@ const PageBannerUI = (props) => {
   const prevRef = useRef(null)
   const nextRef = useRef(null)
   const hasManyItems = pageBannerState.banner?.items?.length > 1
+  // banners are optional; one that never answers ends as no banner, not as skeletons for good
+  const { timedOut: bannerTimedOut } = useLoadDeadline(Boolean(pageBannerState.loading), { label: 'page_banner' })
   // the arrows' size, color and appearance
   // (components.promo_carousel.slots.arrow), else small neutral solid
   const arrowProps = slotButtonOptions(theme, 'promo_carousel', 'arrow', { size: 'sm', color: 'neutral', appearance: 'solid' })
@@ -171,7 +175,9 @@ const PageBannerUI = (props) => {
 
   return (
     <>
-      {pageBannerState.loading && (
+      {/* `hideLoading`: a page where the banners are optional and most stores have none (the store page's designs) draws nothing
+          while they load, so its content does not jump when the answer is none  */}
+      {pageBannerState.loading && !bannerTimedOut && !hideLoading && (
         <BannerContainer isHorizontal={isHorizontal}>
           {Array.from({ length: 3 }).map((_, i) => (
             <BannerWrapper key={i}>

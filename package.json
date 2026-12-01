@@ -66,17 +66,16 @@
     "docs:website:custom-orders:capture": "pnpm docs:website:contract && playwright test --config=playwright.docs.config.js e2e/docs/specs/custom-orders.spec.js",
     "docs:website:school-student-ordering:capture": "pnpm docs:website:contract && playwright test --config=playwright.docs.config.js e2e/docs/specs/school-student-ordering.spec.js",
     "docs:website:appointments-professionals:capture": "pnpm docs:website:contract && playwright test --config=playwright.docs.config.js e2e/docs/specs/appointments-professionals.spec.js",
-    "docs:website:integration-login:capture": "pnpm docs:website:contract && playwright test --config=playwright.docs.config.js e2e/docs/specs/integration-login.spec.js",
     "prepare": "husky",
     "cf:dev": "wrangler dev",
     "cf:prepare": "git submodule update --init --recursive && pnpm install --frozen-lockfile && pnpm theme:verify && pnpm build",
     "cf:build:production": "SENTRY_RELEASE=$(git rev-parse HEAD) pnpm cf:prepare",
     "cf:build:development": "pnpm cf:prepare",
-    "theme:compile": "ordering-theme compile product.schema.json --v1-map docs/theme-v2/mapa-v1-para-api-core.json --out src/theme.compiled.json",
-    "theme:verify": "pnpm theme:compile --check",
+    "theme:compile": "ordering-theme compile product.schema.json --v1-map docs/theme-v2/mapa-v1-para-api-core.json --out src/theme.compiled.json && node scripts/design/dark-map.mjs",
+    "theme:verify": "ordering-theme compile product.schema.json --v1-map docs/theme-v2/mapa-v1-para-api-core.json --out src/theme.compiled.json --check && node scripts/design/dark-map.mjs --check",
     "theme:css-catalog": "node scripts/theme-css-catalog.mjs",
     "theme:validate": "ordering-theme validate product.schema.json --v1-map docs/theme-v2/mapa-v1-para-api-core.json",
-    "design:check": "node scripts/design/guard.mjs --check",
+    "design:check": "node scripts/design/guard.mjs --check && node scripts/design/contrast-guard.mjs",
     "design:baseline": "node scripts/design/guard.mjs --update-baseline && node scripts/design/generate-exceptions-doc.mjs",
     "design:report": "node scripts/design/guard.mjs --report",
     "design:test": "node --test tests/design/*.test.mjs",
@@ -87,7 +86,8 @@
     "marketplace:restore": "node scripts/marketplace/cli.mjs restore",
     "marketplace:doctor": "node scripts/marketplace/cli.mjs doctor",
     "marketplace:configure": "node scripts/marketplace/cli.mjs configure",
-    "marketplace:connection": "node scripts/marketplace/cli.mjs connection"
+    "marketplace:connection": "node scripts/marketplace/cli.mjs connection",
+    "test:design:browser": "playwright test --config=playwright.design.config.js"
   },
   "engines": {
     "node": ">=24.0.0",
@@ -150,7 +150,8 @@
     "swiper": "^11.0.7",
     "tailwind-merge": "3.7.0",
     "uuid": "^10.0.0",
-    "workbox-window": "^7.4.1"
+    "workbox-window": "^7.4.1",
+    "qrcode-generator": "2.0.4"
   },
   "browserslist": {
     "production": [

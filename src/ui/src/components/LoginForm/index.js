@@ -12,13 +12,13 @@ import {
   SocialButtons,
   LoginWith,
   SkeletonSocialWrapper,
-  CountdownTimer,
   ReCaptchaWrapper,
   Title,
-  ValidationText,
   HeroSide,
   ResendCode
 } from './styles'
+import { AuthField, AuthLink, AuthLinks, AuthNotice, AuthSeparator, noticeText } from './authKit'
+import { useAuthDraft } from './authDraft'
 
 import { LoginForm as LoginFormController } from '~components/components/LoginForm'
 import { applyFormApiErrors, getFormApiFeedback } from '~/utils/formApiFeedback'
@@ -27,12 +27,10 @@ import { useSite } from '~components/contexts/SiteContext'
 import { getSiteName } from '~/utils/siteBranding'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useSession } from '~components/contexts/SessionContext'
-import { useToast, ToastType } from '~components/contexts/ToastContext'
 import { ReCaptcha } from '~components/components/ReCaptcha'
 import { useApi } from '~components/contexts/ApiContext'
 import { useOptimizationLoad } from '~components/contexts/OptimizationLoadContext'
 
-import { Alert } from '~ui/src/components/Confirm'
 import { SpinnerLoader } from '~ui/src/components/SpinnerLoader'
 import { InputPhoneNumber } from '~ui/src/components/InputPhoneNumber'
 import { Radio, RadioGroup } from '~ui/src/design-system/components/Checkbox'
@@ -40,14 +38,13 @@ import { Button } from '~ui/src/design-system/components/Button'
 import { InputCode } from '~ui/src/design-system/components/InputCode'
 import { Input } from '~ui/src/design-system/components/Input'
 import { Icon } from '~ui/src/design-system/components/Icon'
-import { LabeledField } from '~ui/src/styles/Field'
 import { FacebookLoginButton } from '~ui/src/components/FacebookLogin'
 import { GoogleLoginButton } from '~ui/src/components/GoogleLogin'
 import { AppleLogin } from '~ui/src/components/AppleLogin'
+import { RESEND_WAIT_SECONDS } from '~ui/src/components/AuthPage/authAccess'
 import { useCountdownTimer } from '~ui/hooks/useCountdownTimer'
 import { useRecaptcha } from '~ui/hooks/useRecaptcha'
 import { formatSeconds } from '~ui/utils'
-import { SmsLoginButton } from '~ui/src/components/SmsLogin'
 
 import { themeControlHeight, themeSpace } from '~/utils/themeTokens'
 import { themeVisible } from '~/utils/themeVisibility'
@@ -56,6 +53,11 @@ import { ComponentScope } from '~ui/src/styles/ComponentScope'
 import { AUTH_FORM, authSignupLinkVisible, authSocialVisible, authTabsProps } from '~/utils/authForm'
 import { slotButtonOptions } from '~/utils/themeGroups'
 import { validFacebookAppId } from '~/utils/integrationIds'
+import { isSocialLoginEnabled } from '~/utils/socialLogin'
+
+// How long a code is good for (the timer under the code boxes counts down from it)
+const CODE_VALID_SECONDS = 600
+const EMPTY_NOTICE = { message: '', retry: false }
 
 const LoginFormUI = (props) => {
   const {
@@ -86,8 +88,6 @@ const LoginFormUI = (props) => {
     useLoginOtpEmail,
     useLoginOtpCellphone,
     useLoginOtpWhatsapp,
-    handleLoginSpoonity,
-    useLoginSpoonity,
     onAuthLoadingChange
   } = props
   const numOtpInputs = loginTab === 'otp' ? 6 : 4
@@ -95,21 +95,22 @@ const LoginFormUI = (props) => {
   const [, t] = useLanguage()
   const theme = useTheme()
   const [{ site }] = useSite()
-  // with the labels above the fields: the id each label points at
+  // the label of each field points at it, and its error is described by it
   const fieldsId = useId()
-  const [, { showToast }] = useToast()
   const [{ configs }] = useConfig()
   const [optimizationLoad] = useOptimizationLoad()
-  const formMethods = useForm()
+  // a field says what is wrong when the person leaves it
+  const formMethods = useForm({ mode: 'onBlur' })
   const [recaptchaConfig] = useRecaptcha(enableReCaptcha)
-  const [alertState, setAlertState] = useState({ open: false, content: [] })
+  // what the server (or the network) answered: told inside the window, over the button
+  const [notice, setNotice] = useState(EMPTY_NOTICE)
   const [reCaptchaVersion, setRecaptchaVersion] = useState({ version: '', siteKey: '' })
   const [, { login }] = useSession()
   const [passwordSee, setPasswordSee] = useState(false)
   const [loginWithOtpState, setLoginWithOtpState] = useState(false)
   const [willVerifyOtpState, setWillVerifyOtpState] = useState(false)
   const showEmailField = !willVerifyOtpState && (
-    (useLoginByEmail && loginTab === 'email') || (loginTab === 'otp' && otpType === 'email') || (useLoginSpoonity && loginTab === 'spoonity')
+    (useLoginByEmail && loginTab === 'email') || (loginTab === 'otp' && otpType === 'email')
   )
   const showPhoneField = !willVerifyOtpState && (
     (useLoginByCellphone && loginTab === 'cellphone') || (loginTab === 'otp' && otpType === 'cellphone')
@@ -138,7 +139,9 @@ const LoginFormUI = (props) => {
   }, [])
 
   const [otpLeftTime, , resetOtpLeftTime] = useCountdownTimer(
-    600, !checkPhoneCodeState?.loading && willVerifyOtpState)
+    CODE_VALID_SECONDS, !checkPhoneCodeState?.loading && willVerifyOtpState)
+  // a code can be asked for again once RESEND_WAIT_SECONDS passed since the last one
+  const resendWait = Math.max(0, RESEND_WAIT_SECONDS - (CODE_VALID_SECONDS - otpLeftTime))
   const otpChannelRef = useRef(2)
   const isOtpCellphone = loginTab === 'otp' && otpType === 'cellphone'
   const initParams = {
@@ -147,24 +150,35 @@ const LoginFormUI = (props) => {
     scope: 'profile'
   }
 
-  const googleLoginEnabled = optimizationLoad?.result?.configs?.google_login_enabled?.value === '1'
-  const facebookLoginEnabled = (
-    optimizationLoad?.result?.configs?.facebook_login_enabled?.value ??
-    configs?.facebook_login_enabled?.value
-  ) === '1'
-  const appleLoginEnabled = optimizationLoad?.result?.configs?.apple_login_enabled?.value === '1'
+  // the same source as the sign up: the configs, the optimized load only as an early value (src/utils/socialLogin.js)
+  const earlyConfigs = optimizationLoad?.result?.configs
+  const googleLoginEnabled = isSocialLoginEnabled(configs, earlyConfigs, 'google_login_enabled')
+  const facebookLoginEnabled = isSocialLoginEnabled(configs, earlyConfigs, 'facebook_login_enabled')
+  const appleLoginEnabled = isSocialLoginEnabled(configs, earlyConfigs, 'apple_login_enabled')
   const facebookAppId = validFacebookAppId(configs?.facebook_id?.value)
 
-  const spoonityTitle = configs?.spoonity_title?.value
+  // the email or phone the person typed in the form they came from (sign up, password recovery)
+  const { saved, save } = useAuthDraft()
+
+  // The ways in, as the person sees them: Email or Phone (a segmented control when the site offers both) and, inside
+  // each, the password or a code (a link). The controller keeps its own tabs (email, cellphone, otp).
+  const twilioSms = !!(useLoginByCellphone && configs && Object.keys(configs).length > 0 &&
+    (configs?.twilio_service_enabled?.value === 'true' || configs?.twilio_service_enabled?.value === '1'))
+  const hasEmailMethod = !!(useLoginByEmail || useLoginOtpEmail)
+  const hasPhoneMethod = !!(useLoginByCellphone || useLoginOtpCellphone)
+  const method = (loginTab === 'cellphone' || isOtpCellphone) ? 'phone' : 'email'
+  const codeMode = loginTab === 'otp' || loginWithOtpState
+
+  const showError = (content, { retry = true } = {}) => {
+    const message = noticeText(content)
+    setNotice(message ? { message, retry } : EMPTY_NOTICE)
+  }
 
   const onSubmit = async () => {
+    setNotice(EMPTY_NOTICE)
     if (loginWithOtpState || loginTab === 'otp') {
       if (!validPhoneFieldState && (loginTab !== 'otp' || (otpType === 'cellphone' && loginTab === 'otp'))) {
-        setAlertState({
-          open: true,
-          content: [t('INVALID_PHONE_NUMBER', 'Invalid phone number')]
-        })
-
+        formMethods.setError('cellphone', { type: 'server', message: t('INVALID_PHONE_NUMBER', 'Invalid phone number') })
         return
       }
       if (loginTab === 'otp') {
@@ -181,10 +195,6 @@ const LoginFormUI = (props) => {
         setOrdering({ ...ordering, project: projectName })
         localStorage.setItem('project_name', projectName)
         setSubmitted(true)
-        return
-      }
-      if (loginTab === 'spoonity') {
-        handleLoginSpoonity()
         return
       }
       handleButtonLoginClick()
@@ -216,16 +226,6 @@ const LoginFormUI = (props) => {
     setPasswordSee(!passwordSee)
   }
 
-  const closeAlert = () => {
-    setAlertState({
-      open: false,
-      content: []
-    })
-    if (checkPhoneCodeState?.result?.error || verifyPhoneState?.result?.error) {
-      setOtpState('')
-    }
-  }
-
   const parseNumber = (unparsedNumber) => {
     if (!unparsedNumber) return {}
 
@@ -241,12 +241,15 @@ const LoginFormUI = (props) => {
 
   const handleChangeInputEmail = (e) => {
     if (formMethods.errors?.email?.type === 'server') formMethods.clearErrors('email')
-    handleChangeInput({ target: { name: 'email', value: e.target.value.toLowerCase().replace(/[&,()%";:ç?<>{}\\[\]\s]/g, '') } })
-    formMethods.setValue('email', e.target.value.toLowerCase().replace(/[&,()%";:ç?<>{}\\[\]\s]/g, ''))
+    const value = e.target.value.toLowerCase().replace(/[&,()%";:ç?<>{}\\[\]\s]/g, '')
+    save('email', value)
+    handleChangeInput({ target: { name: 'email', value } })
+    formMethods.setValue('email', value)
   }
 
   const handleChangePhoneNumber = (number, isValid) => {
     if (formMethods.errors?.cellphone?.type === 'server') formMethods.clearErrors('cellphone')
+    save('phone', number)
     setValidPhoneField(isValid)
     handleChangeInput({ target: { name: 'cellphone', value: number } })
     formMethods.setValue('cellphone', number, '')
@@ -276,9 +279,40 @@ const LoginFormUI = (props) => {
 
   const handleChangeOtpType = (type) => {
     if (isSocialLoading) return
+    setLoginWithOtpState(false)
     handleChangeTab('otp')
     setOtpType(type)
   }
+
+  const handleChangeMethod = (value) => {
+    if (isSocialLoading) return
+    setNotice(EMPTY_NOTICE)
+    setLoginWithOtpState(false)
+    if (value === 'phone') {
+      if (useLoginByCellphone) handleChangeTab('cellphone')
+      else handleChangeOtpType('cellphone')
+    } else if (useLoginByEmail) handleChangeTab('email')
+    else handleChangeOtpType('email')
+  }
+
+  const useCodeInstead = () => {
+    setNotice(EMPTY_NOTICE)
+    if (method === 'phone' && !useLoginOtpCellphone) setLoginWithOtpState(true)
+    else handleChangeOtpType(method === 'phone' ? 'cellphone' : 'email')
+  }
+  const usePasswordInstead = () => {
+    setNotice(EMPTY_NOTICE)
+    setLoginWithOtpState(false)
+    handleChangeTab(method === 'phone' ? 'cellphone' : 'email')
+  }
+  // a code instead of the password: where the method has one (otp) or, for the phone, the SMS of the site
+  const canUseCode = !codeMode && (method === 'phone' ? (useLoginOtpCellphone || twilioSms) : useLoginOtpEmail)
+  const canUsePassword = codeMode && (method === 'phone' ? useLoginByCellphone : useLoginByEmail)
+
+  useEffect(() => {
+    if (showEmailField && saved.email) handleChangeInputEmail({ target: { value: saved.email } })
+    else if (showPhoneField && saved.phone) handleChangePhoneNumber(saved.phone, !!parsePhoneNumber(saved.phone)?.isValid())
+  }, [])
 
   useEffect(() => {
     onAuthLoadingChange?.(isSocialLoading)
@@ -297,10 +331,7 @@ const LoginFormUI = (props) => {
         if (configs?.security_recaptcha_site_key?.value) {
           setRecaptchaVersion({ version: 'v2', siteKey: configs?.security_recaptcha_site_key?.value })
         }
-        setAlertState({
-          open: true,
-          content: [t('TRY_AGAIN', 'Please try again')]
-        })
+        showError(t('TRY_AGAIN', 'Please try again'))
         setSubmitted(false)
         return
       }
@@ -311,7 +342,10 @@ const LoginFormUI = (props) => {
         ...(useRootPoint ? ['project'] : [])
       ]
       const message = applyFormApiErrors(t, formState.result, fields, formMethods.setError)
-      setAlertState({ open: !!message, content: message })
+      const wrongCredentials = formState.result?.error_codes?.includes('ERROR_AUTH_CREDENTIALS') || formState.result?.result?.[0] === 'ERROR_AUTH_CREDENTIALS'
+      showError(message, { retry: !wrongCredentials })
+      // a code that did not work is typed again
+      if (willVerifyOtpState && loginTab === 'otp') setOtpState('')
       setSubmitted(false)
     }
   }, [formState])
@@ -352,28 +386,24 @@ const LoginFormUI = (props) => {
 
   useEffect(() => {
     if (checkPhoneCodeState?.result?.error) {
-      showToast(ToastType.Error, getFormApiFeedback(t, checkPhoneCodeState.result).message)
+      showError(getFormApiFeedback(t, checkPhoneCodeState.result).message, { retry: false })
+      setOtpState('')
     } else if (checkPhoneCodeState?.result?.result) {
-      showToast(ToastType.Success, t('CODE_SENT', 'The code has been sent'))
+      setNotice(EMPTY_NOTICE)
       resetOtpLeftTime()
     }
   }, [checkPhoneCodeState])
 
   useEffect(() => {
     if (otpLeftTime === 0) {
-      setAlertState({
-        open: true,
-        content: t('TIME_IS_UP_PLEASE_RESEND_CODE', 'Time is up. Please resend code again')
-      })
+      showError(t('TIME_IS_UP_PLEASE_RESEND_CODE', 'Time is up. Please resend code again'), { retry: false })
     }
   }, [otpLeftTime])
 
   useEffect(() => {
     if (verifyPhoneState?.result?.error) {
-      setAlertState({
-        open: true,
-        content: getFormApiFeedback(t, verifyPhoneState.result).message
-      })
+      showError(getFormApiFeedback(t, verifyPhoneState.result).message)
+      setOtpState('')
     } else resetOtpLeftTime()
   }, [verifyPhoneState])
 
@@ -392,18 +422,36 @@ const LoginFormUI = (props) => {
     }
   }, [recaptchaConfig])
 
-  // The social logins (the theme may hide them: visibility auth.social) and
-  // the SMS login, a login method that sits in their block
+  // The social logins (the theme may hide them: visibility auth.social)
   const showSocial = authSocialVisible(theme)
-  const showSmsLogin = !!(useLoginByCellphone && loginTab === 'cellphone' &&
-    configs && Object.keys(configs).length > 0 && (configs?.twilio_service_enabled?.value === 'true' ||
-      configs?.twilio_service_enabled?.value === '1'))
+  const showSocialBlock = !props.isDisableButtons && !loginWithOtpState && !willVerifyOtpState && showSocial
+  const emailError = formMethods.errors?.email
+  const passwordError = formMethods.errors?.password
+  const phoneError = formMethods.errors?.cellphone
+  const projectError = formMethods.errors?.project
+  const emailMessage = !emailError
+    ? null
+    : emailError.type === 'required'
+      ? t('AUTH_ERROR_EMAIL_REQUIRED', 'Enter your email')
+      : emailError.type === 'pattern'
+        ? t('AUTH_ERROR_EMAIL_INVALID', 'Check your email: it should look like name@example.com')
+        : emailError.message
+  const passwordMessage = !passwordError
+    ? null
+    : passwordError.type === 'required' ? t('AUTH_ERROR_PASSWORD_REQUIRED', 'Enter your password') : passwordError.message
+  const phoneMessage = !phoneError
+    ? null
+    : phoneError.type === 'server' ? phoneError.message : (!credentials?.cellphone ? t('AUTH_ERROR_PHONE_REQUIRED', 'Enter your phone number') : null)
+  const submitting = !!formState.loading
+  const sending = !!(verifyPhoneState?.loading || checkPhoneCodeState?.loading)
+  const codeTarget = isOtpCellphone || (loginTab !== 'otp' && loginWithOtpState) ? credentials?.cellphone : credentials?.email
 
   return (
     <LoginContainer
       data-doc-section='authentication-login'
       data-doc-state={loginTab}
       data-doc-flow={loginWithOtpState ? 'sms-pre-send' : 'password'}
+      data-auth-method={method}
       isPopup={isPopup}
     >
       {/* call center: the form keeps its column (55%) beside an empty one */}
@@ -411,35 +459,21 @@ const LoginFormUI = (props) => {
       <FormSide isPopup={isPopup} isCustomerMode={isCustomerMode}>
         {/* the controls of the form take components.auth_form */}
         <ComponentScope group={AUTH_FORM}>
-        {!isCustomerMode && <ModalHeading as={Title}>{t('LOGIN', 'Login')}</ModalHeading>}
+        {!isCustomerMode && <ModalHeading as={Title}>{t('SIGN_IN', 'Sign in')}</ModalHeading>}
 
-        {((Number(useLoginByEmail) + Number(useLoginByCellphone) + Number(useLoginOtpEmail) + Number(useLoginOtpCellphone) + Number(useLoginSpoonity) > 1) && !loginWithOtpState && !willVerifyOtpState) && (
+        {/* two ways in (Email, Phone) are a choice of the person: one segmented control, never a row of tabs */}
+        {hasEmailMethod && hasPhoneMethod && !willVerifyOtpState && (
           <LoginWith isPopup={isPopup}>
             <RadioGroup
               {...authTabsProps(theme)}
               segmented
-              layout='scroll'
-              aria-label={t('LOGIN', 'Login')}
-              value={loginTab === 'otp' ? `otp-${otpType}` : loginTab}
+              aria-label={t('AUTH_SIGN_IN_METHOD', 'How do you want to sign in?')}
+              value={method}
               readOnly={isSocialLoading}
-              onValueChange={(value) => {
-                if (isSocialLoading) return
-                if (value === 'otp-email' || value === 'otp-cellphone') {
-                  handleChangeOtpType(value === 'otp-email' ? 'email' : 'cellphone')
-                } else {
-                  handleChangeTab(value)
-                }
-              }}
+              onValueChange={handleChangeMethod}
             >
-              {useLoginByEmail && (
-                <Radio appearance='segment' value='email' data-doc-control='authentication-email-tab' label={t('BY_EMAIL', 'by Email')} />
-              )}
-              {useLoginByCellphone && (
-                <Radio appearance='segment' value='cellphone' data-doc-control='authentication-phone-tab' label={t('BY_PHONE', 'by Phone')} />
-              )}
-              {useLoginOtpEmail && <Radio appearance='segment' value='otp-email' label={t('BY_OTP_EMAIL', 'by Otp Email')} />}
-              {useLoginOtpCellphone && <Radio appearance='segment' value='otp-cellphone' label={t('BY_OTP_PHONE', 'by Otp Phone')} />}
-              {useLoginSpoonity && <Radio appearance='segment' value='spoonity' label={spoonityTitle || t('BY_SPOONITY', 'by Spoonity')} />}
+              <Radio appearance='segment' value='email' data-doc-control='authentication-email-tab' label={t('EMAIL', 'Email')} />
+              <Radio appearance='segment' value='phone' data-doc-control='authentication-phone-tab' label={t('PHONE', 'Phone')} />
             </RadioGroup>
           </LoginWith>
         )}
@@ -450,17 +484,11 @@ const LoginFormUI = (props) => {
           autoComplete='on'
         >
           {useRootPoint && (
-            <>
-            {formMethods.errors?.project?.message && (
-              <ValidationText id={`${fieldsId}-project-error`}>{formMethods.errors.project.message}</ValidationText>
-            )}
-            <LabeledField label={t('PROJECT', 'Project')} htmlFor={`${fieldsId}-project`}>
+            <AuthField id={`${fieldsId}-project`} label={t('PROJECT', 'Project')} error={projectError?.message}>
               <Input
                 id={`${fieldsId}-project`}
                 type='text'
                 name='project'
-                aria-label={t('PROJECT', 'Project')}
-                placeholder={t('PROJECT', 'Project')}
                 ref={formMethods.register({
                   required: t(
                     'VALIDATION_ERROR_REQUIRED',
@@ -470,132 +498,102 @@ const LoginFormUI = (props) => {
                 onChange={(e) => handleChangeProject(e)}
                 autoComplete='off'
                 autoCapitalize='off'
-                invalid={!!formMethods.errors?.project}
-                aria-describedby={formMethods.errors?.project?.message ? `${fieldsId}-project-error` : undefined}
+                invalid={!!projectError}
+                aria-describedby={projectError?.message ? `${fieldsId}-project-error` : undefined}
                 prefix={<Icon name='boxArrowInRight' />}
               />
-            </LabeledField>
-            </>
+            </AuthField>
           )}
           {showEmailField && (
-            <>
-              {['required', 'server'].includes(formMethods.errors?.email?.type) && (
-                <ValidationText id={`${fieldsId}-email-error`}>
-                  {formMethods.errors.email.message} {formMethods.errors.email.type === 'required' && '*'}
-                </ValidationText>
-              )}
-              {formMethods.errors?.email?.type === 'pattern' && (
-                <ValidationText id={`${fieldsId}-email-error`}>
-                  {t('INVALID_ERROR_EMAIL', 'Invalid email address').replace('_attribute_', t('EMAIL', 'Email'))}
-                </ValidationText>
-              )}
-              <LabeledField label={t('EMAIL', 'Email')} htmlFor={`${fieldsId}-email`}>
-                <Input
-                  id={`${fieldsId}-email`}
-                  type='email'
-                  name='email'
-                  aria-label={t('EMAIL', 'Email')}
-                  placeholder={t('EMAIL', 'Email')}
-                  ref={formMethods.register({
-                    required: loginTab === 'email' || loginTab === 'spoonity'
-                      ? t('VALIDATION_ERROR_EMAIL_REQUIRED', 'The field Email is required').replace('_attribute_', t('EMAIL', 'Email'))
-                      : null,
-                    pattern: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i
-                  })}
-                  onKeyDown={preventWhiteSpaceOnKeyDown}
-                  onChange={handleChangeInputEmail}
-                  autoComplete='on'
-                  invalid={!!formMethods.errors?.email}
-                  aria-describedby={formMethods.errors?.email ? `${fieldsId}-email-error` : undefined}
-                />
-              </LabeledField>
-            </>
+            <AuthField id={`${fieldsId}-email`} label={t('EMAIL', 'Email')} error={emailMessage}>
+              <Input
+                id={`${fieldsId}-email`}
+                type='email'
+                name='email'
+                placeholder={t('AUTH_EMAIL_EXAMPLE', 'name@example.com')}
+                ref={formMethods.register({
+                  required: t('VALIDATION_ERROR_EMAIL_REQUIRED', 'The field Email is required').replace('_attribute_', t('EMAIL', 'Email')),
+                  pattern: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i
+                })}
+                onKeyDown={preventWhiteSpaceOnKeyDown}
+                onChange={handleChangeInputEmail}
+                // the account's name: the browser and the password manager fill and save it
+                autoComplete='username'
+                inputMode='email'
+                autoCapitalize='off'
+                invalid={!!emailError}
+                aria-describedby={emailError ? `${fieldsId}-email-error` : undefined}
+              />
+            </AuthField>
           )}
           {showPhoneField && (
+            <InputPhoneNumber
+              label={t('PHONE', 'Phone')}
+              forceLabel
+              autoComplete='tel-national'
+              showPhoneIcon
+              value={credentials?.cellphone}
+              setValue={handleChangePhoneNumber}
+              handleIsValid={() => { }}
+              isError={!!phoneMessage}
+              errorText={phoneMessage}
+            />
+          )}
+
+          {willVerifyOtpState && !sending && (
             <>
-              {formMethods.errors?.cellphone && formMethods.errors.cellphone.type !== 'server' && !credentials?.cellphone && (
-                <ValidationText>
-                  {formMethods.errors?.cellphone?.message} {formMethods?.errors?.cellphone?.type === 'required' && '*'}
-                </ValidationText>
-              )}
-              <InputPhoneNumber
-                label={t('PHONE', 'Phone')}
-                showPhoneIcon
-                value={credentials?.cellphone}
-                setValue={handleChangePhoneNumber}
-                handleIsValid={() => { }}
-                isError={formMethods.errors?.cellphone?.type === 'server' || !!(formMethods.errors?.cellphone && !credentials?.cellphone)}
-                errorText={formMethods.errors?.cellphone?.type === 'server' ? formMethods.errors.cellphone.message : null}
+              <p data-auth-code-lead=''>
+                {t('AUTH_CODE_SENT_TO', 'Enter the code we sent to _to_').replace('_to_', codeTarget || '')}
+              </p>
+              <InputCode
+                length={numOtpInputs}
+                value={otpState}
+                onChange={setOtpState}
+                invalid={!!notice.message}
+                aria-describedby={notice.message ? `${fieldsId}-notice` : undefined}
+                autoFocus
               />
-            </>
-          )}
-
-          {(!verifyPhoneState?.loading && willVerifyOtpState && !checkPhoneCodeState?.loading) && (
-            <>
-              <CountdownTimer>
-                <span>{formatSeconds(otpLeftTime)}</span>
-              </CountdownTimer>
-
-              <InputCode length={numOtpInputs} value={otpState} onChange={setOtpState} autoFocus />
-              <ResendCode disabled={otpLeftTime > 520 || verifyPhoneState?.loading} onClick={handleSendOtp}>
-                {t('LANG_SEND_AGAIN', 'Send again')}?
+              <ResendCode disabled={resendWait > 0 || verifyPhoneState?.loading} onClick={handleSendOtp}>
+                {resendWait > 0
+                  ? t('AUTH_SEND_AGAIN_IN', 'Send again in _time_').replace('_time_', formatSeconds(resendWait))
+                  : t('LANG_SEND_AGAIN', 'Send again')}
               </ResendCode>
-              <Button
-                type='button'
-                {...slotButtonOptions(theme, AUTH_FORM, 'cancel', { color: 'secondary', size: 'lg' })}
-                shape='text'
-                disabled={formState.loading}
-                onClick={() => {
-                  setLoginWithOtpState(false)
-                  setWillVerifyOtpState(false)
-                }}
-              >
-                {t('CANCEL', 'Cancel')}
-              </Button>
             </>
           )}
 
-          {(verifyPhoneState?.loading || checkPhoneCodeState?.loading) && (
+          {sending && (
             <SpinnerLoader size='md' />
           )}
 
           {!loginWithOtpState && loginTab !== 'otp' && (
-            <>
-              {formMethods.errors?.password && (
-                <ValidationText id={`${fieldsId}-password-error`}>
-                  {formMethods.errors?.password?.message} {formMethods?.errors?.password?.type === 'required' && '*'}
-                </ValidationText>
-              )}
-              <LabeledField label={t('PASSWORD', 'Password')} htmlFor={`${fieldsId}-password`}>
-                <Input
-                  id={`${fieldsId}-password`}
-                  type={!passwordSee ? 'password' : 'text'}
-                  name='password'
-                  aria-label={t('PASSWORD', 'Password')}
-                  placeholder={t('PASSWORD', 'Password')}
-                  ref={formMethods.register({
-                    required: t('VALIDATION_ERROR_PASSWORD_REQUIRED', 'The field Password is required').replace('_attribute_', t('PASSWORD', 'Password'))
-                  })}
-                  onChange={(e) => handleChangeInput(e)}
-                  invalid={!!formMethods.errors?.password}
-                  aria-describedby={formMethods.errors?.password ? `${fieldsId}-password-error` : undefined}
-                  suffix={(
-                    <Button
-                      shape='icon'
-                      size='xs'
-                      appearance='ghost'
-                      color='neutral'
-                      type='button'
-                      onClick={togglePasswordView}
-                      aria-label={passwordSee ? t('HIDE_PASSWORD', 'Hide password') : t('SHOW_PASSWORD', 'Show password')}
-                      aria-pressed={!!passwordSee}
-                    >
-                      <Icon name={!passwordSee ? 'eyeFilled' : 'eyeSlashFilled'} />
-                    </Button>
-                  )}
-                />
-              </LabeledField>
-            </>
+            <AuthField id={`${fieldsId}-password`} label={t('PASSWORD', 'Password')} error={passwordMessage}>
+              <Input
+                id={`${fieldsId}-password`}
+                type={!passwordSee ? 'password' : 'text'}
+                name='password'
+                ref={formMethods.register({
+                  required: t('VALIDATION_ERROR_PASSWORD_REQUIRED', 'The field Password is required').replace('_attribute_', t('PASSWORD', 'Password'))
+                })}
+                onChange={(e) => handleChangeInput(e)}
+                autoComplete='current-password'
+                invalid={!!passwordError}
+                aria-describedby={passwordError ? `${fieldsId}-password-error` : undefined}
+                suffix={(
+                  <Button
+                    shape='icon'
+                    size='xs'
+                    appearance='ghost'
+                    color='neutral'
+                    type='button'
+                    onClick={togglePasswordView}
+                    aria-label={passwordSee ? t('HIDE_PASSWORD', 'Hide password') : t('SHOW_PASSWORD', 'Show password')}
+                    aria-pressed={!!passwordSee}
+                  >
+                    <Icon name={!passwordSee ? 'eyeFilled' : 'eyeSlashFilled'} />
+                  </Button>
+                )}
+              />
+            </AuthField>
           )}
           {/* unless the theme hides it (visibility auth.forgot_password_link) */}
           {!loginWithOtpState && loginTab !== 'otp' && elementLinkToForgotPassword && themeVisible(theme, 'auth.forgot_password_link') && (
@@ -615,6 +613,21 @@ const LoginFormUI = (props) => {
               <ReCaptcha handleReCaptcha={handleReCaptcha} reCaptchaVersion={reCaptchaVersion} />
             </ReCaptchaWrapper>
           )}
+
+          {/* the other way of the same method: a link, not a tab */}
+          {!willVerifyOtpState && (canUseCode || canUsePassword) && (
+            <AuthLinks>
+              {canUseCode && <AuthLink data-doc-control='authentication-use-code' disabled={isSocialLoading} onClick={useCodeInstead}>{t('AUTH_USE_CODE_INSTEAD', 'Use a code instead')}</AuthLink>}
+              {canUsePassword && <AuthLink data-doc-control='authentication-use-password' disabled={isSocialLoading} onClick={usePasswordInstead}>{t('AUTH_SIGN_IN_WITH_PASSWORD', 'Sign in with password')}</AuthLink>}
+            </AuthLinks>
+          )}
+
+          <AuthNotice
+            id={`${fieldsId}-notice`}
+            message={notice.message}
+            onRetry={notice.retry && !willVerifyOtpState ? formMethods.handleSubmit(onSubmit) : undefined}
+          />
+
           {(!willVerifyOtpState && isOtpCellphone && useLoginOtpWhatsapp)
             ? (
             <div style={{ display: 'flex', gap: themeSpace(theme, 'md'), width: '100%' }}>
@@ -626,7 +639,7 @@ const LoginFormUI = (props) => {
                   shape='text'
                   type='button'
                   cta
-                  loading={!!formState.loading}
+                  loading={submitting}
                   disabled={isSocialLoading}
                   onClick={() => { otpChannelRef.current = 2; formMethods.handleSubmit(onSubmit)() }}
                 >
@@ -640,7 +653,7 @@ const LoginFormUI = (props) => {
                   shape='text'
                   type='button'
                   cta
-                  loading={!!formState.loading}
+                  loading={submitting}
                   disabled={isSocialLoading}
                   onClick={() => { otpChannelRef.current = 4; formMethods.handleSubmit(onSubmit)() }}
                 >
@@ -656,15 +669,15 @@ const LoginFormUI = (props) => {
                 shape='text'
                 type='submit'
                 onClick={formMethods.handleSubmit(onSubmit)}
-                loading={!!formState.loading}
+                loading={submitting}
                 disabled={isSocialLoading}
               >
-                {loginWithOtpState || loginTab === 'otp'
+                {codeMode
                   ? t('GET_VERIFY_CODE', 'Get verify code')
-                  : t('LOGIN', 'Login')}
+                  : t('SIGN_IN', 'Sign in')}
               </Button>
               )}
-          {(loginWithOtpState && !willVerifyOtpState) && (
+          {willVerifyOtpState && (
             <Button
               type='button'
               {...slotButtonOptions(theme, AUTH_FORM, 'cancel', { color: 'secondary', size: 'lg' })}
@@ -672,6 +685,8 @@ const LoginFormUI = (props) => {
               disabled={formState.loading}
               onClick={() => {
                 setLoginWithOtpState(false)
+                setWillVerifyOtpState(false)
+                setNotice(EMPTY_NOTICE)
               }}
             >
               {t('CANCEL', 'Cancel')}
@@ -679,7 +694,51 @@ const LoginFormUI = (props) => {
           )}
         </FormInput>
 
-        {(elementLinkToSignup && !loginWithOtpState && loginTab !== 'otp' && authSignupLinkVisible(theme)) && (
+        {/* Google, Apple and Facebook in one row BEFORE the sign up link */}
+        {showSocialBlock && (
+          <>
+            <AuthSeparator>{t('AUTH_OR', 'or')}</AuthSeparator>
+            {Object.keys(configs).length > 0
+              ? (
+                <SocialButtons isPopup={isPopup} data-auth-social=''>
+                  {configs?.google_login_client_id?.value && configs?.google_login_auth_domain?.value && configs?.google_login_api_key?.value && googleLoginEnabled && (
+                    <GoogleLoginButton
+                      initParams={initParams}
+                      handleSuccessGoogleLogin={handleSuccessGoogle}
+                      onLoadingChange={handleGoogleLoadingChange}
+                      disabled={isSocialLoading}
+                    />
+                  )}
+                  {configs?.apple_login_client_id?.value && appleLoginEnabled &&
+                    (
+                      <AppleLogin
+                        onSuccess={handleSuccessApple}
+                        onFailure={() => showError(t('TRY_AGAIN', 'Please try again'), { retry: false })}
+                        onLoadingChange={handleAppleLoadingChange}
+                        disabled={isSocialLoading}
+                      />
+                    )}
+                  {facebookLoginEnabled &&
+                    facebookAppId &&
+                    (
+                      <FacebookLoginButton
+                        appId={facebookAppId}
+                        handleSuccessFacebookLogin={handleSuccessFacebook}
+                        onLoadingChange={handleFacebookLoadingChange}
+                        disabled={isSocialLoading}
+                      />
+                    )}
+                </SocialButtons>
+                )
+              : (
+                <SkeletonSocialWrapper>
+                  <Skeleton height={themeControlHeight(theme, 'button', 'lg')} />
+                </SkeletonSocialWrapper>
+                )}
+          </>
+        )}
+
+        {(elementLinkToSignup && !willVerifyOtpState && !loginWithOtpState && authSignupLinkVisible(theme)) && (
           <RedirectLink
             register
             isPopup={isPopup}
@@ -689,80 +748,12 @@ const LoginFormUI = (props) => {
               opacity: isSocialLoading ? 0.5 : 1
             }}
           >
-            <span>{t('NEW_ON_SITE_NAME', 'New on _site_?').replace('_site_', getSiteName({ theme, site }))}</span>
+            <span>{t('AUTH_NEW_TO_SITE', 'New to _site_?').replace('_site_', getSiteName({ theme, site }))}</span>
             {elementLinkToSignup}
           </RedirectLink>
         )}
-        {(!props.isDisableButtons && !loginWithOtpState && (showSocial || showSmsLogin)) && (
-          Object.keys(configs).length > 0
-            ? (
-            <SocialButtons isPopup={isPopup}>
-              {showSocial && facebookLoginEnabled &&
-                facebookAppId &&
-                (
-                  <FacebookLoginButton
-                    appId={facebookAppId}
-                    handleSuccessFacebookLogin={handleSuccessFacebook}
-                    onLoadingChange={handleFacebookLoadingChange}
-                    disabled={isSocialLoading}
-                  />
-                )}
-              {showSocial && configs?.google_login_client_id?.value && configs?.google_login_auth_domain?.value && configs?.google_login_api_key?.value && googleLoginEnabled && (
-                <GoogleLoginButton
-                  initParams={initParams}
-                  handleSuccessGoogleLogin={handleSuccessGoogle}
-                  onLoadingChange={handleGoogleLoadingChange}
-                  disabled={isSocialLoading}
-                />
-              )}
-              {showSocial && configs?.apple_login_client_id?.value && appleLoginEnabled &&
-                (
-                  <AppleLogin
-                    onSuccess={handleSuccessApple}
-                    onFailure={() => setAlertState({
-                      open: true,
-                      content: t('TRY_AGAIN', 'Please try again')
-                    })}
-                    onLoadingChange={handleAppleLoadingChange}
-                    disabled={isSocialLoading}
-                  />
-                )}
-              {showSmsLogin &&
-                (
-                  <SmsLoginButton
-                    // the neutral outline button of the other social logins,
-                    // no look of its own (disabled while one of them loads)
-                    disabled={isSocialLoading}
-                    handleSmsLogin={() => { if (!isSocialLoading) setLoginWithOtpState(true) }}
-                  />
-                )}
-            </SocialButtons>
-              )
-            : (
-            <SkeletonSocialWrapper>
-              {showSocial && (
-                <>
-                  <Skeleton height={themeControlHeight(theme, 'button', 'lg')} />
-                  <Skeleton height={themeControlHeight(theme, 'button', 'lg')} />
-                </>
-              )}
-              {useLoginByCellphone && loginTab === 'cellphone' && (
-                <Skeleton height={themeControlHeight(theme, 'button', 'lg')} />
-              )}
-            </SkeletonSocialWrapper>
-              )
-        )}
         </ComponentScope>
       </FormSide>
-      <Alert
-        title={t('LOGIN', 'Login')}
-        content={alertState.content}
-        acceptText={t('CLOSE', 'Close')}
-        open={alertState.open}
-        onClose={() => closeAlert()}
-        onAccept={() => closeAlert()}
-        closeOnBackdrop={false}
-      />
     </LoginContainer>
   )
 }

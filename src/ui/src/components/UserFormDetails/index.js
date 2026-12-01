@@ -19,15 +19,30 @@ import {
   CenterAction,
   AccountNotice
 } from './styles'
+import {
+  ProfileGroups,
+  ProfileGroup,
+  NameGrid,
+  LiveNote,
+  LabelHint,
+  PasswordRow,
+  FormFoot,
+  SavedNote,
+  RowActions
+} from './profileStyles'
+import { NAME_FIELDS, changedFields, fullName, withoutRow } from './profileChanges'
+import { ProfileFormSkeleton } from './ProfileFormSkeleton'
 
 import { useSession } from '~components/contexts/SessionContext'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { useCustomer } from '~components/contexts/CustomerContext'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { Input } from '~ui/src/design-system/components/Input'
 import { Button } from '~ui/src/design-system/components/Button'
 import { Choice } from '~ui/src/design-system/components/Choice'
+import { Icon } from '~ui/src/design-system/components/Icon'
 import { InputPhoneNumber } from '~ui/src/components/InputPhoneNumber'
 import { LanguageSelectorList } from '~ui/src/components/LanguageSelectorList'
 import { Alert } from '~ui/src/components/Confirm'
@@ -40,6 +55,7 @@ import { fieldLabelAbove } from '~ui/src/styles/Field'
 import { ErrorMsg } from '~ui/src/components/InputPhoneNumber/styles'
 import { scrollBehavior } from '~/utils/themeMotion'
 import { applyFormApiErrors } from '~/utils/formApiFeedback'
+import { isPhoneOtpRequired } from '~/utils/userVerification'
 
 /* A field of the form keeps the value it mounted with: the form's `changes` follow every keystroke,
    and Base UI's uncontrolled Field warns when its default changes. The fields mount once the user is
@@ -60,7 +76,7 @@ const FIELD_AUTOCOMPLETE = {
   email: 'email'
 }
 
-// The phone input takes E.164 ("+12025550199"): react-phone-number-input logs an error for a space or a dash ().
+// The phone input takes E.164 ("+12025550199"): react-phone-number-input logs an error for a space or a dash .
 // What is sent stays the code and the number apart (handleChangePhoneNumber).
 const toE164 = (code, number) => `+${String(code).replace('+', '')}${String(number).replace(/[\s().-]/g, '')}`
 
@@ -94,6 +110,9 @@ export const UserFormDetailsUI = (props) => {
     // attribute the CTA can submit by. Opt-in only: every other caller of
     // this UI (profile, the checkout's modal, etc.) keeps "Continue".
     isCheckoutGuestForm,
+    // the multi-checkout's guest form has the checkout's way of asking (labels above, a field says what is
+    // wrong when it is left, the phone before the email) without its inline submit, which it does not have. Opt-in
+    isCheckoutGuestStyle,
     isCheckoutSection,
     isModal,
     // round 2: tells the checkout the form has unsaved input, so its CTA
@@ -109,14 +128,31 @@ export const UserFormDetailsUI = (props) => {
     // same as onDirtyChange.
     onSaved,
     onSaveStart,
+    // tells the checkout what the customer has written so far (name, last name and the phone as typed:
+    // the form's own state, the controller only holds a phone once it is valid), so its "They will ask for" card
+    // follows the typing. Opt-in: nobody else passes it
+    onValuesChange,
     // opens the sign-in the screen already has. A guest whose email or phone belongs to an account
     // is told so under that field, with this action, instead of an error that stops them. Opt-in
-    onRequestLogin
+    onRequestLogin,
+    // the profile's two designs of the account form. `form` (classic): every field, in groups with a title
+    // (name, contact, password), a label above each one and one Save changes. `row` (record): only the fields of
+    // `profileFields` (a row of the account sheet), with their own Save and Cancel (`onProfileCancel`; in `form`, Discard). Opt-in: nobody
+    // else passes it, so every other form (checkout, verification) is as it was.
+    profileMode,
+    profileFields,
+    onProfileCancel,
+    // the profile fields (the API's names, `cellphone` for the phone) the stores ask for the order being made: one list for
+    // the labels and for the validation of the profile's designs. Without it, the controller's `isRequiredField`
+    profileRequired
   } = props
 
   // the failed submit focuses the first invalid field itself (below), after the phone and birthdate
   // errors, which are not the form library's, are painted too
-  const formMethods = useForm({ shouldFocusError: false })
+  // the checkout's guest form says what is wrong with a field when the customer leaves it (then on every
+  // change), not only when the form is sent
+  const guestStyle = !!(isCheckoutGuestForm || isCheckoutGuestStyle)
+  const formMethods = useForm({ shouldFocusError: false, ...(guestStyle ? { mode: 'onTouched' } : {}) })
   const [, t] = useLanguage()
   const [{ configs }] = useConfig()
   const theme = useTheme()
@@ -136,6 +172,9 @@ export const UserFormDetailsUI = (props) => {
   const [, { setUserCustomer }] = useCustomer()
   const pendingCustomerSync = useRef(false)
   const [isChanged, setIsChanged] = useState(false)
+  // implementation notes (classic): the password is a row (its dots and Change) until it is opened; `pwShown` shows what is typed
+  const [pwOpen, setPwOpen] = useState(false)
+  const [pwShown, setPwShown] = useState(false)
   const [modalIsOpen, setModalIsOpen] = useState(false)
   const user = userData || userSession
   const [birthdate, setBirthdate] = useState(user?.birthdate ? moment(user?.birthdate, 'YYYY-MM-DD').toDate() : null)
@@ -143,10 +182,26 @@ export const UserFormDetailsUI = (props) => {
   // The titles over the fields: shown when the theme puts the labels above
   // the fields
   // (components.field.base.label_position, like every form)
-  const hideTopPlaceHolders = !fieldLabelAbove(theme)
+  // the checkout's guest form always has its labels above: a placeholder that leaves when the customer
+  // types leaves them without the name of the field they are in
+  // the profile's designs always have them
+  const inProfile = profileMode === 'form' || profileMode === 'row'
+  const hideTopPlaceHolders = !fieldLabelAbove(theme) && !guestStyle && !inProfile
   const fieldsId = useId()
-  // the title over a field is its label
-  const fieldTitle = (text, id) => <label htmlFor={id}>{text}</label>
+  // the title over a field is its label; the profile's says what the field is for the order: required or optional
+  // What the profile validates is what it always has (`isRequiredField`, and the email unless it is a customer being
+  // edited) plus what the order being made asks for (`profileRequired`): that list only adds, it never takes one away
+  const requiredIn = (code) => !!(isRequiredField && isRequiredField(code)) ||
+    (code === 'email' && !isCustomerMode) ||
+    (inProfile && !!profileRequired && profileRequired.includes(code === 'mobile_phone' ? 'cellphone' : code))
+  const fieldTitle = (text, id, code) => (
+    <label htmlFor={id}>
+      {text}
+      {inProfile && code && (requiredIn(code)
+        ? <LabelHint $required>{t('PROFILE_FIELD_REQUIRED', 'Required to order')}</LabelHint>
+        : <LabelHint>{t('PROFILE_FIELD_OPTIONAL', '(optional)')}</LabelHint>)}
+    </label>
+  )
   const [notificationList, setNotificationList] = useState({
     email: formState?.result?.result
       ? !!formState?.result?.result?.settings?.email?.newsletter
@@ -199,7 +254,7 @@ export const UserFormDetailsUI = (props) => {
       setUserPhoneNumber(userPhoneNumber)
       return
     }
-    // What the customer typed and the form still holds (a save the server rejected remounts the form, )
+    // What the customer typed and the form still holds (a save the server rejected remounts the form, implementation notes)
     // wins over what the user had saved, even when the user has no phone yet (a guest)
     if (formState.changes?.cellphone && formState.changes?.country_phone_code) {
       setUserPhoneNumber(toE164(formState.changes.country_phone_code, formState.changes.cellphone))
@@ -221,9 +276,11 @@ export const UserFormDetailsUI = (props) => {
 
   // What the form finds wrong in the fields the form library does not hold (birthdate, phone)
   const checkOwnFields = () => {
-    const isPhoneNumberValid = userPhoneNumber && showInputPhoneNumber ? isValidPhoneNumber : true
+    // a row of the account sheet answers only for its own fields: the phone it does not draw is not asked about
+    const phoneAsked = !(profileMode === 'row' && !(profileFields || []).includes('cellphone'))
+    const isPhoneNumberValid = userPhoneNumber && showInputPhoneNumber && phoneAsked ? isValidPhoneNumber : true
     const isPhoneRequiredByOrderType = checkoutFields?.find(field => field?.validation_field?.code === 'mobile_phone')?.required
-    const requiredPhone = (user?.guest_id && requiredFields?.includes?.('cellphone')) ||
+    const requiredPhone = (inProfile && profileRequired && profileRequired.includes('cellphone')) || (user?.guest_id && requiredFields?.includes?.('cellphone')) ||
     (!isOrderTypeValidationField && validationFields?.fields?.checkout?.cellphone?.enabled && validationFields?.fields?.checkout?.cellphone?.required && !user?.guest_id) ||
     (isOrderTypeValidationField && isPhoneRequiredByOrderType)
 
@@ -231,7 +288,7 @@ export const UserFormDetailsUI = (props) => {
     if (requiredFields?.includes?.('birthdate') && !birthdate) {
       errors.birthdate = t('VALIDATION_ERROR_BIRTHDATE_REQUIRED', 'Birthdate is required')
     }
-    if (!userPhoneNumber && (requiredPhone || (configs?.verification_phone_required?.value === '1'))) {
+    if (phoneAsked && !userPhoneNumber && (requiredPhone || (configs?.verification_phone_required?.value === '1'))) {
       errors.phone = t('VALIDATION_ERROR_MOBILE_PHONE_REQUIRED', 'The field Phone Number is required.')
     }
     // a number that does not validate paints its own message (InputPhoneNumber)
@@ -260,6 +317,10 @@ export const UserFormDetailsUI = (props) => {
       return
     }
     if (Object.keys(formState.changes).length === 0) {
+      // nothing to save: the checkout that asked for a save (its button, implementation notes) is told none happened
+      onSaved?.(false)
+      // a row of the account sheet with nothing changed is closed by its Save
+      if (profileMode === 'row') onProfileCancel?.()
       if (requiredFields) {
         toggleIsEdit && toggleIsEdit()
         cleanFormState && cleanFormState({ changes: {} })
@@ -354,12 +415,30 @@ export const UserFormDetailsUI = (props) => {
     handleFieldChange({ target: { name: 'birthdate', value: _birthdate } })
   }
 
-  // round 2: report unsaved input to the checkout (onDirtyChange)
+  // implementation notes round 2: report unsaved input to the checkout (onDirtyChange)
   // whenever it changes; a successful save or a cancel clears formState's
   // changes back to {}, so this reports clean again on its own.
   useEffect(() => {
     onDirtyChange?.(Object.keys(formState?.changes || {}).length > 0)
   }, [formState?.changes])
+
+  // what is written, for the checkout's "They will ask for" card
+  // It tells only when a value changes (by value: the objects it reads from are new on many renders, and the
+  // checkout answers every call with a render of its own)
+  const reportedValues = useRef('')
+  useEffect(() => {
+    if (!onValuesChange) return
+    const changes = formState?.changes || {}
+    const values = {
+      name: changes.name ?? user?.name ?? '',
+      lastname: changes.lastname ?? user?.lastname ?? '',
+      phone: userPhoneNumber ?? ''
+    }
+    const key = JSON.stringify(values)
+    if (key === reportedValues.current) return
+    reportedValues.current = key
+    onValuesChange(values)
+  }, [formState?.changes, userPhoneNumber, user])
 
   // a save closes the form before its changes are cleared: an unmounted form
   // holds no unsaved input
@@ -414,10 +493,11 @@ export const UserFormDetailsUI = (props) => {
   }, [validationFields, birthdate])
 
   useEffect(() => {
-    if (isChanged && userPhoneNumber && isValidPhoneNumber && formState?.changes?.country_phone_code && formState?.changes?.cellphone && configs?.verification_phone_required?.value === '1') {
+    // only an account verifies a new phone by SMS; a guest saves it without a code
+    if (isChanged && userPhoneNumber && isValidPhoneNumber && formState?.changes?.country_phone_code && formState?.changes?.cellphone && isPhoneOtpRequired({ user, configs })) {
       setWillVerifyOtpState && setWillVerifyOtpState(true)
     }
-  }, [isValidPhoneNumber, userPhoneNumber, configs?.verification_phone_required?.value, isChanged])
+  }, [isValidPhoneNumber, userPhoneNumber, configs?.verification_phone_required?.value, isChanged, user?.guest_id])
 
   useEffect(() => {
     if (requiredFields && !requiredFields?.includes?.('cellphone')) setIsValidPhoneNumber(true)
@@ -430,8 +510,18 @@ export const UserFormDetailsUI = (props) => {
     })
   }
 
+  // The switches save when one is changed, not when the form appears: a form that mounts (the notifications view, a
+  // form that remounts to discard) has changed nothing, and a save then would send what the customer has not saved
+  // yet. The profile's designs  save only the settings and leave the edit mode as it was.
+  const notificationsMounted = useRef(false)
   useEffect(() => {
-    isEdit && !isCheckout && handleChangeNotifications(notificationList, (changes) => handleButtonUpdateClick(changes))
+    if (!notificationsMounted.current) {
+      notificationsMounted.current = true
+      return
+    }
+    if (isEdit && !isCheckout && profileMode !== 'row' && profileMode !== 'form') {
+      handleChangeNotifications(notificationList, (changes) => handleButtonUpdateClick(changes, false, undefined, view === 'notifications' ? { dontToggleEditMode: true } : undefined))
+    }
   }, [notificationList, isCheckout])
 
   // A field of the checkout form is drawn when it is enabled and the screen asks for it
@@ -440,14 +530,16 @@ export const UserFormDetailsUI = (props) => {
     return (isOrderTypeValidationField ? item?.enabled : (showField && showField(field.code))) &&
       ((requiredFields && requiredFields?.includes?.(field.code)) || !requiredFields || !isCheckoutPlace)
   }
-  const shownFields = sortInputFields({ values: isOrderTypeValidationField ? checkoutFields : validationFields?.fields?.checkout }).filter(isFieldShown)
+  // a row of the account sheet draws only the fields it edits
+  const wants = (code) => profileMode !== 'row' || (profileFields || []).includes(code)
+  const shownFields = sortInputFields({ values: isOrderTypeValidationField ? checkoutFields : validationFields?.fields?.checkout }).filter(isFieldShown).filter((item) => wants((item?.validation_field || item).code))
   const showPhone = !!(((!user?.guest_id && !!showInputPhoneNumber) || (isOrderTypeValidationField || user?.guest_id)) &&
     showInputPhoneNumber &&
-    ((requiredFields && requiredFields?.includes?.('cellphone')) || !requiredFields || !isCheckoutPlace))
+    ((requiredFields && requiredFields?.includes?.('cellphone')) || !requiredFields || !isCheckoutPlace)) && wants('cellphone')
   const showBirthday = !!(((!user?.guest_id && showInputBirthday) || (isOrderTypeValidationField || user?.guest_id)) &&
     showInputBirthday &&
-    ((requiredFields && requiredFields?.includes?.('birthdate')) || !requiredFields || !isCheckoutPlace))
-  const showPassword = !isCheckout && showCustomerPassword && !requiredFields && !isCustomerMode
+    ((requiredFields && requiredFields?.includes?.('birthdate')) || !requiredFields || !isCheckoutPlace)) && wants('birthdate')
+  const showPassword = !isCheckout && showCustomerPassword && !requiredFields && !isCustomerMode && wants('password')
 
   useEffect(() => {
     if (formState?.loading || !formState?.result?.error) return
@@ -507,6 +599,271 @@ export const UserFormDetailsUI = (props) => {
     </AccountNotice>
   )
 
+  // the checkout's guest form asks the name, the last name, the phone and, last, the email: the phone is
+  // what the store uses to reach the customer, the email only sends the receipt
+  const isEmailField = (item) => (item?.validation_field || item)?.code === 'email'
+  const fieldsBeforePhone = guestStyle ? shownFields.filter((item) => !isEmailField(item)) : shownFields
+  const fieldsAfterPhone = guestStyle ? shownFields.filter(isEmailField) : []
+
+  // One field of the form, in the place the screen asks for it
+  const renderField = (item, index) => {
+    const field = item?.validation_field || item
+    // The fields of the first load come without an id: their code is unique
+    const fieldKey = field.id ?? field.code
+    return (
+        <React.Fragment key={fieldKey}>
+          {field.code === 'email'
+            ? (
+              <InputGroup>
+                {!hideTopPlaceHolders && fieldTitle(t(field.code.toUpperCase(), field?.name), `${fieldsId}-${field.code}`, field.code)}
+                <MountedValueInput
+                  key={fieldKey}
+                  id={`${fieldsId}-${field.code}`}
+                  // always an email field (the keyboard's @ and the browser's email suggestions), whatever type the API's field declares
+                  type='email'
+                  inputMode='email'
+                  name={field.code}
+                  disabled={!isEdit}
+                  placeholder={isCustomerMode ? t(field.code.toUpperCase() + '_OPTIONAL', field.name + ' (Optional)') : t(field.code.toUpperCase(), field?.name)}
+                  defaultValue={formState?.changes[field.code] ?? (user && user?.guest_id ? user?.guest_email : user?.[field.code]) ?? ''}
+                  onChange={handleChangeInputEmail}
+                  ref={
+                    formMethods.register({
+                      required: !isCustomerMode ? t('VALIDATION_ERROR_EMAIL_REQUIRED', 'The field Email is required').replace('_attribute_', t('EMAIL', 'Email')) : null,
+                      pattern: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i
+                    })
+                  }
+                  autoComplete={FIELD_AUTOCOMPLETE.email}
+                  enterKeyHint={enterHint(index)}
+                  {...invalidProps(field.code)}
+                />
+                {errorMessage(field.code)}
+                {accountNotice('email')}
+              </InputGroup>
+              )
+            : (
+              <InputGroup>
+                {!hideTopPlaceHolders && fieldTitle(t(field.code.toUpperCase(), field?.name), `${fieldsId}-${field.code}`, field.code)}
+                <MountedValueInput
+                  key={fieldKey}
+                  id={`${fieldsId}-${field.code}`}
+                  type={field.type}
+                  name={field.code}
+                  disabled={!isEdit}
+                  placeholder={t(field.code.toUpperCase(), field?.name)}
+                  defaultValue={formState?.changes[field.code] ?? (user && user[field.code]) ?? ''}
+                  onChange={handleFieldChange}
+                  ref={formMethods.register({
+                    required: requiredIn(field.code)
+                      ? t(`VALIDATION_ERROR_${field.code.toUpperCase()}_REQUIRED`, `${field?.name} is required`).replace('_attribute_', t(field?.name, field.code))
+                      : null
+                  })}
+                  autoComplete={FIELD_AUTOCOMPLETE[field.code]}
+                  enterKeyHint={enterHint(index)}
+                  {...invalidProps(field.code)}
+                />
+                {errorMessage(field.code)}
+              </InputGroup>
+              )}
+        </React.Fragment>
+    )
+  }
+
+  // the form's blocks. The checkout and the verification keep their order (the password before the
+  // phone); the profile's designs ask the name, the contact (email, phone, birthdate) and, last, the password.
+  const passwordEye = inProfile && (
+    <Button
+      type='button'
+      shape='icon'
+      appearance='ghost'
+      color='neutral'
+      size='sm'
+      aria-pressed={pwShown}
+      aria-label={pwShown ? t('HIDE_PASSWORD', 'Hide password') : t('SHOW_PASSWORD', 'Show password')}
+      onClick={() => setPwShown((shown) => !shown)}
+    >
+      <Icon name={pwShown ? 'eyeInvisible' : 'eye'} />
+    </Button>
+  )
+  const passwordField = (
+    <InputGroup>
+      {!hideTopPlaceHolders && fieldTitle(profileMode === 'form' ? t('PROFILE_NEW_PASSWORD', 'New password') : t('PASSWORD', 'Password'), `${fieldsId}-password`, profileMode === 'row' ? 'password' : undefined)}
+      <Input
+        id={`${fieldsId}-password`}
+        type={pwShown ? 'text' : 'password'}
+        name='password'
+        disabled={!isEdit}
+        placeholder={t('FRONT_VISUALS_PASSWORD', 'Password')}
+        // a password the customer chooses: the browser offers a new one, not the saved one
+        autoComplete='new-password'
+        onChange={handleFieldChange}
+        {...(passwordEye ? { suffix: passwordEye } : {})}
+        ref={formMethods.register({
+          required: isRequiredField('password')
+            ? t('VALIDATION_ERROR_PASSWORD_REQUIRED', 'The field Password is required').replace('_attribute_', t('PASSWORD', 'Password'))
+            : null,
+          minLength: {
+            value: 8,
+            message: t('VALIDATION_ERROR_PASSWORD_MIN_STRING', 'The Password must be at least 8 characters.').replace('_attribute_', t('PASSWORD', 'Password')).replace('_min_', 8)
+          }
+        })}
+        {...invalidProps('password')}
+      />
+      {errorMessage('password')}
+    </InputGroup>
+  )
+  const phoneBlock = showPhone && (
+    <InputPhoneNumberWrapper>
+      {/* its label, the phone field's own (tied to its input) */}
+      <InputPhoneNumber
+        label={inProfile
+          ? (
+            <>
+              {t('PHONE', 'Phone')}
+              {requiredIn('cellphone')
+                ? <LabelHint $required>{t('PROFILE_FIELD_REQUIRED', 'Required to order')}</LabelHint>
+                : <LabelHint>{t('PROFILE_FIELD_OPTIONAL', '(optional)')}</LabelHint>}
+            </>
+            )
+          : t('PHONE', 'Phone')}
+        forceLabel={guestStyle || inProfile}
+        user={user}
+        value={userPhoneNumber}
+        setValue={handleChangePhoneNumber}
+        handleIsValid={setIsValidPhoneNumber}
+        disabled={!isEdit}
+        enterKeyHint={showBirthday || showPassword || fieldsAfterPhone.length ? 'next' : 'done'}
+        isError={!!fieldErrors.phone}
+        errorText={fieldErrors.phone}
+      />
+      {accountNotice('cellphone')}
+    </InputPhoneNumberWrapper>
+  )
+  const birthdayBlock = showBirthday && (
+    <InputPhoneNumberWrapper>
+      {!hideTopPlaceHolders && fieldTitle(t('BIRTHDATE', 'Birthdate'), `${fieldsId}-birthdate`, 'birthdate')}
+      {/* the field opens the calendar (a popover, a sheet on a phone);
+          the date it applies is the form's value */}
+      <DatePickerUI
+        id={`${fieldsId}-birthdate`}
+        value={birthdate}
+        onChange={_handleChangeDate}
+        label={t('BIRTHDATE', 'Birthdate')}
+        placeholder={t('BIRTHDATE', 'Birthdate')}
+        {...invalidProps('birthdate')}
+      />
+      {errorMessage('birthdate')}
+      <input
+        type='hidden'
+        name='birthdate'
+        defaultValue={birthdate ? moment(birthdate).format('YYYY-MM-DD') : ''}
+        ref={formMethods.register({
+          required: requiredIn('birthdate')
+            ? t('VALIDATION_ERROR_BIRTHDATE_REQUIRED', 'Birthdate is required')
+            : null
+        })}
+      />
+    </InputPhoneNumberWrapper>
+  )
+
+  // the whole name as the store will see it, while it is typed
+  const nameItems = shownFields.filter((item) => NAME_FIELDS.includes((item?.validation_field || item).code))
+  const contactItems = shownFields.filter((item) => !NAME_FIELDS.includes((item?.validation_field || item).code))
+  const nameNote = nameItems.length > 0 && (
+    <LiveNote data-doc-control='profile-live-name'>
+      <Icon name='store' />
+      <span>
+        {t('PROFILE_STORE_SEES_NAME', 'The store will see this name:')}{' '}
+        <b>{fullName(formState?.changes, user) || t('PROFILE_NO_NAME', '(no name)')}</b>
+      </span>
+    </LiveNote>
+  )
+  const nameBlock = nameItems.length > 0 && (
+    <>
+      <NameGrid>{nameItems.map((item) => renderField(item, shownFields.indexOf(item)))}</NameGrid>
+      {nameNote}
+    </>
+  )
+  const cancelPassword = () => {
+    setPwOpen(false)
+    setPwShown(false)
+    cleanFormState && cleanFormState({ changes: withoutRow(formState?.changes, 'password') })
+  }
+  const profileDirty = changedFields(formState?.changes, user, [...NAME_FIELDS, 'email', 'cellphone', 'birthdate', 'password']).length > 0
+  const profileSaved = !profileDirty && !!formState?.result?.result && !formState?.result?.error
+
+  const profileForm = (
+    <ProfileGroups>
+      {nameItems.length > 0 && (
+        <ProfileGroup aria-labelledby={`${fieldsId}-group-name`}>
+          <h2 id={`${fieldsId}-group-name`}>{t('PROFILE_GROUP_NAME', 'Your name')}</h2>
+          {nameBlock}
+        </ProfileGroup>
+      )}
+      {(contactItems.length > 0 || showPhone || showBirthday) && (
+        <ProfileGroup aria-labelledby={`${fieldsId}-group-contact`}>
+          <h2 id={`${fieldsId}-group-contact`}>{t('PROFILE_GROUP_CONTACT', 'Contact')}</h2>
+          {contactItems.map((item) => renderField(item, shownFields.indexOf(item)))}
+          {phoneBlock}
+          {birthdayBlock}
+        </ProfileGroup>
+      )}
+      {showPassword && (
+        <ProfileGroup aria-labelledby={`${fieldsId}-group-password`}>
+          <h2 id={`${fieldsId}-group-password`}>{t('PASSWORD', 'Password')}</h2>
+          {pwOpen
+            ? (
+              <>
+                {passwordField}
+                <Button type='button' color='neutral' appearance='ghost' size='sm' onClick={cancelPassword}>{t('CANCEL', 'Cancel')}</Button>
+              </>
+              )
+            : (
+              <PasswordRow>
+                <span role='img' aria-label={t('PROFILE_PASSWORD_SAVED', 'Saved password')}>••••••••</span>
+                <Button type='button' color='secondary' appearance='outline' size='sm' aria-expanded='false' onClick={() => setPwOpen(true)}>{t('PROFILE_CHANGE_PASSWORD', 'Change password')}</Button>
+              </PasswordRow>
+              )}
+        </ProfileGroup>
+      )}
+    </ProfileGroups>
+  )
+
+  const profileFoot = profileMode === 'form'
+    ? (
+      <FormFoot data-state={profileDirty ? 'dirty' : profileSaved ? 'saved' : 'idle'}>
+        <Button
+          data-doc-control='profile-save'
+          id='form-btn'
+          color='primary'
+          size='md'
+          type='submit'
+          loading={!!formState.loading}
+          disabled={!profileDirty}
+        >
+          {profileDirty ? t('PROFILE_SAVE_CHANGES', 'Save changes') : t('PROFILE_NO_CHANGES', 'No changes')}
+        </Button>
+        {profileDirty && (
+          <Button type='button' color='neutral' appearance='ghost' size='md' onClick={onProfileCancel} disabled={!!formState.loading}>
+            {t('PROFILE_DISCARD', 'Discard')}
+          </Button>
+        )}
+        {profileSaved && (
+          <SavedNote role='status'><Icon name='check' />{t('PROFILE_CHANGES_SAVED', 'Changes saved')}</SavedNote>
+        )}
+      </FormFoot>
+      )
+    : (
+      <RowActions>
+        <Button data-doc-control='profile-row-save' color='primary' size='md' type='submit' loading={!!formState.loading}>
+          {t('SAVE', 'Save')}
+        </Button>
+        <Button type='button' color='neutral' appearance='ghost' size='md' onClick={onProfileCancel} disabled={!!formState.loading}>
+          {t('CANCEL', 'Cancel')}
+        </Button>
+      </RowActions>
+      )
+
   return (
     <>
       {showAccount && (
@@ -521,201 +878,100 @@ export const UserFormDetailsUI = (props) => {
           {!validationFields?.loading
             ? (
             <>
-              {shownFields.map((item, index) => {
-                const field = item?.validation_field || item
-                // The fields of the first load come without an id: their code is unique
-                const fieldKey = field.id ?? field.code
-                return (
-                  <React.Fragment key={fieldKey}>
-                    {field.code === 'email'
-                      ? (
-                        <InputGroup>
-                          {!hideTopPlaceHolders && fieldTitle(t(field.code.toUpperCase(), field?.name), `${fieldsId}-${field.code}`)}
-                          <MountedValueInput
-                            key={fieldKey}
-                            id={`${fieldsId}-${field.code}`}
-                            // always an email field (the keyboard's @ and the browser's email suggestions), whatever type the API's field declares
-                            type='email'
-                            inputMode='email'
-                            name={field.code}
-                            disabled={!isEdit}
-                            placeholder={isCustomerMode ? t(field.code.toUpperCase() + '_OPTIONAL', field.name + ' (Optional)') : t(field.code.toUpperCase(), field?.name)}
-                            defaultValue={formState?.changes[field.code] ?? (user && user?.guest_id ? user?.guest_email : user?.[field.code]) ?? ''}
-                            onChange={handleChangeInputEmail}
-                            ref={
-                              formMethods.register({
-                                required: !isCustomerMode ? t('VALIDATION_ERROR_EMAIL_REQUIRED', 'The field Email is required').replace('_attribute_', t('EMAIL', 'Email')) : null,
-                                pattern: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i
-                              })
-                            }
-                            autoComplete={FIELD_AUTOCOMPLETE.email}
-                            enterKeyHint={enterHint(index)}
-                            {...invalidProps(field.code)}
-                          />
-                          {errorMessage(field.code)}
-                          {accountNotice('email')}
-                        </InputGroup>
-                        )
+              {inProfile
+                ? (
+                  <>
+                    {profileMode === 'form'
+                      ? profileForm
                       : (
-                        <InputGroup>
-                          {!hideTopPlaceHolders && fieldTitle(t(field.code.toUpperCase(), field?.name), `${fieldsId}-${field.code}`)}
-                          <MountedValueInput
-                            key={fieldKey}
-                            id={`${fieldsId}-${field.code}`}
-                            type={field.type}
-                            name={field.code}
-                            disabled={!isEdit}
-                            placeholder={t(field.code.toUpperCase(), field?.name)}
-                            defaultValue={formState?.changes[field.code] ?? (user && user[field.code]) ?? ''}
-                            onChange={handleFieldChange}
-                            ref={formMethods.register({
-                              required: isRequiredField(field.code)
-                                ? t(`VALIDATION_ERROR_${field.code.toUpperCase()}_REQUIRED`, `${field?.name} is required`).replace('_attribute_', t(field?.name, field.code))
-                                : null
-                            })}
-                            autoComplete={FIELD_AUTOCOMPLETE[field.code]}
-                            enterKeyHint={enterHint(index)}
-                            {...invalidProps(field.code)}
-                          />
-                          {errorMessage(field.code)}
-                        </InputGroup>
+                        <>
+                          {nameBlock}
+                          {contactItems.map((item) => renderField(item, shownFields.indexOf(item)))}
+                          {phoneBlock}
+                          {birthdayBlock}
+                          {showPassword && passwordField}
+                        </>
                         )}
-                  </React.Fragment>
-                )
-              })}
-              {showPassword && (
-                <InputGroup>
-                  {!hideTopPlaceHolders && fieldTitle(t('PASSWORD', 'Password'), `${fieldsId}-password`)}
-                  <Input
-                    id={`${fieldsId}-password`}
-                    type='password'
-                    name='password'
-                    disabled={!isEdit}
-                    placeholder={t('FRONT_VISUALS_PASSWORD', 'Password')}
-                    onChange={handleFieldChange}
-                    ref={formMethods.register({
-                      required: isRequiredField('password')
-                        ? t('VALIDATION_ERROR_PASSWORD_REQUIRED', 'The field Password is required').replace('_attribute_', t('PASSWORD', 'Password'))
-                        : null,
-                      minLength: {
-                        value: 8,
-                        message: t('VALIDATION_ERROR_PASSWORD_MIN_STRING', 'The Password must be at least 8 characters.').replace('_attribute_', t('PASSWORD', 'Password')).replace('_min_', 8)
-                      }
-                    })}
-                    {...invalidProps('password')}
-                  />
-                  {errorMessage('password')}
-                </InputGroup>
-              )}
-              {showPhone && (
-                  <InputPhoneNumberWrapper>
-                    {/* its label, the phone field's own (tied to its input) */}
-                    <InputPhoneNumber
-                      label={t('PHONE', 'Phone')}
-                      user={user}
-                      value={userPhoneNumber}
-                      setValue={handleChangePhoneNumber}
-                      handleIsValid={setIsValidPhoneNumber}
-                      disabled={!isEdit}
-                      enterKeyHint={showBirthday || showPassword ? 'next' : 'done'}
-                      isError={!!fieldErrors.phone}
-                      errorText={fieldErrors.phone}
-                    />
-                    {accountNotice('cellphone')}
-                  </InputPhoneNumberWrapper>
-              )}
-              {showBirthday && (
-                  <InputPhoneNumberWrapper>
-                    {!hideTopPlaceHolders && fieldTitle(t('BIRTHDATE', 'Birthdate'), `${fieldsId}-birthdate`)}
-                    {/* the field opens the calendar (a popover, a sheet on a phone);
-                        the date it applies is the form's value */}
-                    <DatePickerUI
-                      id={`${fieldsId}-birthdate`}
-                      value={birthdate}
-                      onChange={_handleChangeDate}
-                      label={t('BIRTHDATE', 'Birthdate')}
-                      placeholder={t('BIRTHDATE', 'Birthdate')}
-                      {...invalidProps('birthdate')}
-                    />
-                    {errorMessage('birthdate')}
-                    <input
-                      type='hidden'
-                      name='birthdate'
-                      defaultValue={birthdate ? moment(birthdate).format('YYYY-MM-DD') : ''}
-                      ref={formMethods.register({
-                        required: isRequiredField('birthdate')
-                          ? t('VALIDATION_ERROR_BIRTHDATE_REQUIRED', 'Birthdate is required')
-                          : null
-                      })}
-                    />
-                  </InputPhoneNumberWrapper>
-              )}
-              <ActionsForm $inFlow={!!isCheckoutSection && !isModal}>
-                {onCancel && isOldLayout && (
-                  <FillAction>
-                    <Button
-                      color='secondary'
-                      appearance='outline'
-                      size='md'
-                      type='button'
-                      onClick={() => onCancel(false)}
-                      disabled={formState.loading}
-                    >
-                      {t('CANCEL', 'Cancel')}
-                    </Button>
-                  </FillAction>
-                )}
-                {!requiredFields && ((formState && Object.keys(formState?.changes).length > 0 && isEdit) || formState?.loading) && (
-                  <CenterAction $beside={!!(onCancel && isOldLayout)}>
-                    <Button
-                      data-doc-control='profile-save'
-                      id='form-btn'
-                      color='primary'
-                      size='md'
-                      type='submit'
-                      loading={!!formState.loading}
-                    >
-                      {t('SAVE', 'Save')}
-                    </Button>
-                  </CenterAction>
-                )}
-                {requiredFields && (
-                  isCheckoutGuestForm
-                    ? (
-                      // round 3: one primary CTA on screen — the
-                      // checkout's own button. This stays a real submit
-                      // button (Enter and form.requestSubmit() still reach
-                      // it) but out of sight and out of the tab order.
-                      <Button
-                        srOnly
-                        type='submit'
-                        tabIndex={-1}
-                        aria-hidden='true'
-                        disabled={formState.loading}
-                      />
-                      )
-                    : (
-                      <FillAction>
-                        <Button
-                          id='form-btn'
-                          color='primary'
-                          size='md'
-                          type='submit'
-                          loading={!!formState.loading}
-                        >
-                          {t('CONTINUE', 'Continue')}
-                        </Button>
-                      </FillAction>
-                      )
-                )}
-              </ActionsForm>
+                    {profileFoot}
+                  </>
+                  )
+                : (
+                  <>
+                    {fieldsBeforePhone.map((item) => renderField(item, shownFields.indexOf(item)))}
+                    {showPassword && passwordField}
+                    {phoneBlock}
+                    {fieldsAfterPhone.map((item) => renderField(item, shownFields.indexOf(item)))}
+                    {birthdayBlock}
+                      <ActionsForm $inFlow={!!isCheckoutSection && !isModal}>
+                        {onCancel && isOldLayout && (
+                          <FillAction>
+                            <Button
+                              color='secondary'
+                              appearance='outline'
+                              size='md'
+                              type='button'
+                              onClick={() => onCancel(false)}
+                              disabled={formState.loading}
+                            >
+                              {t('CANCEL', 'Cancel')}
+                            </Button>
+                          </FillAction>
+                        )}
+                        {!requiredFields && ((formState && Object.keys(formState?.changes).length > 0 && isEdit) || formState?.loading) && (
+                          <CenterAction $beside={!!(onCancel && isOldLayout)}>
+                            <Button
+                              data-doc-control='profile-save'
+                              id='form-btn'
+                              color='primary'
+                              size='md'
+                              type='submit'
+                              loading={!!formState.loading}
+                            >
+                              {t('SAVE', 'Save')}
+                            </Button>
+                          </CenterAction>
+                        )}
+                        {requiredFields && (
+                          isCheckoutGuestForm
+                            ? (
+                              // implementation notes round 3: one primary CTA on screen — the
+                              // checkout's own button. This stays a real submit
+                              // button (Enter and form.requestSubmit() still reach
+                              // it) but out of sight and out of the tab order.
+                              <Button
+                                srOnly
+                                type='submit'
+                                tabIndex={-1}
+                                aria-hidden='true'
+                                disabled={formState.loading}
+                              />
+                              )
+                            : (
+                              <FillAction>
+                                <Button
+                                  id='form-btn'
+                                  color='primary'
+                                  size='md'
+                                  type='submit'
+                                  loading={!!formState.loading}
+                                >
+                                  {t('CONTINUE', 'Continue')}
+                                </Button>
+                              </FillAction>
+                              )
+                        )}
+                      </ActionsForm>
+                  </>
+                  )}
             </>
               )
-            : <SkeletonForm>
-                {[...Array(6)].map((_, i) => (
-                  <Skeleton key={i} />
-                ))}
-              </SkeletonForm>}
+            : profileMode === 'form'
+              ? <ProfileFormSkeleton showPassword={showPassword} />
+              : <SkeletonForm>
+                  {[...Array(6)].map((_, i) => (
+                    <Skeleton key={i} />
+                  ))}
+                </SkeletonForm>}
         </FormInput>
       )}
       {showNotifications && !requiredFields && !isCustomerMode && (
@@ -731,7 +987,7 @@ export const UserFormDetailsUI = (props) => {
               key={key}
               type='switch'
               title={label}
-              defaultChecked={!!notificationList?.[key]}
+              checked={!!notificationList?.[key]}
               onCheckedChange={(checked) => handleEditNotifications(key, checked)}
               disabled={!!formState.loading}
             />
@@ -759,7 +1015,7 @@ export const UserFormDetailsUI = (props) => {
         <DialogOverlay
           open={modalIsOpen}
           onClose={() => setModalIsOpen(false)}
-          size='xl'
+          width={AUTH_WINDOW_WIDTH}
         >
           <SignUpForm
             useLoginByCellphone

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { ORDERING_FAVICON, getFallbackFaviconUrl, getGenericFaviconUrl, getSiteFaviconUrl, getSiteLogoUrl, getThemeAppIcon, getThemeInverseLogo, getThemeLogoUrl, isOfficialOrderingHost, getSiteName, headerBrand, brandRepeatsStore, readStoredBrandLogo, writeStoredBrandLogo } from '../siteBranding'
+import { ORDERING_FAVICON, entityLogo, getFallbackFaviconUrl, getSiteDarkFaviconUrl, logoPlateColor, siteFaviconImage, getGenericFaviconUrl, getSiteFaviconUrl, getSiteLogoUrl, getThemeAppIcon, getThemeInverseLogo, getThemeLogoUrl, isOfficialOrderingHost, getSiteName, headerBrand, readStoredBrandLogo, writeStoredBrandLogo } from '../siteBranding'
 import { GENERIC_FAVICON_PATH } from '../iconLinks'
 import { BUNDLED_IMAGES } from '../bundledImages'
 import { themeWithValues } from '../../ui/src/styles/__tests__/themeTestUtils'
+import { contrast } from '@orderingco/ordering-theme-engine/colors'
+import { logoPlate } from '../darkPalette.mjs'
 import { getFallbackFaviconPath, isOrderingHost, resolveTenantFaviconUrl } from '../../../worker/seo'
 
 // legacy white-label placeholder paths this app used to serve; kept only to
@@ -192,6 +194,11 @@ describe('headerBrand (implementation notes, Single Restaurant)', () => {
       .toEqual({ kind: 'store', storeLogo: 'https://cdn.test/store.png', logoSrc: 'https://cdn.test/store.png' })
   })
 
+  it('the store\'s logo carries the plate entityLogo asked for', () => {
+    expect(headerBrand({ storeLogo: 'https://cdn.test/store.png', storePlate: 'light', singleStore: true }))
+      .toEqual({ kind: 'store', storeLogo: 'https://cdn.test/store.png', logoSrc: 'https://cdn.test/store.png', plate: 'light' })
+  })
+
   it('ignores the store\'s logo off a single store (Marketplace): the name instead', () => {
     expect(headerBrand({ storeLogo: 'https://cdn.test/store.png', name: 'Acme', singleStore: false }))
       .toEqual({ kind: 'name', name: 'Acme' })
@@ -207,16 +214,21 @@ describe('headerBrand (implementation notes, Single Restaurant)', () => {
   })
 })
 
-describe('the header\'s persisted Single Restaurant store logo', () => {
+describe('the header\'s persisted Single Restaurant store logo ', () => {
   afterEach(() => { window.localStorage.clear() })
 
   it('round-trips a store\'s logo by slug', () => {
-    writeStoredBrandLogo('demo-store', 'https://cdn.test/store.png')
-    expect(readStoredBrandLogo('demo-store')).toBe('https://cdn.test/store.png')
+    writeStoredBrandLogo('demo-store', { logo: 'https://cdn.test/store.png', logo_dark: 'https://cdn.test/store-dark.png' })
+    expect(readStoredBrandLogo('demo-store')).toEqual({ logo: 'https://cdn.test/store.png', logo_dark: 'https://cdn.test/store-dark.png' })
+  })
+
+  it('reads a logo saved as a plain string, before logo_dark', () => {
+    window.localStorage.setItem('header_store_logo:demo-store', 'https://cdn.test/old.png')
+    expect(readStoredBrandLogo('demo-store')).toEqual({ logo: 'https://cdn.test/old.png' })
   })
 
   it('clears it when written falsy', () => {
-    writeStoredBrandLogo('demo-store', 'https://cdn.test/store.png')
+    writeStoredBrandLogo('demo-store', { logo: 'https://cdn.test/store.png' })
     writeStoredBrandLogo('demo-store', null)
     expect(readStoredBrandLogo('demo-store')).toBeNull()
   })
@@ -226,8 +238,8 @@ describe('the header\'s persisted Single Restaurant store logo', () => {
     writeStoredBrandLogo(null, 'https://cdn.test/store.png')
     writeStoredBrandLogo('store-a', 'https://cdn.test/a.png')
     writeStoredBrandLogo('store-b', 'https://cdn.test/b.png')
-    expect(readStoredBrandLogo('store-a')).toBe('https://cdn.test/a.png')
-    expect(readStoredBrandLogo('store-b')).toBe('https://cdn.test/b.png')
+    expect(readStoredBrandLogo('store-a')).toEqual({ logo: 'https://cdn.test/a.png', logo_dark: '' })
+    expect(readStoredBrandLogo('store-b')).toEqual({ logo: 'https://cdn.test/b.png', logo_dark: '' })
   })
 })
 
@@ -243,32 +255,77 @@ describe('the bundled favicon of the host (the PNG fallback of an SVG favicon)',
   })
 })
 
-describe('getGenericFaviconUrl', () => {
+describe('getGenericFaviconUrl ', () => {
   it('the bundled generic icon, on any host', () => {
     expect(getGenericFaviconUrl()).toBe(GENERIC_FAVICON_PATH)
   })
 })
 
-describe('brandRepeatsStore', () => {
-  it("the store's own logo repeats the store block when it paints one (storeShowsLogo true/omitted, implementation notes)", () => {
-    expect(brandRepeatsStore({ kind: 'store', storeLogo: 'x.png' }, 'Cha Sha')).toBe(true)
-    expect(brandRepeatsStore({ kind: 'store', storeLogo: 'x.png' }, 'Cha Sha', true)).toBe(true)
+describe('entityLogo: the logo of a store, brand or site for the surface that paints it', () => {
+  const LIGHT = 'https://cdn.test/logo.png'
+  const NIGHT = 'https://cdn.test/logo-dark.png'
+  const light = themeWithValues()
+  const dark = light.dark
+
+  it('without logo_dark everything is as before: logo, and a plate only in dark mode', () => {
+    expect(entityLogo(light, { logo: LIGHT })).toEqual({ src: LIGHT, plate: null })
+    expect(entityLogo(dark, { logo: LIGHT })).toEqual({ src: LIGHT, plate: 'light' })
+    expect(entityLogo(dark, { logo: LIGHT, logo_dark: '' })).toEqual({ src: LIGHT, plate: 'light' })
   })
-  it("the store's own logo stays shown when the block doesn't paint one (storeShowsLogo false, implementation notes)", () => {
-    expect(brandRepeatsStore({ kind: 'store', storeLogo: 'x.png' }, 'Cha Sha', false)).toBe(false)
+
+  it('both files: logo on a light surface, logo_dark on a dark one, neither on a plate', () => {
+    expect(entityLogo(light, { logo: LIGHT, logo_dark: NIGHT })).toEqual({ src: LIGHT, plate: null })
+    expect(entityLogo(dark, { logo: LIGHT, logo_dark: NIGHT })).toEqual({ src: NIGHT, plate: null })
   })
-  it('a name still repeats it regardless of storeShowsLogo', () => {
-    expect(brandRepeatsStore({ kind: 'name', name: 'Cha Sha' }, 'Cha Sha', false)).toBe(true)
+
+  it('logo_dark equal to logo is the only file, made for a dark background: no plate there, a dark one on light', () => {
+    expect(entityLogo(dark, { logo: LIGHT, logo_dark: LIGHT })).toEqual({ src: LIGHT, plate: null })
+    expect(entityLogo(light, { logo: LIGHT, logo_dark: LIGHT })).toEqual({ src: LIGHT, plate: 'dark' })
   })
-  it("the site's own logo never does", () => {
-    expect(brandRepeatsStore({ kind: 'site', logotypeSrc: 'x.png' }, 'Cha Sha')).toBe(false)
+
+  it('a store with only logo_dark is a dark-only logo too', () => {
+    expect(entityLogo(light, { logo_dark: NIGHT })).toEqual({ src: NIGHT, plate: 'dark' })
+    expect(entityLogo(dark, { logo_dark: NIGHT })).toEqual({ src: NIGHT, plate: null })
   })
-  it("a name repeats it only when equal to the store's, trimmed and case-insensitive", () => {
-    expect(brandRepeatsStore({ kind: 'name', name: 'Cha Sha' }, '  cha sha ')).toBe(true)
-    expect(brandRepeatsStore({ kind: 'name', name: 'Nabe & Don' }, 'Example Restaurant')).toBe(false)
+
+  it('the surface can differ from the theme\'s mode (`dark`)', () => {
+    expect(entityLogo(light, { logo: LIGHT, logo_dark: NIGHT }, { dark: true })).toEqual({ src: NIGHT, plate: null })
+    expect(entityLogo(dark, { logo: LIGHT, logo_dark: NIGHT }, { dark: false })).toEqual({ src: LIGHT, plate: null })
   })
-  it("a name counts as repeating until the store's name is known; no brand never does", () => {
-    expect(brandRepeatsStore({ kind: 'name', name: 'Cha Sha' }, null)).toBe(true)
-    expect(brandRepeatsStore(null, 'Cha Sha')).toBe(false)
+
+  it('no logo at all (or no entity): nothing, never a plate', () => {
+    for (const theme of [light, dark]) {
+      expect(entityLogo(theme, { logo: '  ', logo_dark: null })).toEqual({ src: '', plate: null })
+      expect(entityLogo(theme, null)).toEqual({ src: '', plate: null })
+    }
+  })
+
+  it('the plate color: the light theme\'s surface under a light logo in dark mode, the inverse surface under a dark one', () => {
+    expect(logoPlateColor(dark, 'light')).toBe(logoPlate(light.values))
+    expect(logoPlateColor(light, 'dark')).toBe(light.values.tokens.color.inverse_surface)
+    expect(contrast(logoPlateColor(light, 'dark'), light.values.tokens.color.background)).toBeGreaterThan(3)
+    // a light theme under a dark surface (a dark header): its own background
+    expect(logoPlateColor(light, 'light')).toBe(light.values.tokens.color.background)
+    expect(logoPlateColor(dark, null)).toBe('')
+  })
+})
+
+describe('the site\'s favicon images', () => {
+  const site = { logo: 'https://cdn.test/logo.png', logo_dark: 'https://cdn.test/logo-dark.png', isotype: 'https://cdn.test/isotype.png' }
+
+  it('the light favicon is the isotype, else the logo', () => {
+    expect(siteFaviconImage(site)).toBe('https://cdn.test/isotype.png')
+    expect(siteFaviconImage({ ...site, isotype: '' })).toBe('https://cdn.test/logo.png')
+    expect(siteFaviconImage({ ...site, isotype: LEGACY_LOGO })).toBe('https://cdn.test/logo.png')
+    expect(siteFaviconImage({})).toBe('')
+    expect(siteFaviconImage(null)).toBe('')
+  })
+
+  it('the dark tabs one is logo_dark, only while the light favicon is the site\'s own', () => {
+    expect(getSiteDarkFaviconUrl('', null, site)).toBe('https://cdn.test/logo-dark.png')
+    expect(getSiteDarkFaviconUrl('https://cdn.test/favicon.png', null, site)).toBe('')
+    expect(getSiteDarkFaviconUrl('', 'https://cdn.test/app-icon.png', site)).toBe('')
+    expect(getSiteDarkFaviconUrl('', null, { logo: site.logo })).toBe('')
+    expect(getSiteDarkFaviconUrl('', null, { logo_dark: site.logo_dark })).toBe('')
   })
 })

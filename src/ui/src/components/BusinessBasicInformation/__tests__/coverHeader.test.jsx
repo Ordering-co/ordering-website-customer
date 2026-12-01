@@ -11,12 +11,12 @@ import { BusinessBasicInformation } from '../index'
 vi.mock('~components/components/BusinessController', () => ({ BusinessController: () => null }))
 vi.mock('~ui/src/components/BusinessInformation', () => ({ BusinessInformation: () => <div data-testid='business-information' /> }))
 vi.mock('~ui/src/components/BusinessReviews', () => ({ BusinessReviews: () => null }))
-vi.mock('~ui/src/components/SearchProducts', () => ({ SearchProducts: () => null }))
+vi.mock('~ui/src/components/SearchScreen', () => ({ SearchField: () => null, LazySearchScreen: () => null }))
 
 const closed = {
   ...businessFixture,
   name: 'Example Restaurant',
-  address: 'Kitchen 8, Ardwick Kitchens, Manchester M12 6DA, UK',
+  address: '100 Example Street, Sampleton ZZ1 1ZZ, UK',
   header: 'https://cdn.test/cover.png',
   open: false,
   schedule: Array.from({ length: 7 }, () => ({ enabled: true, lapses: [{ open: { hour: 9, minute: 0 }, close: { hour: 22, minute: 0 } }] }))
@@ -39,8 +39,8 @@ describe('the classic header (cover)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Example Restaurant' })).toBeInTheDocument()
     const meta = container.querySelector('[data-doc-section=business-identity-meta]')
     expect(meta.querySelector('.status')).toHaveTextContent('Closed · Opens')
-    expect(meta.querySelector('.address')).toHaveTextContent('Kitchen 8, Ardwick Kitchens, Manchester M12 6DA, UK')
-    expect(meta.querySelector('.address-short')).toHaveTextContent('Manchester M12 6DA, UK')
+    expect(meta.querySelector('.address')).toHaveTextContent('100 Example Street, Sampleton ZZ1 1ZZ, UK')
+    expect(meta.querySelector('.address-short')).toHaveTextContent('Sampleton ZZ1 1ZZ, UK')
     expect(container.querySelector('[data-doc-section=business-closed-card]')).toBeInTheDocument()
   })
 

@@ -10,7 +10,10 @@ import {
 import loadable from '@loadable/component'
 import settings from './config'
 import { parseSearchQueryLocation, formatSearchQueryLocation, stripLocationSearchParams } from './utils/searchQueryLocation'
+import { searchWithoutReferralCode } from './ui/src/components/SignUpForm/referralSignupUrl'
+import { AUTH_PAGE_PATH, AUTH_RETURN_PARAM, safeReturnPath } from './ui/src/components/AuthPage/authAccess'
 import { isSegmentWriteKey } from './utils/segmentWriteKey'
+import { orderTypesAllowedFromConfigs } from './utils/orderTypes'
 
 import { useSession } from '~components/contexts/SessionContext'
 import { useApi } from '~components/contexts/ApiContext'
@@ -18,8 +21,9 @@ import { useLanguage } from '~components/contexts/LanguageContext'
 import { useOrder } from '~components/contexts/OrderContext'
 import { useStorePrivate } from './utils/useStorePrivate'
 import { useConfig } from '~components/contexts/ConfigContext'
-import { isWalletEnabled as isWalletConfigEnabled } from '~components/utils/configHelpers'
+import { walletSettings } from './utils/walletSettings'
 import { useEvent } from '~components/contexts/EventContext'
+import { useReferral } from '~components/contexts/ReferralContext'
 import { useOrderingTheme } from '~components/contexts/OrderingThemeContext'
 import { useSite } from '~components/contexts/SiteContext'
 
@@ -29,14 +33,17 @@ import { useOnlineStatus } from '~ui/hooks/useOnlineStatus'
 import { useResumeRecovery } from '~ui/hooks/useResumeRecovery'
 import { useKeyboardOpen } from '~ui/hooks/useKeyboardOpen'
 import { ThemeProvider } from '~ui/contexts/ThemeContext'
-import { SmartAppBanner } from '~ui/src/components/SmartAppBanner'
+import { useDocumentAppearance } from '~ui/hooks/useDocumentAppearance'
 import { WebManifest } from '~ui/src/components/WebManifest'
 import { PWAPrompt } from '~ui/src/components/PWAPrompt'
 import { SpinnerLoader } from '~ui/src/components/SpinnerLoader'
+import { LOAD_DEADLINE_MS } from '~ui/src/hooks/useLoadDeadline'
+import { FranchiseCartGate, FranchiseCartProvider, useResolvedFranchiseOrderMode } from './contexts/FranchiseCartContext'
 import { Header } from '~ui/src/components/Header'
 import { LazyDialog } from '~ui/src/components/Overlay/lazyOverlay'
 import { Footer } from '~ui/src/components/Footer'
 import { NotNetworkConnectivity } from '~ui/src/components/NotNetworkConnectivity'
+import { OfflineRouteGate, useRoutesLocation, useSeenOnline } from './components/OfflineRouteGate'
 import { NavigationBar } from '~ui/src/components/NavigationBar'
 import { bottomNavRoom, bottomNavShown } from '~ui/src/components/NavigationBar/styles'
 import { BottomBarScrollPadding } from '~ui/src/components/NavigationBar/useBottomBarScrollPadding'
@@ -44,37 +51,55 @@ import { WebsocketStatus } from '~ui/src/components/WebsocketStatus'
 import { CookieConsentBanner } from '~ui/src/components/CookieConsentBanner'
 import { AppToast } from '~ui/src/styles/Toast'
 
+import { CUSTOM_PAGE_PATH, useCustomPageRoute } from './pages/CustomPage/useCustomPage'
+import { locationsRoute } from './pages/Locations/locationsRoute'
+import { TAGS_MODES, tagsRoute } from './pages/Tags/tagsRoute'
+import { innerPageOf } from './pages/InnerPages/routes'
+import { PAGE_PREVIEW_PATH, isPagePreviewPath } from './pages/PagePreview/previewRoute'
 import { lazyRetry } from './components/LazyRetry'
 import { menuHomeRoutes } from './components/MenuHomeRoutes'
+import { VerifyRedirect, VerifyRoute } from './components/VerifyRoute'
+import { LegacyResetPasswordRedirect } from './pages/ResetPassword/LegacyResetPasswordRedirect'
 import { useCookieConsent } from './contexts/CookieConsentContext'
 import { useProfileCompletion } from './contexts/CheckoutFieldsContext'
 import { SentryInitializer } from './components/SentryInitializer'
 import ConsentUserSync from './components/ConsentUserSync'
 import { IntercomWrapper } from './components/IntercomWrapper'
-import { getFallbackFaviconUrl, getGenericFaviconUrl, getSiteFaviconUrl, getSiteName, getThemeAppIcon } from './utils/siteBranding'
+import { getFallbackFaviconUrl, getGenericFaviconUrl, getSiteDarkFaviconUrl, getSiteFaviconUrl, getSiteName, getThemeAppIcon, siteFaviconImage } from './utils/siteBranding'
 import { ownAppBranding } from './utils/resolvePwaBranding'
 import { applyFavicon } from './utils/applyFavicon'
 import { PROJECT_NOT_FOUND_REDIRECT_URL, SIGNUP_CONTACT_EMAIL, SIGNUP_DASHBOARD_URL } from './utils/vendorLinks'
-import { buildAppTheme, themeFonts } from './utils/appTheme'
+import { buildAppTheme, themeFonts, themeForAppearance } from './utils/appTheme'
 import { themeImage } from './utils/themeTokens'
-import { isFullWebsite, isTrackingOnly as trackingOnlySite, menuPath, siteMode, singleStoreSlug, smartBanner, thirdPartyCode } from './utils/siteSettings'
-import { isMarketingHome as isMarketingHomePath, LANDING_FOOTER_MODES } from './utils/marketingHome'
+import { hasSiteModals } from './utils/siteModalSlots'
+import { isMenuFirstFranchise, isFranchise, isFullWebsite, isTrackingOnly as trackingOnlySite, menuPath, siteMode, singleStoreSlug, siteHtml, siteSetting, smartBanner } from './utils/siteSettings'
+import { isCustomPage as isCustomPagePath, isMarketingHome as isMarketingHomePath, LANDING_FOOTER_MODES } from './utils/marketingHome'
 import { themeVisible } from './utils/themeVisibility'
 import { useSiteThemeFallback } from './utils/remoteTheme'
+import { applyThemeAppearance } from './utils/appearance'
 import { integrationIds, validOneSignalAppId } from './utils/integrationIds'
+import { isUserVerifyRequired as userVerifyRequired } from './utils/userVerification'
+import { PartnerSignupRoute } from './components/PartnerSignupRoute'
+import { isReviewsPopupEntryPage } from './utils/reviewsPopup'
 import {
+  bootLoadingHolds,
+  ENTRY_WRITE_TIMEOUT_MS,
   bootPickupRelease,
-  bootPickupStart,
+  bootStoreEntryStart,
   entryStoreSlug,
+  isSingleStorePathname,
   NON_ADDRESS_ORDER_TYPES,
   singleBusinessHomePath,
-  storePickupLanding,
+  storeEntryLanding,
   takeStorePickupForcedFrom
 } from './utils/singleStore'
 import { pageFooterVisible, pageForPath } from './utils/themePages'
+import { inviteLoginLocation } from './utils/inviteLoginReturn'
 import { MOBILE_WEB_MAX_WIDTH } from './utils/themeCss'
+import { keepsHome } from './utils/homeNavigation'
 import { firebasePushSetup, getFirebaseWebConfig, isFirebasePushEnabled, getOpenedPushOrderUuid } from './utils/firebaseWebPush'
 
+const Access = loadable(() => lazyRetry(() => import('./pages/Access')))
 const AddressList = loadable(() => lazyRetry(() => import('./pages/AddressList')))
 const SavedCards = loadable(() => lazyRetry(() => import('./pages/SavedCards')))
 const BusinessesList = loadable(() => lazyRetry(() => import('./pages/BusinessesList')))
@@ -82,8 +107,15 @@ const BusinessProductsList = loadable(() => lazyRetry(() => import('./pages/Busi
 const CheckoutPage = loadable(() => lazyRetry(() => import('./pages/Checkout')))
 const Cms = loadable(() => lazyRetry(() => import('./pages/Cms')))
 const MyOrders = loadable(() => lazyRetry(() => import('./pages/MyOrders')))
+const InviteAndEarnPage = loadable(() => lazyRetry(() => import('./pages/InviteAndEarn')))
 const OrderDetailsPage = loadable(() => lazyRetry(() => import('./pages/OrderDetails')))
 const PageNotFound = loadable(() => lazyRetry(() => import('./pages/PageNotFound')))
+const MarketplaceFooterNavigation = loadable(() => lazyRetry(() => import('./pages/Landing/sections/MarketplaceFooter').then((module) => module.MarketplaceFooterNavigation)))
+const CustomPage = loadable(() => lazyRetry(() => import('./pages/CustomPage')))
+const LocationsPage = loadable(() => lazyRetry(() => import('./pages/Locations')))
+const TagPage = loadable(() => lazyRetry(() => import('./pages/Tags')))
+const InnerPage = loadable(() => lazyRetry(() => import('./pages/InnerPages')))
+const PagePreview = loadable(() => lazyRetry(() => import('./pages/PagePreview')))
 const StorePrivate = loadable(() => lazyRetry(() => import('./pages/StorePrivate')))
 const TrackingOnlyRoutes = loadable(() => lazyRetry(() => import('./components/TrackingOnlyRoutes')))
 const PagesList = loadable(() => lazyRetry(() => import('./pages/PagesList')))
@@ -110,18 +142,18 @@ const BusinessListingSearch = loadable(() => lazyRetry(() => import('./pages/Bus
 
 // Trackers render only after boot/consent; keeping them out of the entry chunk
 // spares it their vendors (e.g. @segment/analytics-next).
-const Analytics = loadable(() => import('~components/components/Analitycs').then((m) => m.Analytics))
-const AnalyticsSegment = loadable(() => import('~components/components/AnalyticsSegment').then((m) => m.AnalyticsSegment))
-const FacebookPixel = loadable(() => import('~components/components/FacebookPixel').then((m) => m.FacebookPixel))
+const Analytics = loadable(() => lazyRetry(() => import('~components/components/Analitycs')).then((m) => m.Analytics))
+const AnalyticsSegment = loadable(() => lazyRetry(() => import('~components/components/AnalyticsSegment')).then((m) => m.AnalyticsSegment))
+const FacebookPixel = loadable(() => lazyRetry(() => import('~components/components/FacebookPixel')).then((m) => m.FacebookPixel))
 
 // Conditionally-rendered overlays (order reviews, cancellations, signup
-// approval, Spoonity login) — not needed for first paint.
+// approval) — not needed for first paint.
 const CancellationComponent = loadable(async () => {
   const [{ CancellationComponent: Cancellation }, { Button }, { Input }, { TouchSlot }] = await Promise.all([
-    import('~ui/src/components/CancellationComponent'),
-    import('~ui/src/design-system/components/Button'),
-    import('~ui/src/design-system/components/Input'),
-    import('~ui/src/styles/TouchSlot')
+    lazyRetry(() => import('~ui/src/components/CancellationComponent')),
+    lazyRetry(() => import('~ui/src/design-system/components/Button')),
+    lazyRetry(() => import('~ui/src/design-system/components/Input')),
+    lazyRetry(() => import('~ui/src/styles/TouchSlot'))
   ])
 
   // Cancellation passes the trailing action's slot through the legacy prop names.
@@ -137,14 +169,17 @@ const CancellationComponent = loadable(async () => {
 
   return () => <Cancellation ButtonComponent={CancellationButton} InputComponent={CancellationInput} />
 })
-const ReviewTrigger = loadable(() => import('~ui/src/components/ReviewTrigger').then((m) => m.ReviewTrigger))
-const ReviewOrder = loadable(() => import('~ui/src/components/ReviewOrder').then((m) => m.ReviewOrder))
-const ReviewProduct = loadable(() => import('~ui/src/components/ReviewProduct').then((m) => m.ReviewProduct))
-const ReviewDriver = loadable(() => import('~ui/src/components/ReviewDriver').then((m) => m.ReviewDriver))
-const SignUpApproval = loadable(() => import('~ui/src/components/SignUpApproval').then((m) => m.SignUpApproval))
-const QueryLoginSpoonity = loadable(() => import('~ui/src/components/QueryLoginSpoonity').then((m) => m.QueryLoginSpoonity))
-// The site's body code needs html-react-parser only with consent and a body.
-const SiteBodyCode = loadable(() => import('./components/SiteBodyCode').then((m) => m.SiteBodyCode))
+const ReviewTrigger = loadable(() => lazyRetry(() => import('~ui/src/components/ReviewTrigger')).then((m) => m.ReviewTrigger))
+const ReviewOrder = loadable(() => lazyRetry(() => import('~ui/src/components/ReviewOrder')).then((m) => m.ReviewOrder))
+const ReviewProduct = loadable(() => lazyRetry(() => import('~ui/src/components/ReviewProduct')).then((m) => m.ReviewProduct))
+const ReviewDriver = loadable(() => lazyRetry(() => import('~ui/src/components/ReviewDriver')).then((m) => m.ReviewDriver))
+const SignUpApproval = loadable(() => lazyRetry(() => import('~ui/src/components/SignUpApproval')).then((m) => m.SignUpApproval))
+// Body snippets and the GTM fallback are only needed after consent.
+const SiteBodyCode = loadable(() => lazyRetry(() => import('./components/SiteBodyCode')).then((m) => m.SiteBodyCode))
+// The banner's library (smart-app-banner, with ua-parser-js) draws it outside React and only on a phone: not in the entry .
+const SmartAppBanner = loadable(() => lazyRetry(() => import('~ui/src/components/SmartAppBanner')).then((m) => m.SmartAppBanner))
+// The site's modals (site.modals, implementation notes): only loaded when a slot is on.
+const SiteModalLayer = loadable(() => lazyRetry(() => import('./components/SiteModalLayer')).then((m) => m.SiteModalLayer))
 
 const GATE_EXEMPT_PATHS = ['/checkout', '/multi-checkout', '/orders', '/multi-orders']
 
@@ -153,6 +188,7 @@ export const App = () => {
   const [{ auth, user, token }, { login }] = useSession()
   const profileCompletion = useProfileCompletion()
   const [events] = useEvent()
+  const [, { consumeReferralCode }] = useReferral()
   const [ordering] = useApi()
   const [orderStatus, { changeType, getLastOrderHasNoReview, setExtraUnaddressedOrderTypes }] = useOrder()
   // adding to cart needs the customer's address only in delivery and catering delivery
@@ -164,17 +200,38 @@ export const App = () => {
   // the API answered 403 STORE_PRIVATE: no valid preview token
   const storePrivate = useStorePrivate()
   const [loaded, setLoaded] = useState(false)
-  // implementation notesnever-hang backstop for the boot-time forced pickup below —
-  // settles once changeType(2) resolves/rejects (even if the type never
+  // never-hang backstop for the boot-time forced entry type below —
+  // settles once changeType(<entry type>) resolves/rejects (even if the type never
   // actually landed, e.g. a silent API error), and a 4s fallback in case it
   // never settles at all.
   const [pickupForceSettled, setPickupForceSettled] = useState(false)
   const [pickupForceTimedOut, setPickupForceTimedOut] = useState(false)
   const pickupForceTimeoutRef = useRef(null)
+  // the entry (the URL's order_type or the entry type) fired a write: its timeout starts once, with the first one
+  const pickupForcedRef = useRef(false)
+  const startEntryWrite = () => {
+    pickupForcedRef.current = true
+    if (!pickupForceTimeoutRef.current) pickupForceTimeoutRef.current = setTimeout(() => setPickupForceTimedOut(true), ENTRY_WRITE_TIMEOUT_MS)
+  }
   const onlineStatus = useOnlineStatus()
   useResumeRecovery()
   useKeyboardOpen()
   const location = useLocation()
+  useEffect(() => {
+    const clearReferralCode = () => {
+      const nextSearch = searchWithoutReferralCode(history.location?.search)
+      if (nextSearch !== null) {
+        history.replace({
+          pathname: history.location.pathname,
+          search: nextSearch,
+          hash: history.location.hash
+        })
+      }
+      consumeReferralCode?.()
+    }
+    events.on('singup_user', clearReferralCode)
+    return () => events.off('singup_user', clearReferralCode)
+  }, [events, history, consumeReferralCode])
   const [alertState, setAlertState] = useState({ open: false, content: [] })
   const windowSize = useWindowSize()
   const [businessSignUpSuccessed, setBusinessSignUpSuccessed] = useState({ open: false, content: {} })
@@ -191,20 +248,16 @@ export const App = () => {
   })
   const firebasePushSetupRef = useRef(false)
   const firebasePushActiveRef = useRef(true)
-  const customOrderEnabled = configs?.custom_order_enabled?.value === '1'
+  // the custom order is a signed-in feature (Home and the listings gate its banner on `auth` too): a visitor without a
+  // session keeps the normal menu home, e.g. a single store's '/order' goes to the store, not the listing
+  const customOrderEnabled = !!auth && configs?.custom_order_enabled?.value === '1'
 
   const { hasConsented, setIsConsentEnabled } = useCookieConsent()
+  // the Builder's draft preview (`/__preview/page`) never runs the site's third-party code: its pixels, analytics, tag manager or push SDKs
+  const thirdPartyAllowed = hasConsented && !isPagePreviewPath(location.pathname)
   const isShowReviewsPopupEnabled = configs?.show_reviews_popups_enabled?.value === '1'
   const hashKey = new URLSearchParams(useLocation()?.search)?.get('hash') || null
   const isKioskApp = settings?.use_kiosk
-
-  let queryIntegrationToken
-  let queryIntegrationCode
-  if (location.search) {
-    const query = new URLSearchParams(location.search)
-    queryIntegrationCode = query.get('integration_code')
-    queryIntegrationToken = query.get('integration_token')
-  }
 
   // Without the worker (Vite dev) the context gets no v2 theme: ask for it.
   const remoteTheme = useSiteThemeFallback({
@@ -217,8 +270,14 @@ export const App = () => {
 
   // The site's theme over the schema's defaults: the theme every component reads (src/utils/appTheme.js).
   const themeUpdated = useMemo(() => buildAppTheme(undefined, remoteTheme.theme), [remoteTheme.theme])
-  const siteCode = thirdPartyCode(themeUpdated)
+  // The toast and the smart banner render outside the store's ThemeProvider.
+  const shellTheme = themeForAppearance(themeUpdated, useDocumentAppearance())
+  // The mode of the site's theme, which may arrive without the worker's first_load. Never
+  // the defaults of a theme still loading: they would undo a forced mode.
+  useEffect(() => { if (remoteTheme.theme) applyThemeAppearance(themeUpdated) }, [themeUpdated])
 
+  const menuFirst = isMenuFirstFranchise(themeUpdated, settings)
+  useResolvedFranchiseOrderMode(menuFirst, !!remoteTheme.theme || (!!ordering?.project && !orderingTheme?.loading && !remoteTheme.loading))
   const isTrackingOnly = trackingOnlySite(themeUpdated)
   const fullWebsite = isFullWebsite(themeUpdated)
   // where every "back to the menu" goes: '/order' on a full website, else '/'
@@ -258,19 +317,30 @@ export const App = () => {
   const hasOrderSearchLocation = !!formatSearchQueryLocation(orderStatus.options?.address?.location)
   const hasOrderAddressContext = !!orderStatus.options?.address_id || hasOrderSearchLocation
   const hasBusinessSearchLocation = hasOrderSearchLocation || hasSearchQueryLocation
-  const shouldRedirectHomeToOrderLocation = !isKioskApp && !customOrderEnabled && hasOrderSearchLocation
+  // a navigation that asks for the home (the side menu's «Home») is not sent on to the listing
+  const shouldRedirectHomeToOrderLocation = !isKioskApp && !customOrderEnabled && hasOrderSearchLocation && !keepsHome(location)
   const homeOrderLocationRedirectPath = singleBusinessConfig.isActive ? singleBusinessHome : '/search'
-  const logoHomeTarget = shouldRedirectHomeToOrderLocation
+  // the reviews popup opens on the entry page of each site type (src/utils/reviewsPopup.js)
+  const isReviewsEntryPage = isReviewsPopupEntryPage(location.pathname, {
+    isKioskApp,
+    singleBusinessActive: !!singleBusinessConfig.isActive,
+    isSingleBusinessPage: updatedBusinessSlug
+      ? isSingleStorePathname(location.pathname, site, updatedBusinessSlug, { fullWebsite })
+      : location.pathname === singleBusinessHome,
+    fullWebsite
+  })
+  // A franchise logo goes to its menu entry, independent of the order address.
+  const logoHomeTarget = shouldRedirectHomeToOrderLocation && !isFranchise(themeUpdated, settings)
     ? singleBusinessConfig.isActive
       ? { page: 'business', params: { business_slug: singleBusinessConfig.businessSlug } }
       : { page: 'search' }
     : null
-  const configTypes = configs?.order_types_allowed?.value?.split('|').map(value => Number(value)) || []
+  // only the types the web supports: the URL's order_type and the entry type never start or persist one it does not offer
+  const configTypes = orderTypesAllowedFromConfigs(configs)
 
-  const isWalletEnabled = configs?.cash_wallet?.value && isWalletConfigEnabled(configs) && !isKioskApp
-  const isEmailVerifyRequired = auth && configs?.verification_email_required?.value === '1' && !user?.email_verified
-  const isPhoneVerifyRequired = auth && configs?.verification_phone_required?.value === '1' && !user?.phone_verified
-  const isUserVerifyRequired = (isEmailVerifyRequired || isPhoneVerifyRequired) && !isKioskApp
+  const isWalletEnabled = configs?.cash_wallet?.value && walletSettings(configs).any && !isKioskApp
+  // accounts only: a guest is not asked to verify to buy (src/utils/userVerification.js)
+  const isUserVerifyRequired = userVerifyRequired({ auth, user, configs, isKioskApp })
   // The theme can show or hide the footer per page (pages.<page>.footer); null follows the global one.
   const pageFooter = pageFooterVisible(themeUpdated, pageForPath(location.pathname, { fullWebsite }), { mobile: windowSize.width < MOBILE_WEB_MAX_WIDTH })
   const isHideFooter = pageFooter === null ? !themeVisible(themeUpdated, 'footer') : !pageFooter
@@ -280,25 +350,37 @@ export const App = () => {
   const isGateExemptPath = GATE_EXEMPT_PATHS.some(path => location.pathname.startsWith(path))
   const isProfileCompletionRequired = profileCompletion.isRequired && !isGateExemptPath && !isKioskApp && !isTrackingOnly
 
-  const guestCheckoutEnabled = false
-  // configs?.guest_checkout_enabled?.value === '1' &&
-  // (!orderTypeList[orderStatus?.options?.type - 1] || configs?.allowed_order_types_guest_checkout?.value?.includes(orderTypeList[orderStatus?.options?.type - 1]))
-
   const isHome = location.pathname === '/' || location.pathname === '/home' || (fullWebsite && location.pathname === '/order')
   // The marketing page of a full website brings its own header (src/pages/Landing). Everything else
   // that `isHome` drives stays as it is on '/': the footer under the page (no space above it, as the
-  // home has), the content growing to push it to the bottom, and the bottom navigation, which
-  // is the phone's way to the account and cart that the page's header does not have.
+  // home has), the content growing to push it to the bottom, and the phone's bottom navigation.
   const isMarketingHome = isMarketingHomePath(location.pathname, {
     fullWebsite,
     mode: siteMode(themeUpdated),
-    isKioskApp,
-    spoonity: queryIntegrationCode === 'spoonity' && !!queryIntegrationToken
+    isKioskApp
   })
-  const isFooterPage = location.pathname === '/pages/footer' || isKioskApp || isHideFooter || isTrackingOnly
-  // the marketing page's own footer takes the place of the app's (it carries the site's footer content)
-  const hasLandingFooter = isMarketingHome && LANDING_FOOTER_MODES.includes(siteMode(themeUpdated))
-  const bottomNavSpace = windowSize.width < 576 && onlineStatus && !isTrackingOnly ? bottomNavRoom(themeUpdated) : 0
+  // a custom page of a full website (/page/:slug) brings the same header and footer, whatever the site type
+  // the routes keep the last location they had online (OfflineRouteGate); the custom page follows them, not the live URL,
+  // and is not asked for before the app has had the network (a start offline would leave it on its error)
+  const routesLocation = useRoutesLocation(location, onlineStatus)
+  const seenOnline = useSeenOnline(onlineStatus)
+  // `/locations` and `/locations/:slug` exist only on a franchise's site (a store with that slug elsewhere keeps it); on a full website they bring the home page's header and footer as a custom page does
+  const locationsPage = isFranchise(themeUpdated, settings) && !isKioskApp && !!locationsRoute(location.pathname)
+  // `/tags/:slug` (a category of the menu, implementation notes) exists only on a full website of one store or a franchise (elsewhere it stays `/:business_slug/:category_slug`), with the home page's header and footer
+  const tagsPage = fullWebsite && TAGS_MODES.includes(siteMode(themeUpdated)) && !isKioskApp && !!tagsRoute(location.pathname)
+  // `/catering` and the other inner pages of a franchise's full website, such as `/contact`, with that home's header and footer
+  const innerPage = isKioskApp ? null : innerPageOf(location.pathname, themeUpdated, settings)
+  const customPage = useCustomPageRoute(routesLocation.pathname, fullWebsite && loaded && !storePrivate && !isTrackingOnly && !isUserVerifyRequired && !isProfileCompletionRequired && seenOnline && !settings.isCancellation)
+  const customPageNotFound = customPage.status === 'not_found'
+  // the draft preview the Dashboard shows in a frame (`/__preview/page`): the home's header and footer around the page it sends
+  const isPagePreview = fullWebsite && !isKioskApp && isPagePreviewPath(location.pathname)
+  const isCustomPage = (!customPageNotFound && isCustomPagePath(location.pathname, { fullWebsite, isKioskApp })) || (fullWebsite && locationsPage) || !!innerPage || tagsPage || isPagePreview
+  // The access page brings its own frame (the store and the order on a side, a way back): no header, footer or bottom navigation
+  const isAccessPage = location.pathname.toLowerCase().replace(/\/+$/, '') === AUTH_PAGE_PATH
+  const isFooterPage = location.pathname === '/pages/footer' || isKioskApp || isHideFooter || isTrackingOnly || isAccessPage
+  // the marketing and custom pages bring their own footer
+  const hasLandingFooter = isCustomPage || (isMarketingHome && LANDING_FOOTER_MODES.includes(siteMode(themeUpdated)))
+  const bottomNavSpace = windowSize.width < 576 && onlineStatus && !isTrackingOnly && !isAccessPage ? bottomNavRoom(themeUpdated) : 0
 
   const closeAlert = () => {
     setAlertState({
@@ -366,7 +448,7 @@ export const App = () => {
 
   const OrderReviewRequired = (order) => {
     setLastOrderReview({
-      isReviewOpen: !!((location?.pathname === '/' || location?.pathname === '/search' || location?.pathname === '/home' || (fullWebsite && location?.pathname === '/order'))),
+      isReviewOpen: isReviewsEntryPage,
       order,
       defaultStar: 5,
       reviewStatus: { trigger: true, order: false, product: false, driver: false },
@@ -422,9 +504,10 @@ export const App = () => {
     // (business logo/header, else generic — window.__CONFIG__.favicon_fallback)
     // or, without the worker (pnpm start), the bundled generic icon
     applyFavicon(
-      getSiteFaviconUrl(themeImage(themeUpdated, 'favicon'), site?.logo, undefined, getThemeAppIcon(themeUpdated)),
+      getSiteFaviconUrl(themeImage(themeUpdated, 'favicon'), siteFaviconImage(site), undefined, getThemeAppIcon(themeUpdated)),
       getFallbackFaviconUrl(),
-      window.__CONFIG__?.favicon_fallback || getGenericFaviconUrl()
+      window.__CONFIG__?.favicon_fallback || getGenericFaviconUrl(),
+      { darkUrl: getSiteDarkFaviconUrl(themeImage(themeUpdated, 'favicon'), getThemeAppIcon(themeUpdated), site) }
     )
 
     // The theme's fonts (tokens.font, with every weight the page paints with them: themeFonts)
@@ -456,46 +539,18 @@ export const App = () => {
   }, [themeUpdated, site?.logo])
 
   useEffect(() => {
-    if (!hasConsented || !siteCode.body) return
-
-    if (document.getElementById('third-party-body-scripts-loaded')) return
-
-    const tempDiv = document.createElement('div')
-    tempDiv.innerHTML = siteCode.body
-
-    const scripts = tempDiv.querySelectorAll('script')
-    scripts.forEach(script => {
-      const newScript = document.createElement('script')
-      if (script.src) {
-        newScript.src = script.src
-      } else {
-        newScript.innerHTML = script.innerHTML
-      }
-      if (script.type) {
-        newScript.type = script.type
-      }
-      document.body.appendChild(newScript)
-    })
-
-    const marker = document.createElement('div')
-    marker.id = 'third-party-body-scripts-loaded'
-    marker.style.display = 'none'
-    document.body.appendChild(marker)
-  }, [hasConsented, siteCode.body])
-
-  useEffect(() => {
     if (!isShowReviewsPopupEnabled) return
     const _user = window.localStorage.getItem('user')
     const _token = window.localStorage.getItem('token')
     const _reviewRequired = window.sessionStorage.getItem('review-required')
-    if (((_user || _token) && auth) && _reviewRequired !== '1' && window.location.pathname === '/search') {
+    if (((_user || _token) && auth) && _reviewRequired !== '1' && isReviewsEntryPage) {
       window.sessionStorage.setItem('review-required', '1')
       _getLastOrderHasNoReview()
     }
     if (!(_user || _token)) {
       window.sessionStorage.removeItem('review-required')
     }
-  }, [auth, isShowReviewsPopupEnabled, window.location.pathname])
+  }, [auth, isShowReviewsPopupEnabled, isReviewsEntryPage])
 
   useEffect(() => {
     if (auth) {
@@ -504,48 +559,56 @@ export const App = () => {
   }, [auth])
 
   useEffect(() => {
-    if (!loaded && !orderStatus.loading && !configLoading && !siteLoading && !orderingTheme?.loading && !remoteTheme.loading) {
+    // the order's loading holds the gate, but not forever behind the write the entry itself fired
+    // : its timeout releases it, the answer applies whenever it comes
+    const orderLoadingHolds = bootLoadingHolds({ loading: orderStatus.loading, forced: pickupForcedRef.current, timedOut: pickupForceTimedOut })
+    if (!loaded && !orderLoadingHolds && !configLoading && !siteLoading && !orderingTheme?.loading && !remoteTheme.loading) {
       const shouldApplyOrderTypeFromUrl = orderTypeSearchParam &&
         configTypes.includes(orderTypeSearchParam) &&
         !hasOrderAddressContext &&
         !(auth && hasLocationSearchParams)
       if (shouldApplyOrderTypeFromUrl) {
+        startEntryWrite()
         changeType(parseInt(orderTypeSearchParam, 10))
-        if (orderStatus?.options?.type === parseInt(orderTypeSearchParam, 10)) {
+        if (orderStatus?.options?.type === parseInt(orderTypeSearchParam, 10) || pickupForceTimedOut) {
           setLoaded(true)
         }
         return
       }
-      // implementation notesdecide pickup (a single-store site, or a store opened
-      // directly by link) before the Header/address UI paints, same reason
-      // the URL order_type above holds this same gate. The routes (and
-      // BusinessProductsListing's own fallback of this same decision) only
-      // mount once `loaded` is true, so this always resolves first.
-      const pickupStart = bootPickupStart({
+      // decide the entry type (a single-store site, or a store
+      // opened directly by link: `store_entry_order_type`, pickup by default;
+      // implementation notes) before the Header/address UI paints, same reason the URL
+      // order_type above holds this same gate. The home and the normal
+      // navigation decide nothing here: they start in `default_order_type`.
+      // The routes (and BusinessProductsListing's own fallback of this same
+      // decision) only mount once `loaded` is true, so this always resolves
+      // first.
+      const entryStart = bootStoreEntryStart({
         singleStore: !!updatedBusinessSlug,
         entry: !!entryStoreSlug(site),
+        configs,
         configTypes,
         options: orderStatus.options,
         carts: orderStatus.carts,
         slug: updatedBusinessSlug || entryStoreSlug(site)
       })
-      if (pickupStart.action === 'force') {
+      if (entryStart.action === 'force') {
         // settled/timedOut only ever flip a plain flag here: the decision
         // itself is read fresh from `orderStatus` below on whichever render
         // reacts to that flag, never from a stale closure inside .finally
-        changeType(2)?.finally?.(() => setPickupForceSettled(true))?.catch?.(() => {})
-        pickupForceTimeoutRef.current = setTimeout(() => setPickupForceTimedOut(true), 4000)
+        startEntryWrite()
+        changeType(entryStart.type)?.finally?.(() => setPickupForceSettled(true))?.catch?.(() => {})
         return
       }
       // this effect depends on the whole `orderStatus` (a new object every
       // OrderProvider render, for any reason) and can re-run while our own
-      // force above is still in flight — bootPickupStart would then see the
+      // force above is still in flight — bootStoreEntryStart would then see the
       // latch already consumed ('skip') and setLoaded too early: keep
       // waiting for that type to actually land, unless it settled (or timed
       // out) without ever landing it, in which case give up instead of
       // hanging the boot spinner forever
       const pickupRelease = bootPickupRelease({
-        landing: storePickupLanding(orderStatus?.options?.type),
+        landing: storeEntryLanding(orderStatus?.options?.type),
         settled: pickupForceSettled,
         timedOut: pickupForceTimedOut
       })
@@ -736,13 +799,13 @@ export const App = () => {
   }, [])
 
   useEffect(() => {
-    if (configLoading || !hasConsented) return
+    if (configLoading || !thirdPartyAllowed) return
     if (isFirebasePushEnabled(configs)) {
       firebaseWebPushSetup()
       return
     }
     oneSignalSetup()
-  }, [configLoading, events, hasConsented])
+  }, [configLoading, events, thirdPartyAllowed])
 
   const { gaId, pixelId, segmentKey } = integrationIds({ configs, settings, singleBusiness: singleBusinessConfig?.isActive })
 
@@ -759,29 +822,29 @@ export const App = () => {
     ? (
       <>
         <CancellationComponent />
-        <AppToast theme={themeUpdated} />
+        <AppToast theme={shellTheme} />
       </>
       )
     : (
       <>
         {/* room for the bottom navigation below 576px: its height (the theme's
             bottom_nav.base.height) and 15px more; none when the theme hides it */}
-        <div style={{ marginBottom: bottomNavSpace, ...(isHome && { display: 'flex', flexDirection: 'column', minHeight: `calc(100vh - ${bottomNavSpace}px)` }) }}>
+        <div style={{ marginBottom: `calc(${bottomNavSpace}px + var(--store-cart-bar-room, 0px))`, ...(isHome && { display: 'flex', flexDirection: 'column', minHeight: `calc(100vh - ${bottomNavSpace}px)` }) }}>
           <ConsentUserSync />
           <SentryInitializer />
-          {hasConsented && gaId && (
+          {thirdPartyAllowed && gaId && (
             <Analytics trackId={gaId} />
           )}
-          {hasConsented && isSegmentWriteKey(segmentKey) && (
+          {thirdPartyAllowed && isSegmentWriteKey(segmentKey) && (
             <AnalyticsSegment writeKey={segmentKey} />
           )}
-          {hasConsented && pixelId && FacebookPixel && (
+          {thirdPartyAllowed && pixelId && FacebookPixel && (
             <FacebookPixel trackId={pixelId} />
           )}
           {/* Boot gate resolves in <~500ms now that config/theme/site/i18n are
               edge-injected — the pre-loading animation only appears as a
               fallback when a load genuinely exceeds the delay. */}
-          {!loaded && <SpinnerLoader delayMs={600} data-doc-section='global-boot-loading' />}
+          {!loaded && <SpinnerLoader delayMs={600} deadlineMs={LOAD_DEADLINE_MS} deadlineLabel='boot' data-doc-section='global-boot-loading' />}
           <WebManifest
             ready={!languageState.loading && !siteLoading}
             theme={themeUpdated}
@@ -792,7 +855,7 @@ export const App = () => {
               name and app icon: no gray placeholder / "My Site" banner */}
           {!isTrackingOnly && themeVisible(themeUpdated, 'smart_app_banner') && ownBranding && (
             <SmartAppBanner
-              theme={themeUpdated}
+              theme={shellTheme}
               appName={ownBranding.name}
               description={site?.description}
               storeAndroidId={bannerIds.androidId}
@@ -806,8 +869,9 @@ export const App = () => {
                 theme={themeUpdated}
                 direction={languageState?.language?.rtl ? 'rtl' : 'ltr'}
               >
+                <FranchiseCartProvider enabled={menuFirst}>
                 <ListenPageChanges />
-                {!(isKioskApp && isHome) && !isMarketingHome && (
+                {!(isKioskApp && isHome) && !isMarketingHome && !isCustomPage && !isAccessPage && (
                   <Header
                     isHome={isHome}
                     location={location}
@@ -823,20 +887,34 @@ export const App = () => {
                   />
                 )}
                 <NotNetworkConnectivity />
-                {onlineStatus && isProfileCompletionRequired && (
-                  <ScrollToTop isFooterHidden={isFooterPage} isHome={isHome}>
-                    <IntercomWrapper>
-                      <CompleteProfile />
-                    </IntercomWrapper>
-                  </ScrollToTop>
+                {isProfileCompletionRequired && (
+                  <OfflineRouteGate online={onlineStatus}>
+                    <ScrollToTop isFooterHidden={isFooterPage} isHome={isHome}>
+                      <IntercomWrapper>
+                        <CompleteProfile />
+                      </IntercomWrapper>
+                    </ScrollToTop>
+                  </OfflineRouteGate>
                 )}
-                {onlineStatus && !isProfileCompletionRequired && (
+                {!isProfileCompletionRequired && (
+                  <OfflineRouteGate online={onlineStatus}>
                   <ScrollToTop isFooterHidden={isFooterPage} isHome={isHome}>
-                    <HelmetTags />
+                    {!isPagePreview && <HelmetTags />}
                     <IntercomWrapper>
                       {isTrackingOnly && <TrackingOnlyRoutes />}
+                      {/* `/page/<slug>` of a page turned off whose content moved: CustomPage then paints nothing and the site's navigation says where */}
+                      {customPageNotFound && <CustomPage pageState={customPage} />}
                       {!isTrackingOnly && (
-                      <Switch>
+                      <Switch location={routesLocation}>
+                        {/* before the store routes: `/:business_slug` would take it. A signed-in customer is sent on (a new account that still has to verify, to verify) */}
+                        <Route exact path={AUTH_PAGE_PATH}>
+                          {/* a guest (auth with a guest_id) came here to sign in: it stays */}
+                          {auth && !user?.guest_id
+                            ? <Redirect to={isUserVerifyRequired ? '/verify' : safeReturnPath(new URLSearchParams(location.search).get(AUTH_RETURN_PARAM))} />
+                            : isKioskApp
+                              ? <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />
+                              : <Access />}
+                        </Route>
                         {menuHomeRoutes({
                           fullWebsite,
                           auth,
@@ -844,11 +922,8 @@ export const App = () => {
                           loading: orderStatus.loading,
                           notificationState: oneSignalState,
                           isUserVerifyRequired,
-                          guestCheckoutEnabled,
                           isKioskApp,
                           customOrderEnabled,
-                          queryIntegrationToken,
-                          queryIntegrationCode,
                           shouldRedirectHomeToOrderLocation,
                           homeOrderLocationRedirectPath,
                           singleBusinessActive: singleBusinessConfig.isActive,
@@ -856,8 +931,8 @@ export const App = () => {
                         })}
                         <Route exact path='/wallets'>
                           {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
                               : isWalletEnabled
                                 ? <Wallets />
                                 : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />
@@ -866,13 +941,20 @@ export const App = () => {
                         <Route exact path='/signup_business'>
                           {!auth && !isKioskApp && !updatedBusinessSlug
                             ? (
-                              <SignUpBusiness
-                                elementLinkToLogin={<Link to={menuHome}>{t('LOGIN', 'Login')}</Link>}
-                                useLoginByCellphone
-                                useChekoutFileds
-                                handleSuccessSignup={handleSuccessSignup}
-                                isRecaptchaEnable
-                              />
+                              <PartnerSignupRoute
+                                kind='business'
+                                configs={configs}
+                                loading={configLoading}
+                                redirectTo={singleBusinessConfig.isActive ? singleBusinessHome : menuHome}
+                              >
+                                <SignUpBusiness
+                                  elementLinkToLogin={<Link to={menuHome}>{t('LOGIN', 'Login')}</Link>}
+                                  useLoginByCellphone
+                                  useChekoutFileds
+                                  handleSuccessSignup={handleSuccessSignup}
+                                  isRecaptchaEnable
+                                />
+                              </PartnerSignupRoute>
                               )
                             : (
                               <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />
@@ -881,13 +963,20 @@ export const App = () => {
                         <Route exact path='/signup-driver'>
                           {!auth && !isKioskApp
                             ? (
-                              <SignUpDriver
-                                elementLinkToLogin={<Link to={menuHome}>{t('LOGIN', 'Login')}</Link>}
-                                useLoginByCellphone
-                                useChekoutFileds
-                                handleSuccessSignup={handleSuccessSignup}
-                                isRecaptchaEnable
-                              />
+                              <PartnerSignupRoute
+                                kind='driver'
+                                configs={configs}
+                                loading={configLoading}
+                                redirectTo={singleBusinessConfig.isActive ? singleBusinessHome : menuHome}
+                              >
+                                <SignUpDriver
+                                  elementLinkToLogin={<Link to={menuHome}>{t('LOGIN', 'Login')}</Link>}
+                                  useLoginByCellphone
+                                  useChekoutFileds
+                                  handleSuccessSignup={handleSuccessSignup}
+                                  isRecaptchaEnable
+                                />
+                              </PartnerSignupRoute>
                               )
                             : (
                               <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />
@@ -904,45 +993,56 @@ export const App = () => {
                                   : <ResetPassword />
                               )}
                         </Route>
+                        <Route exact path='/reset_password'>
+                          <LegacyResetPasswordRedirect />
+                        </Route>
                         <Route exact path='/profile'>
                           {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
                               : (<Profile userId={user?.id} accessToken={user?.session?.access_token} useValidationFields />)
                             : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />}
                         </Route>
                         <Route exact path='/verify'>
-                          {isUserVerifyRequired && !guestCheckoutEnabled
-                            ? <UserVerification />
-                            : <Redirect to={(auth || isKioskApp) ? singleBusinessConfig.isActive ? singleBusinessHome : '/search' : menuHome} />}
+                          <VerifyRoute
+                            required={isUserVerifyRequired}
+                            auth={auth}
+                            Page={UserVerification}
+                            fallbackTo={(auth || isKioskApp) ? singleBusinessConfig.isActive ? singleBusinessHome : '/search' : menuHome}
+                          />
                         </Route>
                         <Route exact path='/profile/orders'>
                           {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
                               : (<MyOrders />)
-                            : queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                              ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                              : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />}
+                            : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />}
+                        </Route>
+                        <Route exact path='/profile/invite'>
+                          {auth
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
+                              : (<InviteAndEarnPage />)
+                            : <Redirect to={inviteLoginLocation(singleBusinessConfig.isActive ? singleBusinessHome : menuHome)} />}
                         </Route>
                         <Route exact path='/profile/addresses'>
                           {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
                               : (<AddressList />)
                             : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />}
                         </Route>
                         <Route exact path='/profile/cards'>
                           {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
                               : (<SavedCards />)
                             : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />}
                         </Route>
                         <Route exact path='/messages'>
                           {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
                               : <MessagesList />
                             : (
                                 isKioskApp
@@ -950,36 +1050,34 @@ export const App = () => {
                                   : <Redirect to={{ pathname: '/search' }} />
                               )}
                         </Route>
-                        <Route exact path='/help'>
-                          {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
-                              : (<Help />)
-                            : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />}
+                        <Route exact path={['/help', '/help/:topic']}>
+                          {/* open without a session: the topics and the contact are for who cannot log in too (the last order
+                              and the way to log in are the page's own) */}
+                          {isUserVerifyRequired
+                            ? <VerifyRedirect />
+                            : <Help />}
                         </Route>
                         <Route exact path='/search'>
                           {
                             isKioskApp || businessesSlug?.business
                               ? <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />
-                              : queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                                ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                                : (
-                                    orderStatus.loading && !orderStatus.options?.address?.location && !hasSearchQueryLocation
-                                      ? (
-                                      <SpinnerLoader />
-                                        )
-                                      : (
-                                          isUserVerifyRequired && !guestCheckoutEnabled
-                                            ? (
-                                          <Redirect to='/verify' />
-                                              )
-                                            : (
-                                                (orderStatus.options?.address?.location || hasSearchQueryLocation) && !singleBusinessConfig.isActive
-                                                  ? <BusinessesList searchValueCustom={searchValue} />
-                                                  : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />
-                                              )
-                                        )
-                                  )
+                              : (
+                                  orderStatus.loading && !orderStatus.options?.address?.location && !hasSearchQueryLocation
+                                    ? (
+                                    <SpinnerLoader deadlineMs={LOAD_DEADLINE_MS} deadlineLabel='search_gate' />
+                                      )
+                                    : (
+                                        isUserVerifyRequired
+                                          ? (
+                                        <VerifyRedirect />
+                                            )
+                                          : (
+                                              (orderStatus.options?.address?.location || hasSearchQueryLocation) && !singleBusinessConfig.isActive
+                                                ? <BusinessesList searchValueCustom={searchValue} />
+                                                : <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />
+                                            )
+                                      )
+                                )
                           }
                         </Route>
                         <Route exact path='/business_search'>
@@ -989,21 +1087,16 @@ export const App = () => {
                               : (
                                   orderStatus.loading && !hasBusinessSearchLocation
                                     ? (
-                                    <SpinnerLoader />
+                                    <SpinnerLoader deadlineMs={LOAD_DEADLINE_MS} deadlineLabel='business_search_gate' />
                                       )
                                     : (
-                                        isUserVerifyRequired && !guestCheckoutEnabled
+                                        isUserVerifyRequired
                                           ? (
-                                        <Redirect to='/verify' />
+                                        <VerifyRedirect />
                                             )
                                           : (
-                                              hasBusinessSearchLocation && !singleBusinessConfig.isActive
-                                                ? (
-                                            <BusinessListingSearch />
-                                                  )
-                                                : (
-                                            <Redirect to={singleBusinessConfig.isActive ? singleBusinessHome : menuHome} />
-                                                  )
+                                              // without an address the page asks for it in place, keeping the typed term
+                                              <BusinessListingSearch />
                                             )
                                       )
                                 )
@@ -1012,12 +1105,12 @@ export const App = () => {
                         <Route exact path='/promotions'>
                           {orderStatus.loading && !orderStatus.options?.address?.location
                             ? (
-                              <SpinnerLoader />
+                              <SpinnerLoader deadlineMs={LOAD_DEADLINE_MS} deadlineLabel='promotions_gate' />
                               )
                             : (
-                                isUserVerifyRequired && !guestCheckoutEnabled
+                                isUserVerifyRequired
                                   ? (
-                                  <Redirect to='/verify' />
+                                  <VerifyRedirect />
                                     )
                                   : (
                                       orderStatus.options?.address?.location && !isKioskApp
@@ -1027,54 +1120,60 @@ export const App = () => {
                               )}
                         </Route>
                         <Route path='/checkout/:cartUuid?'>
-                          {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
-                              : <CheckoutPage />
-                            : (
-                              <Redirect to={{
-                                pathname: singleBusinessConfig.isActive
-                                  ? singleBusinessHome
-                                  : menuHome,
-                                state: { from: location.pathname || null }
-                              }}
-                              />
-                              )}
+                          <FranchiseCartGate>
+                            {auth
+                              ? isUserVerifyRequired
+                                ? <VerifyRedirect />
+                                : <CheckoutPage />
+                              : (
+                                <Redirect to={{
+                                  pathname: singleBusinessConfig.isActive
+                                    ? singleBusinessHome
+                                    : menuHome,
+                                  state: { from: location.pathname || null }
+                                }}
+                                />
+                                )}
+                          </FranchiseCartGate>
                         </Route>
                         <Route exact path='/multi-checkout/:cartUuid?'>
-                          {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
-                              : <MultiCheckout />
-                            : (
-                              <Redirect to={{
-                                pathname: singleBusinessConfig.isActive
-                                  ? singleBusinessHome
-                                  : menuHome,
-                                state: { from: location.pathname || null }
-                              }}
-                              />
-                              )}
+                          <FranchiseCartGate>
+                            {auth
+                              ? isUserVerifyRequired
+                                ? <VerifyRedirect />
+                                : <MultiCheckout />
+                              : (
+                                <Redirect to={{
+                                  pathname: singleBusinessConfig.isActive
+                                    ? singleBusinessHome
+                                    : menuHome,
+                                  state: { from: location.pathname || null }
+                                }}
+                                />
+                                )}
+                          </FranchiseCartGate>
                         </Route>
                         <Route exact path='/multi-cart'>
-                          {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
-                              : <MultiCart />
-                            : (
-                              <Redirect to={{
-                                pathname: singleBusinessConfig.isActive
-                                  ? singleBusinessHome
-                                  : menuHome,
-                                state: { from: location.pathname || null }
-                              }}
-                              />
-                              )}
+                          <FranchiseCartGate>
+                            {auth
+                              ? isUserVerifyRequired
+                                ? <VerifyRedirect />
+                                : <MultiCart />
+                              : (
+                                <Redirect to={{
+                                  pathname: singleBusinessConfig.isActive
+                                    ? singleBusinessHome
+                                    : menuHome,
+                                  state: { from: location.pathname || null }
+                                }}
+                                />
+                                )}
+                          </FranchiseCartGate>
                         </Route>
                         <Route exact path='/multi-orders/:orderId'>
                           {auth
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
                               : <MultiOrdersDetails />
                             : (
                               <Redirect to={{
@@ -1088,8 +1187,8 @@ export const App = () => {
                         </Route>
                         <Route exact path='/orders/:orderId'>
                           {(auth || hashKey)
-                            ? isUserVerifyRequired && !guestCheckoutEnabled
-                              ? <Redirect to='/verify' />
+                            ? isUserVerifyRequired
+                              ? <VerifyRedirect />
                               : <OrderDetailsPage />
                             : (
                               <Redirect to={{
@@ -1101,26 +1200,58 @@ export const App = () => {
                               />
                               )}
                         </Route>
+                        {/* The generic business category route also matches, and takes over on a custom page 404. */}
+                        {fullWebsite && !customPageNotFound && (
+                          <Route exact path={CUSTOM_PAGE_PATH}>
+                            {isUserVerifyRequired
+                              ? (
+                                <VerifyRedirect />
+                                )
+                              : <CustomPage pageState={customPage} />}
+                          </Route>
+                        )}
+                        {/* before the store routes: `/:business_slug/:category_slug` would take `/locations/<slug>` and `/__preview/page` */}
+                        {isPagePreview && (
+                          <Route exact path={PAGE_PREVIEW_PATH}>
+                            <PagePreview />
+                          </Route>
+                        )}
+                        {locationsPage && (
+                          <Route exact path={['/locations', '/locations/:slug']}>
+                            {isUserVerifyRequired ? <VerifyRedirect /> : <LocationsPage />}
+                          </Route>
+                        )}
+                        {tagsPage && (
+                          <Route exact path='/tags/:slug'>
+                            {isUserVerifyRequired ? <VerifyRedirect /> : <TagPage />}
+                          </Route>
+                        )}
+                        {innerPage && (
+                          <Route exact path={innerPage}>
+                            {isUserVerifyRequired ? <VerifyRedirect /> : <InnerPage path={innerPage} />}
+                          </Route>
+                        )}
                         <Route exact path='/pages/:pageSlug'>
-                          {isUserVerifyRequired && !guestCheckoutEnabled
+                          {isUserVerifyRequired
                             ? (
-                              <Redirect to='/verify' />
+                              <VerifyRedirect />
                               )
                             : (
                               <Cms />
                               )}
                         </Route>
                         <Route exact path='/pages'>
-                          {isUserVerifyRequired && !guestCheckoutEnabled
+                          {isUserVerifyRequired
                             ? (
-                              <Redirect to='/verify' />
+                              <VerifyRedirect />
                               )
                             : (
                               <PagesList />
                               )}
                         </Route>
                         <Route exact path='/favorite'>
-                          {auth && !isKioskApp
+                          {/* without a session the page itself says why it is empty and offers the login */}
+                          {!isKioskApp
                             ? <Favorite />
                             : (
                               <Redirect to={menuHome} />
@@ -1134,81 +1265,67 @@ export const App = () => {
                               )}
                         </Route>
                         <Route exact path='/store'>
-                          {queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                            ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                            : isUserVerifyRequired && !guestCheckoutEnabled
-                              ? (
-                                <Redirect to='/verify' />
-                                )
-                              : (
-                                <BusinessProductsList />
-                                )}
+                          {isUserVerifyRequired
+                            ? (
+                              <VerifyRedirect />
+                              )
+                            : (
+                              <BusinessProductsList />
+                              )}
                         </Route>
                         <Route exact path='/store/:business_slug'>
-                          {queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                            ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                            : isUserVerifyRequired && !guestCheckoutEnabled
-                              ? (
-                                <Redirect to='/verify' />
-                                )
-                              : (
-                                <BusinessProductsList />
-                                )}
+                          {isUserVerifyRequired
+                            ? (
+                              <VerifyRedirect />
+                              )
+                            : (
+                              <BusinessProductsList />
+                              )}
                         </Route>
                         <Route exact path='/store/:business_slug/:category_slug/:product_slug'>
-                          {queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                            ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                            : isUserVerifyRequired && !guestCheckoutEnabled
-                              ? (
-                                <Redirect to='/verify' />
-                                )
-                              : (
-                                <BusinessProductsList />
-                                )}
+                          {isUserVerifyRequired
+                            ? (
+                              <VerifyRedirect />
+                              )
+                            : (
+                              <BusinessProductsList />
+                              )}
                         </Route>
                         <Route exact path='/store/:category_slug/:product_slug'>
-                          {queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                            ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                            : isUserVerifyRequired && !guestCheckoutEnabled
-                              ? (
-                                <Redirect to='/verify' />
-                                )
-                              : (
-                                <BusinessProductsList />
-                                )}
+                          {isUserVerifyRequired
+                            ? (
+                              <VerifyRedirect />
+                              )
+                            : (
+                              <BusinessProductsList />
+                              )}
                         </Route>
                         <Route exact path='/:business_slug'>
-                          {queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                            ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                            : isUserVerifyRequired && !guestCheckoutEnabled
-                              ? (
-                                <Redirect to='/verify' />
-                                )
-                              : (
-                                <BusinessProductsList />
-                                )}
+                          {isUserVerifyRequired
+                            ? (
+                              <VerifyRedirect />
+                              )
+                            : (
+                              <BusinessProductsList />
+                              )}
                         </Route>
                         <Route exact path='/:business_slug/:category_slug/:product_slug'>
-                          {queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                            ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                            : isUserVerifyRequired && !guestCheckoutEnabled
-                              ? (
-                                <Redirect to='/verify' />
-                                )
-                              : (
-                                <BusinessProductsList />
-                                )}
+                          {isUserVerifyRequired
+                            ? (
+                              <VerifyRedirect />
+                              )
+                            : (
+                              <BusinessProductsList />
+                              )}
                         </Route>
                         <Route exact path='/:business_slug/:category_slug'>
-                          {queryIntegrationToken && queryIntegrationCode === 'spoonity'
-                            ? <QueryLoginSpoonity token={queryIntegrationToken} notificationState={oneSignalState} />
-                            : isUserVerifyRequired && !guestCheckoutEnabled
-                              ? (
-                                <Redirect to='/verify' />
-                                )
-                              : (
-                                <BusinessProductsList />
-                                )}
+                          {isUserVerifyRequired
+                            ? (
+                              <VerifyRedirect />
+                              )
+                            : (
+                              <BusinessProductsList />
+                              )}
                         </Route>
                         <Route path='*'>
                           <PageNotFound />
@@ -1217,20 +1334,24 @@ export const App = () => {
                       )}
                     </IntercomWrapper>
                   </ScrollToTop>
+                  </OfflineRouteGate>
                 )}
                 {!isTrackingOnly && ownBranding && <PWAPrompt ready={!languageState.loading} />}
                 {!isFooterPage && !hasLandingFooter && (
-                  <Footer isFooterPage={isFooterPage} isHome={isHome} />
+                  <Footer isFooterPage={isFooterPage} isHome={isHome}>
+                    {isMarketingHome && siteMode(themeUpdated) === 'marketplace' && <MarketplaceFooterNavigation />}
+                  </Footer>
                 )}
                 {auth && (
                   <WebsocketStatus useReconnectByLogin />
                 )}
                 <BottomBarScrollPadding />
                 {/* the theme can hide it (visibility bottom_nav) */}
-                {/* stays mounted when the screen widens: the cart (and a product being edited) it opened must not close with a turn or a fold */}
-                {(onlineStatus && !isTrackingOnly && bottomNavShown(themeUpdated)) && (
+                {/* stays mounted when the screen widens: the cart (and a product being edited) it opened must not close with a turn or a fold  */}
+                {(onlineStatus && !isTrackingOnly && !isAccessPage && bottomNavShown(themeUpdated)) && (
                   <NavigationBar hidden={windowSize.width >= 576} />
                 )}
+                {!isTrackingOnly && !isKioskApp && hasSiteModals(themeUpdated) && <SiteModalLayer theme={themeUpdated} />}
                 <Alert
                   title={t('INFORMATION', 'Information')}
                   content={alertState.content}
@@ -1277,15 +1398,18 @@ export const App = () => {
                     />
                   </LazyDialog>
                 )}
+                </FranchiseCartProvider>
               </ThemeProvider>
             )
           }
         </div>
         {/* the toast under the app's theme (the site's),
             outside the boot gate so a boot or early-error toast shows */}
-        <AppToast theme={themeUpdated} />
+        <AppToast theme={shellTheme} />
         <CookieConsentBanner />
-        {hasConsented && siteCode.body && <SiteBodyCode html={siteCode.body} />}
+        {thirdPartyAllowed && (siteHtml(themeUpdated, 'third_party_code.body') || siteSetting(themeUpdated, 'tracking.gtm_id')) && (
+          <SiteBodyCode theme={themeUpdated} />
+        )}
       </>
       )
 }

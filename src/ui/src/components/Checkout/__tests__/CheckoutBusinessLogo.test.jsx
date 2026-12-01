@@ -1,6 +1,6 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent } from '@testing-library/react'
+import { cleanup, fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { Checkout } from '../index'
@@ -124,8 +124,7 @@ describe('Checkout business logo', () => {
   })
 
   // implementation notes round 5 (mockup B): the logo shows once, small, in the
-  // summary card's store row; the context card says "Pickup at {business} ·
-  // {moment}" with the address, phone and notes, no logo
+  // summary card's store row; the context card says "Pickup at {business}" with the address, phone and notes, no logo
   it('swaps a failed logo for a same-size placeholder labelled with the business name', async () => {
     const { findByAltText, getByRole, container } = renderCheckout()
     const img = await findByAltText('Demo Store')
@@ -153,12 +152,30 @@ describe('Checkout business logo', () => {
     expect(rowCss).toMatch(/object-fit:contain;object-position:center;/)
   })
 
+  // the summary's store row paints the business's logo for the surface it is on
+  it('light: logo; dark: logo_dark; dark without it: the logo on the light plate', () => {
+    const LOGO = 'https://example.test/logo.png'
+    const DARK = 'https://example.test/logo-dark.png'
+    const light = themeWithValues()
+    const logoOf = (theme, store) => renderCheckout(theme, { ...cart.business, logo: LOGO, logo_dark: undefined, ...store }).container.querySelector('.business-logo img')
+
+    expect(logoOf(light, { logo_dark: DARK })).toHaveAttribute('src', LOGO)
+    cleanup()
+    const inDark = logoOf(light.dark, { logo_dark: DARK })
+    expect(inDark).toHaveAttribute('src', DARK)
+    expect(inDark).not.toHaveAttribute('data-logo-plate')
+    cleanup()
+    expect(logoOf(light.dark, {})).toHaveAttribute('data-logo-plate', 'light')
+    cleanup()
+    expect(logoOf(light, { logo_dark: LOGO })).toHaveAttribute('data-logo-plate', 'dark')
+  })
+
   it('a business without a logo shows no logo by default (visibility.business.dummy_logo off)', () => {
     const noLogo = { ...cart.business, logo: null }
     const themed = renderCheckout(themeWithValues(), noLogo)
     expect(themed.container.querySelector('.business-logo')).toBeNull()
     expect(themed.getByText('Demo Store')).toHaveClass('store-strip-name')
-    expect(themed.getByText('Pickup at Demo Store · ASAP')).toBeInTheDocument()
+    expect(themed.getByText('Pickup at Demo Store')).toBeInTheDocument()
   })
 
   it('a business without a logo shows the theme\'s placeholder when visibility.business.dummy_logo is on (decorative, the name beside it)', async () => {
@@ -171,7 +188,7 @@ describe('Checkout business logo', () => {
     expect(img).toHaveAttribute('src', placeholder)
     expect(img).toHaveAttribute('alt', '')
     expect(themed.getByText('Demo Store')).toHaveClass('store-strip-name')
-    expect(themed.getByText('Pickup at Demo Store · ASAP')).toBeInTheDocument()
+    expect(themed.getByText('Pickup at Demo Store')).toBeInTheDocument()
   })
 
   it('visibility.checkout.business.logo / phone / notes: the theme hides each; by default it keeps them', () => {

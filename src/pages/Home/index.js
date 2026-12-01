@@ -1,22 +1,17 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react'
+import React, { Suspense, lazy, useEffect, useState, useRef, useCallback } from 'react'
 import { useTheme } from 'styled-components'
-import Skeleton from 'react-loading-skeleton'
-import 'react-loading-skeleton/dist/skeleton.css'
 import { useHistory } from 'react-router-dom'
 
 import settings from '../../config'
 import { HelmetTags } from '../../components/HelmetTags'
-import { homeHtml } from '../../utils/siteSettings'
-import { themeMedia } from '../../utils/themeTokens'
+import { homeHtml, homeTitle } from '../../utils/siteSettings'
+import { lazyRetry } from '../../components/LazyRetry'
 import { applySearchOrderType, parseSearchQueryLocation, hasValidSearchLocation } from '../../utils/searchQueryLocation'
 
 import {
   HomeContainer,
-  SkeletonContainer,
-  SkeletonHeader,
-  SkeletonContent,
-  SkeletonInformation,
-  SkeletonSide
+  HomeContentBox,
+  LazyFallback
 } from './styles'
 
 import { useApi } from '~components/contexts/ApiContext'
@@ -25,11 +20,19 @@ import { useSession } from '~components/contexts/SessionContext'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useOrder } from '~components/contexts/OrderContext'
 import { HomeHero } from '~ui/src/components/HomeHero'
+import { ReferralHomeAnimatedBanner } from '~ui/src/components/ReferralDiscovery/ReferralHomeAnimatedBanner'
+import { homeTemplate, HOME_TEMPLATE_EXPLORE, HOME_TEMPLATE_HERO } from '~ui/src/components/HomeHero/homeTemplate'
+import { HomeBusinessTypes } from '~ui/src/components/HomeBusinessTypes'
 import { PageBanner } from '~ui/src/components/PageBanner'
 import { CustomOrderBanner } from '~ui/src/components/CustomOrderBanner'
 import { CustomOrderModal } from '~ui/src/components/CustomOrderModal'
 import { usePageSections } from '~ui/hooks/usePageSections'
 import { useFindBusiness } from '~ui/hooks/useFindBusiness'
+import { cleanCmsHtml } from '~ui/src/components/Cms/cmsHtml'
+
+// The designs of the first block that are not the banner load apart: the bundle of the entry has no room for them
+const HomeNearby = lazy(() => lazyRetry(() => import('~ui/src/components/HomeNearby')))
+const HomeExplore = lazy(() => lazyRetry(() => import('~ui/src/components/HomeExplore')))
 
 export const HomePage = (props) => {
   const history = useHistory()
@@ -52,7 +55,13 @@ export const HomePage = (props) => {
   const isKioskApp = settings?.use_kiosk
   const languageCode = languageState?.language?.code
   const homeContent = homeHtml(theme)
+  // the design of the first block (components.home_hero.base.template): the banner, the stores in view (default) or
+  // the types to explore
+  const template = homeTemplate(theme)
+  const contentTitle = homeTitle(theme)
 
+  // the store's own content is optional (most stores have none), so while it loads the page draws no
+  // placeholder for it: one would make the page jump when the answer is none. It has no skeleton to leave.
   const homeContentRef = useRef(null)
   const displayContent = homeState.body || (homeState.useThemeContent && homeContent)
 
@@ -161,44 +170,46 @@ export const HomePage = (props) => {
     <>
       <HelmetTags page='home' />
       <HomeContainer data-doc-section='website-home'>
-        <HomeHero
-          {...homeHeroProps}
-        />
+        <ReferralHomeAnimatedBanner />
+        {template === HOME_TEMPLATE_HERO && (
+          <HomeHero
+            {...homeHeroProps}
+          />
+        )}
+        {template === HOME_TEMPLATE_EXPLORE
+          ? (
+            <Suspense fallback={<LazyFallback aria-hidden='true' />}>
+              <HomeExplore onFindBusiness={onFindBusiness} urlLocation={urlLocation} notificationState={props.notificationState} />
+            </Suspense>
+            )
+          : template !== HOME_TEMPLATE_HERO && (
+            <Suspense fallback={<LazyFallback aria-hidden='true' />}>
+              <HomeNearby {...props} urlLocation={urlLocation} />
+            </Suspense>
+          )}
         {render({
+          business_types: () => template === HOME_TEMPLATE_HERO && <HomeBusinessTypes />,
           custom_order_banner: () => customOrderEnabled && (
             <CustomOrderBanner onCustomOrderClick={() => setShowCustomOrder(true)} />
           ),
           content: () => (
             <>
-              {homeState.loading && (
-                <SkeletonContainer>
-                  <SkeletonHeader>
-                    <Skeleton width='100%' height='100%' />
-                  </SkeletonHeader>
-                  <SkeletonContent>
-                    <SkeletonInformation>
-                      <Skeleton width='100%' height={themeMedia(theme, 'xs')} />
-                      <Skeleton width='100%' height={themeMedia(theme, 'xs')} />
-                      <Skeleton width='100%' height={themeMedia(theme, 'xs')} />
-                      <Skeleton width='100%' height={themeMedia(theme, 'xs')} />
-                    </SkeletonInformation>
-                    <SkeletonSide>
-                      <Skeleton width='100%' height='100%' />
-                    </SkeletonSide>
-                  </SkeletonContent>
-                </SkeletonContainer>
-              )}
               {displayContent && (
-                <div
-                  ref={homeContentRef}
-                  dangerouslySetInnerHTML={{
-                    __html: displayContent
-                  }}
-                />
+                <HomeContentBox data-doc-section='website-home-content'>
+                  {contentTitle && <h2 className='home-content-title'>{contentTitle}</h2>}
+                  <div
+                    ref={homeContentRef}
+                    className='home-content-body'
+                    dangerouslySetInnerHTML={{
+                      __html: cleanCmsHtml(displayContent, { keepLooks: true })
+                    }}
+                  />
+                </HomeContentBox>
               )}
             </>
           ),
-          promo_banners: () => <PageBanner position='web_home_page' />
+          // optional on most stores: no placeholder while it loads
+          promo_banners: () => <PageBanner position='web_home_page' hideLoading />
         }, { group: 'main' })}
       </HomeContainer>
       {customOrderEnabled && (

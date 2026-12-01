@@ -1,5 +1,6 @@
 import { CheckoutGuestButton, PaymentDisclosureButton } from '~ui/src/design-system/components/ButtonAppearances'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import { useTheme } from 'styled-components'
@@ -45,8 +46,7 @@ import {
   CardItemContent,
   NoPaymentNeededMsg,
   CheckoutProgress,
-  ProgressSegmentsTrack,
-  ProgressSegment,
+  PaymentLockedNote,
   GuestCheckoutLinks,
   GuestDetailsOptionalNote,
   MissingItemsHint,
@@ -54,6 +54,7 @@ import {
   StepCard,
   StepCardHeaderRow,
   StepCollapsedSummary,
+  CustomerSummaryParts,
   StepCardBody,
   ContextCard,
   DockedOrderContextRow,
@@ -74,11 +75,7 @@ import { isWalletEnabled as isWalletConfigEnabled } from '~components/utils/conf
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useCustomer } from '~components/contexts/CustomerContext'
 import { useEvent } from '~components/contexts/EventContext'
-import { useSite } from '~components/contexts/SiteContext'
 import { useGuestCheckoutPermission } from '~ui/hooks/useGuestCheckoutPermission'
-import { isGuestStore } from '~/utils/singleStore'
-import { isFullWebsite, singleStoreSlug } from '~/utils/siteSettings'
-import settings from '../../../../config'
 
 import { OrderDetail } from './OrderDetail'
 import { PendingCartNotice } from './PendingCartNotice'
@@ -95,6 +92,8 @@ import { NotFoundSource } from '~ui/src/components/NotFoundSource'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
 import { LoginForm } from '~ui/src/components/LoginForm'
 import { useAuthTriggerFocus } from './useAuthTriggerFocus'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { UpsellingPage } from '~ui/src/components/UpsellingPage'
 import { AddressDetails } from '~ui/src/components/AddressDetails'
 import { UserDetails } from '~ui/src/components/UserDetails'
@@ -105,19 +104,29 @@ import { Cart } from '~ui/src/components/Cart'
 import { CartContent } from '~ui/src/components/CartContent'
 import { PlaceSpot } from '~ui/src/components/PlaceSpot'
 import { OrderContextUI } from '~ui/src/components/OrderContextUI'
-import { dockOrderContextBar } from '~ui/src/components/Header/orderContextPlacement'
+import { dockOrderContextBar, orderContextVisible } from '~ui/src/components/Header/orderContextPlacement'
 import { BusinessReservation } from '~ui/src/components/BusinessReservation'
 import { capitalize } from '~ui/utils'
 import { CardBrand } from '~ui/src/components/CardBrand'
 
 import { themeHidden, themeVisible } from '~/utils/themeVisibility'
+import { guestCellphone, guestEmail } from '~/utils/guestContact'
 import { businessLogoPlaceholder, themeSpace } from '~/utils/themeTokens'
+import { entityLogoOr } from '~/utils/siteBranding'
 import { scrollBehavior } from '~/utils/themeMotion'
 import { BOTTOM_NAV_DOCKED, bottomNavRoom } from '~ui/src/components/NavigationBar/styles'
-import { CUSTOMER_DETAIL_FIELD_CODES, isCustomerDetailRequirement, normalizeCheckoutFieldsState } from '~ui/src/utils/checkoutFields'
+import { CUSTOMER_DETAIL_FIELD_CODES, driverTipAppliesToOrderType, isCheckoutFieldRequired, isCustomerDetailRequirement, normalizeCheckoutFieldsState } from '~ui/src/utils/checkoutFields'
 import { usePageSections } from '~ui/hooks/usePageSections'
-import { checkoutMapMarkerColor, checkoutRequiredVariant } from './checkoutTheme'
+import { checkoutMapMarkerColor, checkoutRequiredVariant, CHECKOUT_COLUMNS_MIN } from './checkoutTheme'
 import { slotButtonOptions } from '~/utils/themeGroups'
+import { isPreorderAvailable } from '~/utils/preorder'
+import { orderCustomerInfo } from '../OrderDetails/customerInfo'
+import { checkoutTemplate, CHECKOUT_TEMPLATE_SINGLE_PAGE, CHECKOUT_TEMPLATE_STEPS } from './checkoutTemplate'
+import { CheckoutSkeleton } from './CheckoutSkeleton'
+import { missingBlock } from './checkoutView'
+import { formatCustomerPhone, savedCustomerPhone, labelWithAmount, ORDER_TYPE_LABELS, MomentDialog, CheckoutProgressSteps, ContextTime, WillAskFor, OrderSummaryToggle } from './checkoutParts'
+import { CheckoutSinglePageDesign } from './CheckoutSinglePageDesign'
+import { CheckoutStepsDesign } from './CheckoutStepsDesign'
 
 const mapConfigs = {
   mapZoom: 16,
@@ -131,6 +140,9 @@ const deliveryTypes = [1, 7]
 const pickupTypes = [2, 8]
 const driverTipsTypes = [...deliveryTypes, ...pickupTypes]
 
+// how long a click on the one page's button waits for its details to be saved before it places the order
+const PLACE_AFTER_SAVE_MS = 15000
+
 const methodsWithRequiredCards = ['globalpay', 'braintree', 'cybersource']
 // the checkout fields UserFormDetails draws as inputs
 const USER_FORM_FIELD_CODES = CUSTOMER_DETAIL_FIELD_CODES
@@ -139,32 +151,27 @@ const methodsWithIframeCards = ['globalpay', 'braintree', 'cybersource']
 // branches for (the UserDetails modal, the signup gate…), excluded from the
 // universal fixable-gap gate in placeOrder below
 const CUSTOMER_DETAIL_ITEM_KEYS = ['customer_details', 'student']
+// the gaps a payment dialog that places the cart itself (Square) fills on its own: the method, its
+// card and the cash amount. Every other gap of missingItems still stands between that dialog and the order
+const PAYMENT_ITEM_KEYS = ['payment_method', 'card_selection', 'card_required', 'cash', 'zipcode']
 
-// round 4: the order type label of the progress row's right
-// side ("Pickup · ..."), the same keys OrderContextUI's own type select
-// already uses (translated everywhere that one is)
-const ORDER_TYPE_LABELS = {
-  1: ['DELIVERY', 'Delivery'],
-  2: ['PICKUP', 'Pickup'],
-  3: ['EAT_IN', 'Eat in'],
-  4: ['CURBSIDE', 'Curbside'],
-  5: ['DRIVE_THRU', 'Drive thru'],
-  7: ['CATERING_DELIVERY', 'Catering Delivery'],
-  8: ['CATERING_PICKUP', 'Catering Pickup'],
-  9: ['RESERVATION', 'Reservation']
-}
-
-// round 4: step 1's collapsed line ("Name Lastname · email ·
+// implementation notes round 4: step 1's collapsed line ("Name Lastname · email ·
 // phone"), passed to UserDetails as CollapsedSummaryComponent — a plain
 // component (no closure over Checkout) so its identity does not change
 // every render.
 const CollapsedCustomerSummary = ({ userData }) => {
   const parts = [
     [userData?.name, userData?.middle_name, userData?.lastname, userData?.second_lastname].filter(Boolean).join(' ').trim(),
-    userData?.guest_email || userData?.email,
-    userData?.guest_cellphone || userData?.cellphone
+    guestEmail(userData),
+    guestCellphone(userData)
   ].filter(Boolean)
-  return <StepCollapsedSummary title={parts.join(' · ')}>{parts.join(' · ')}</StepCollapsedSummary>
+  // each value is its own isolated piece, side by side with a gap: no separator to hang at the end of a line, and a
+  // right to left page keeps an email or a phone whole beside a name
+  return (
+    <CustomerSummaryParts title={parts.join(' · ')}>
+      {parts.map((part) => <bdi key={part}>{part}</bdi>)}
+    </CustomerSummaryParts>
+  )
 }
 
 const CheckoutUI = (props) => {
@@ -194,6 +201,10 @@ const CheckoutUI = (props) => {
     checkoutFieldsState: apiCheckoutFieldsState,
     retryCheckoutFields,
     returnUrl,
+    handleApplyReferralCode,
+    handleUseReferralDiscountChange,
+    useReferralDiscount,
+    updatingReferralDiscount,
     globalPayIFrameUrl,
     braintreeIFrameUrl,
     cybersourceIFrameUrl,
@@ -211,19 +222,14 @@ const CheckoutUI = (props) => {
   const { sections, isVisible: isSectionVisible } = usePageSections('checkout')
   const [{ options, loading }, { confirmCart }] = useOrder()
   const [, t] = useLanguage()
-  const [{ parsePrice, parseDate, preorderDateFormat, timeFormat }] = useUtils()
+  const [{ parsePrice, parseDate, preorderDateFormat, timeFormat, getMaxPreorderDays }] = useUtils()
   const [{ user, loading: userLoading, token }, { login }] = useSession()
   const [ordering] = useApi()
   const [{ configs }] = useConfig()
-  const [{ site }] = useSite()
-  // One store, or entered directly on this cart's store, lets a
-  // guest check out ignoring the guest checkout settings
-  const guestStore = isGuestStore({ singleStore: !!singleStoreSlug(theme, settings), site, fullWebsite: isFullWebsite(theme), slug: cart?.business?.slug })
   const { guestCheckoutAllowed, guestOrderBlocked, canUseGuestCheckout, canPlaceOrder } = useGuestCheckoutPermission({
     configs,
     orderType: options?.type,
-    user,
-    guestStore
+    user
   })
   const [assignedStudentId, setAssignedStudentId] = useState(null)
   const isSchoolCart = businessDetails?.business?.vertical === 'school' || isSchoolCartCheck(cart)
@@ -236,6 +242,11 @@ const CheckoutUI = (props) => {
   const { getIcon } = getUtils()
 
   const windowSize = useWindowSize()
+  // the design the theme chose. `single_page` has no steps: its payment is never locked behind the details, and
+  // one click on its button saves the details the guest has typed and then places the order. The kiosk asks for the
+  // name before anything else, so it keeps the two steps whatever the theme says
+  const template = checkoutTemplate(theme)
+  const isSinglePage = template === CHECKOUT_TEMPLATE_SINGLE_PAGE && !useKioskApp
   // until the header has all of it, the order context is a bar docked under
   // the header (orderContextPlacement)
   const dockOrderContext = dockOrderContextBar(windowSize?.width, theme, options?.type)
@@ -243,7 +254,8 @@ const CheckoutUI = (props) => {
   // small screens: the place order bar fixed at the bottom (over the
   // navigation): its height, measured, so the page's end keeps only the room
   // it covers (CheckoutBottomRoom)
-  const showMobilePlaceOrder = windowSize.width < 576 && !cartState.loading && !!cart && cart?.status !== 2
+  // (the one page keeps its button in view up to where its summary is a column of its own)
+  const showMobilePlaceOrder = windowSize.width < (isSinglePage ? CHECKOUT_COLUMNS_MIN : 576) && !cartState.loading && !!cart && cart?.status !== 2
   const placeOrderBarRef = useRef(null)
   const paymentDisclosureRef = useRef(null)
   const paymentContentRef = useRef(null)
@@ -260,11 +272,23 @@ const CheckoutUI = (props) => {
   const [isSuccess, setIsSuccess] = useState(false)
   const [openModal, setOpenModal] = useState({ login: false, signup: false, isGuest: false })
   const authFocus = useAuthTriggerFocus(!!(openModal.login || openModal.signup))
+  // sign in and sign up go to the access page when the theme uses it, and come back to this very URL (the cart's uuid
+  // and the step are in it); the window stays for the "faster checkout" sign up, which prefills the guest's details
+  const { openAuth } = useAuthEntry()
+  const openLoginAuth = () => {
+    if (openAuth('login')) return
+    authFocus.openedBy('login')
+    setOpenModal({ ...openModal, login: true })
+  }
+  const openSignupAuth = () => {
+    if (openAuth('signup')) return
+    authFocus.openedBy('signup')
+    setOpenModal({ ...openModal, signup: true, isGuest: true })
+  }
   const [cardList, setCardList] = useState([])
   const [paymethodClicked, setPaymethodClicked] = useState(null)
   // the method clicked in the list that is still being set up (a card to pick or add), reported by PaymentOptions
   const [openPaymethod, setOpenPaymethod] = useState(null)
-  const [signupPaymethodId, setSignupPaymethodId] = useState(null)
   const [productLoading, setProductLoading] = useState(false)
   const [isPaymentOpen, setIsPaymentOpen] = useState(!cart?.paymethod_id)
   const [isPaymentReviewOpen, setIsPaymentReviewOpen] = useState(false)
@@ -282,17 +306,24 @@ const CheckoutUI = (props) => {
   // The logo URL that failed to load: keyed by URL so another business's logo gets its own try
   const [failedBusinessLogo, setFailedBusinessLogo] = useState(null)
   // a business without a logo shows the theme's placeholder
-  const businessLogo = businessDetails?.business?.logo || businessLogoPlaceholder(theme)
+  // its logo for the surface it is on (logo_dark when the business has it)
+  const businessLogoOwn = entityLogoOr(theme, businessDetails?.business, businessLogoPlaceholder(theme))
+  const businessLogo = businessLogoOwn.src
   const [isPaymentAttemptCancelled, setIsPaymentAttemptCancelled] = useState(false)
   // the click that reaches the controller shows its own
   // loading/slow/error state, independent of the controller's `placing`
   const [submitting, setSubmitting] = useState(false)
   const [savingGuestDetails, setSavingGuestDetails] = useState(false)
+  // the one page: its button submitted the details form (placeAfterSave: when) and the save went through
+  // (savedToPlace). A request older than PLACE_AFTER_SAVE_MS is stale (a save that came from elsewhere, an Enter in a
+  // field, never places an order)
+  const placeAfterSave = useRef(0)
+  const [savedToPlace, setSavedToPlace] = useState(false)
   // reading the cart by its UUID after a failure that leaves the order unconfirmed
   const [verifyingOrder, setVerifyingOrder] = useState(false)
   const checkoutActionBusy = submitting || savingGuestDetails || placing || verifyingOrder
   const [slowSubmit, setSlowSubmit] = useState(false)
-  // false, 'failed' (the order was not placed), 'unconfirmed' (nobody knows: ) or 'pending' (its payment is)
+  // false, 'failed' (the order was not placed), 'unconfirmed' (nobody knows: implementation notes) or 'pending' (its payment is)
   const [placeOrderError, setPlaceOrderError] = useState(false)
   const placeOrderBusy = useRef(false)
   const outcomeUnknown = useRef(false)
@@ -305,6 +336,12 @@ const CheckoutUI = (props) => {
   // so the step card's own header (collapsed vs. open, the "Edit" button)
   // follows the form's real state without re-deriving it
   const [step1FormOpen, setStep1FormOpen] = useState(false)
+  // what the customer is typing in the open details form (name, last name, phone), reported by UserFormDetailsUI
+  // (onValuesChange): the "They will ask for" card shows it as it is written
+  const [liveCustomer, setLiveCustomer] = useState(null)
+  // the dialog that changes when the order is wanted (the header's moment picker), opened from where the time is read
+  const [momentOpen, setMomentOpen] = useState(false)
+  const [phoneSummaryOpen, setPhoneSummaryOpen] = useState(false)
   // a step already done collapses into one line; "Edit" reopens it by
   // nudging isUserDetailsEdit with a value it has never had before (a plain
   // `true` a second time would not re-trigger the open-on-prop-change effect)
@@ -316,7 +353,7 @@ const CheckoutUI = (props) => {
   const restoreEditFocus = useRef(false)
 
   // "Continue to payment" opened a closed details form: submit it now that
-  // it is on screen, so its missing fields say so ()
+  // it is on screen, so its missing fields say so
   const submitWhenFormOpens = useRef(false)
   useEffect(() => {
     if (!step1FormOpen) {
@@ -371,7 +408,6 @@ const CheckoutUI = (props) => {
   const stripeCardsMethods = ['stripe', 'stripe_connect_v2']
   // the gateways whose card id the controller sends as source_id (handlerClickPlaceOrder)
   const sourceIdMethods = ['stripe', 'stripe_connect', 'stripe_connect_v2', 'stripe_direct']
-  const stripePaymethods = ['stripe', 'stripe_connect', 'stripe_connect_v2', 'stripe_redirect']
   const paymethodsWithoutAutoClose = ['hitpay', 'cash', 'braintree', 'cybersource']
   const businessConfigs = businessDetails?.business?.configs ?? []
   const isTableNumberEnabled = configs?.table_numer_enabled?.value
@@ -382,6 +418,19 @@ const CheckoutUI = (props) => {
   // the map's marker: the theme's primary
   const markerColor = checkoutMapMarkerColor(theme)
   const placeSpotTypes = [3, 4, 5]
+  // a closed store takes the order only for a time the customer chooses, and a time the store's schedule
+  // does not take (the cart's own valid_preorder) is the same ask: the time is then a thing that is missing
+  // closed as the cart says it (valid_schedule, as the Cart reads it: the business' own `open` is not fetched here)
+  const businessClosed = cart?.valid_schedule === false || businessDetails?.business?.open === false
+  // when the order is wanted can be changed here: the store takes preorders and the theme shows the control
+  // (the header's own conditions: preorders on, the control shown, not the staff's customer mode, and the store's
+  // preorder days not -1 or 0)
+  const maxPreorderDays = getMaxPreorderDays(options?.type)
+  const momentCanChange = isPreorderAvailable({ configs, orderType: options?.type }) && orderContextVisible(theme, options?.type).moment && !useKioskApp && !isCustomerMode && cart?.status !== 2 && maxPreorderDays !== -1 && maxPreorderDays !== 0
+  // It is a gap that stops the order only where the customer can fix it (the moment picker is there); otherwise the
+  // page keeps the notice it always had (INVALID_CART_MOMENT). A time the cart says is valid is never missing
+  const timeMustBeChosen = !useKioskApp && (cart?.valid_preorder === false || (businessClosed && !options?.moment && cart?.valid_preorder !== true))
+  const timeIsMissing = timeMustBeChosen && momentCanChange
   const placeSpotsEnabled = placeSpotTypes.includes(options?.type) && !useKioskApp
   const isGiftCardCart = !cart?.business_id
   const checkoutFields = useMemo(() => Array.isArray(checkoutFieldsState?.fields) ? checkoutFieldsState.fields.filter(field => field?.order_type_id === options?.type) : [], [checkoutFieldsState, options])
@@ -402,7 +451,7 @@ const CheckoutUI = (props) => {
     const guestCheckoutEmail = checkoutFields.find((field) => field?.validation_field?.code === 'email')
     if (
       userSelected &&
-      !(userSelected?.guest_cellphone ?? userSelected?.cellphone) &&
+      !guestCellphone(userSelected) &&
       ((guestCheckoutCellPhone?.enabled &&
         guestCheckoutCellPhone?.required_with_guest) ||
         configs?.verification_phone_required?.value === '1')
@@ -411,7 +460,7 @@ const CheckoutUI = (props) => {
     }
     if (
       userSelected &&
-      !(userSelected?.guest_email ?? userSelected?.email) &&
+      !guestEmail(userSelected) &&
       guestCheckoutEmail?.enabled &&
       guestCheckoutEmail?.required_with_guest
     ) {
@@ -470,15 +519,21 @@ const CheckoutUI = (props) => {
   const guestCheckoutZipcode = useMemo(() => checkoutFields?.find(field => field.order_type_id === options?.type && field?.validation_field?.code === 'zipcode'), [JSON.stringify(checkoutFields), options])
 
   // const [hasBusinessPlaces, setHasBusinessPlaces] = useState(null)
-  const allowDriverTipPickup = configs?.driver_tip_allowed_at_pickup?.value === '1' && pickupTypes.includes(options?.type)
-  const validateCommentsCartField = (guestCheckoutComment?.enabled && (user?.guest_id ? guestCheckoutComment?.required_with_guest : guestCheckoutComment?.required)) && (cart?.comment === null || cart?.comment?.trim().length === 0)
-  const validateDriverTipField = (deliveryTypes.includes(options.type) || allowDriverTipPickup) && (guestCheckoutDriveTip?.enabled && (user?.guest_id ? guestCheckoutDriveTip?.required_with_guest : guestCheckoutDriveTip?.required)) && (Number(cart?.driver_tip) <= 0)
-  const validateCouponField = (guestCheckoutCoupon?.enabled && (user?.guest_id ? guestCheckoutCoupon?.required_with_guest : guestCheckoutCoupon?.required)) && !cart?.offers?.some(offer => offer?.type === 2)
-  const validateZipcodeCard = (guestCheckoutZipcode?.enabled && (user?.guest_id ? guestCheckoutZipcode?.required_with_guest : guestCheckoutZipcode?.required)) && stripeCardsMethods.includes(paymethodSelected?.gateway) && paymethodSelected?.data?.card && !paymethodSelected?.data?.card?.zipcode
+  const driverTipsApply = driverTipAppliesToOrderType(options?.type, configs)
+  const validateCommentsCartField = isCheckoutFieldRequired(guestCheckoutComment, !!user?.guest_id) && (cart?.comment === null || cart?.comment?.trim().length === 0)
+  const validateDriverTipField = driverTipsApply && isCheckoutFieldRequired(guestCheckoutDriveTip, !!user?.guest_id) && (Number(cart?.driver_tip) <= 0)
+  const validateCouponField = isCheckoutFieldRequired(guestCheckoutCoupon, !!user?.guest_id) && !cart?.offers?.some(offer => offer?.type === 2)
+  const validateZipcodeCard = isCheckoutFieldRequired(guestCheckoutZipcode, !!user?.guest_id) && stripeCardsMethods.includes(paymethodSelected?.gateway) && paymethodSelected?.data?.card && !paymethodSelected?.data?.card?.zipcode
   const businessConfig = businessDetails?.business?.configs?.find(config => config?.key === 'reservation_setting')
   const reservationSetting = businessConfig ? JSON.parse(businessConfig?.value || '{}') : JSON.parse(configs?.reservation_setting?.value || '{}')
 
   const isFreeOrder = Number(cart?.balance) === 0
+  // What is charged is the balance (the controller sends `amount: cart.balance ?? cart.total`): the total less what a
+  // wallet or a coupon already covers. The amounts on the buttons and the folded summary are that
+  const payableNumber = Number(cart?.balance ?? cart?.total)
+  const payable = Number.isFinite(payableNumber) ? Math.max(0, payableNumber) : null
+  const payableLabel = payable === null ? '' : parsePrice(payable)
+  const payableDiffersFromTotal = payable !== null && Number.isFinite(Number(cart?.total)) && payable !== Number(cart?.total)
   const isInlineGuestCheckout = !!user?.guest_id && guestCheckoutAllowed
   const guestDetailsPending = isInlineGuestCheckout && !isFreeOrder && (isCustomerFormDirty || savingGuestDetails)
 
@@ -498,7 +553,7 @@ const CheckoutUI = (props) => {
       : !(paymethodSelected?.data?.card_token && cardList?.cards?.some(card => card?.id === paymethodSelected?.data?.id && card?.card_token === paymethodSelected?.data?.card_token))
   )
 
-  // (B): only what the customer cannot fix from this page keeps
+  // implementation notes (B): only what the customer cannot fix from this page keeps
   // the button disabled. Missing details, payment or a required extra are
   // "fixable" — the CTA stays live and lists them (missingItems below)
   // instead of greying out. Round 2: `placing`/`submitting` are no longer
@@ -515,7 +570,7 @@ const CheckoutUI = (props) => {
   // round 2: a guest with nothing saved yet (no name, no email, no phone)
   // gets the form open on entry even when nothing is required, so it is
   // visible with no intermediate step
-  const guestHasNoSavedDetails = !user?.name && !(user?.guest_email ?? user?.email) && !(user?.guest_cellphone ?? user?.cellphone)
+  const guestHasNoSavedDetails = !user?.name && !guestEmail(user) && !guestCellphone(user)
 
   // Step 1 "Your details" is done once the required fields are filled and,
   // for a school cart, a student is assigned (kiosk: the name is set); step
@@ -536,7 +591,8 @@ const CheckoutUI = (props) => {
   // its click scrolls to and focuses.
   const missingItems = useMemo(() => {
     const items = []
-    const add = (key, label, selector) => items.push({ key, label, selector })
+    const add = (key, label, selector) => items.push({ key, label, selector, block: missingBlock(key) })
+    if (timeIsMissing) add('time', t('CHECKOUT_MISSING_TIME', 'a time'), '[data-doc-section="checkout-time"]')
     // The CTA submits edits before the order can be confirmed.
     if (!useKioskApp && !customerDetailsComplete && !isCustomerFormDirty) add('customer_details', t('MISSING_YOUR_DETAILS', 'your details'), customerSectionSelector)
     if (isSchoolCart && schoolNeedsStudent) add('student', t('MISSING_STUDENT', 'a student'), customerSectionSelector)
@@ -555,7 +611,7 @@ const CheckoutUI = (props) => {
     }
     return items
   }, [
-    useKioskApp, customerDetailsComplete, isCustomerFormDirty, isSchoolCart, schoolNeedsStudent, paymentMethodMissing, cardPending, cardList, cart?.balance,
+    useKioskApp, timeIsMissing, customerDetailsComplete, isCustomerFormDirty, isSchoolCart, schoolNeedsStudent, paymentMethodMissing, cardPending, cardList, cart?.balance,
     errorCash, validateCardRequired, validateRequiredCardSelection, validateZipcodeCard, validateCommentsCartField,
     validateDriverTipField, validateCouponField, isTableNumberEnabled, isGiftCardCart, options?.type,
     cartState?.cart?.spot_number, cart?.spot_number, placeSpotNumber, t
@@ -569,7 +625,7 @@ const CheckoutUI = (props) => {
   // details (userErrors) stand between the click and the confirmation.
   const hardBlocked = isDisablePlaceOrderButton && !(submitting || savingGuestDetails)
   const headerStep1Done = step1Done && checkoutFieldsReady
-  // the cart is being read, or its payment is still pending (): the order is not ready to place, it is being confirmed
+  // the cart is being read, or its payment is still pending : the order is not ready to place, it is being confirmed
   const reconcilingPayment = verifyingOrder || placeOrderError === 'pending'
   const readyToPlace = headerStep1Done && step2Done && !hardBlocked && !missingItems.length && !userErrors.length && !reconcilingPayment
   const stepsDone = (headerStep1Done ? 1 : 0) + (readyToPlace ? 1 : 0)
@@ -600,7 +656,7 @@ const CheckoutUI = (props) => {
 
   const deliveryOptions = instructionsOptions?.result && Array.isArray(instructionsOptions?.result) && instructionsOptions?.result?.filter(option => option?.enabled)?.map(option => {
     return {
-      value: option?.id, content: t(option?.name.toUpperCase().replace(/\s/g, '_'), option?.name), showOnSelected: t(option?.name.toUpperCase().replace(/\s/g, '_'), option?.name)
+      value: option?.id, content: labelFromApi(t, option?.name), showOnSelected: labelFromApi(t, option?.name)
     }
   })
 
@@ -631,10 +687,11 @@ const CheckoutUI = (props) => {
     if (options?.type === 9) return t('CHECKOUT_RESERVATION_AT', 'Reservation at :business:')
     return t('CHECKOUT_PICKUP_AT', 'Pickup at :business:')
   }
-  const contextTitle = `${contextTitleTemplate().replace(':business:', businessDetails?.business?.name ?? '')} · ${momentLabel}`
+  // the moment is read once, in the time row of the card (with its Change), not in its title
+  const contextTitle = contextTitleTemplate().replace(':business:', businessDetails?.business?.name ?? '')
   // The tip is required for this order type: its section shows whatever the theme says
-  const driverTipRequired = (deliveryTypes.includes(options?.type) || allowDriverTipPickup) && !!(guestCheckoutDriveTip?.enabled && (user?.guest_id ? guestCheckoutDriveTip?.required_with_guest : guestCheckoutDriveTip?.required))
-  const driverTipsField = !cartState.loading && cart && cart?.business_id && (deliveryTypes.includes(options.type) || allowDriverTipPickup) && cart?.status !== 2 && (guestCheckoutDriveTip?.enabled) && driverTipsOptions.length > 0 && !useKioskApp
+  const driverTipRequired = driverTipsApply && isCheckoutFieldRequired(guestCheckoutDriveTip, !!user?.guest_id)
+  const driverTipsField = !cartState.loading && cart && cart?.business_id && driverTipsApply && cart?.status !== 2 && (guestCheckoutDriveTip?.enabled) && driverTipsOptions.length > 0 && !useKioskApp
 
   const creditPointPlan = loyaltyPlansState?.result?.find(loyal => loyal.type === 'credit_point')
   const creditPointPlanOnBusiness = creditPointPlan?.businesses?.find(b => b.business_id === cart?.business_id && b.accumulates)
@@ -708,12 +765,43 @@ const CheckoutUI = (props) => {
   const markPlaceSent = () => { outcomeUnknown.current = true }
   const reconcileSquareOrder = async () => outcomeUnknown.current ? settleUnknownOutcome() : 'safe'
 
+  // what the main button asks before it places, asked by a payment dialog that places the cart
+  // itself (Square) before it tokenizes or sends anything. Null when the order may go on; else the notice the
+  // dialog shows (the guest notice and "Still needed: …", as under the main button). The payment gaps are left out.
+  const checkBeforePlace = () => {
+    if (checkoutFieldsPending || checkoutFieldsFailed) return { message: checkoutStepLabel }
+    if (!canPlaceOrder() || (!user && !canUseGuestCheckout())) {
+      return { message: t('GUEST_CHECKOUT_DISABLED', 'Guest checkout is not available for this order type.') }
+    }
+    if (isDisablePlaceOrderButton) {
+      return { message: t('CHECKOUT_CANNOT_PLACE_ORDER', "This order can't be placed right now. Review the notices on this page.") }
+    }
+    const gaps = missingItems.filter((item) => !PAYMENT_ITEM_KEYS.includes(item.key)).map((item) => item.label)
+    // the details form still open or unsaved, or a data error of the details: the main button does not place either
+    if (!useKioskApp && !step1Done && !missingItems.some((item) => item.key === 'customer_details')) {
+      gaps.unshift(t('MISSING_YOUR_DETAILS', 'your details'))
+    }
+    if (!gaps.length && userErrors.length) gaps.push(t('MISSING_YOUR_DETAILS', 'your details'))
+    if (!gaps.length) return null
+    const list = gaps.length > 1
+      ? `${gaps.slice(0, -1).join(', ')} ${t('AND', 'and')} ${gaps[gaps.length - 1]}`
+      : gaps[0]
+    return { message: `${t('CHECKOUT_STILL_NEEDED', 'Still needed:')} ${list}` }
+  }
+
+  // Where a gap is: its block; the time, with no block on the page (the theme hides where the order goes), is asked in
+  // the dialog that changes it
+  const focusMissing = (item) => {
+    if (item.key === 'time' && !document.querySelector(item.selector)) setMomentOpen(true)
+    else focusAndScrollTo(item.selector)
+  }
+
   const placeOrder = async (body) => {
     if (!checkoutFieldsReady || !handlerClickPlaceOrder || submitting || placeOrderBusy.current) return
     const blockingGap = missingItems.find((item) => !CUSTOMER_DETAIL_ITEM_KEYS.includes(item.key))
     if (blockingGap) {
       setPlaceOrderError(false)
-      focusAndScrollTo(blockingGap.selector)
+      focusMissing(blockingGap)
       return
     }
     setPlaceOrderError(false)
@@ -747,13 +835,14 @@ const CheckoutUI = (props) => {
   const handlePlaceOrder = () => {
     if (!checkoutFieldsReady || !canPlaceOrder()) return
     if (placing || submitting) return
-    if (schoolNeedsStudent) return
-    if (!user && !canUseGuestCheckout()) {
-      setOpenModal({ ...openModal, signup: true, isGuest: false })
+    if (schoolNeedsStudent) {
+      // the student is chosen in the details section: take the customer there
+      focusAndScrollTo(customerSectionSelector)
       return
     }
-    if (stripePaymethods.includes(paymethodSelected?.gateway) && user?.guest_id) {
-      handleOpenGuestSignup(paymethodSelected.id)
+    if (!user && !canUseGuestCheckout()) {
+      if (openAuth('signup')) return
+      setOpenModal({ ...openModal, signup: true, isGuest: false })
       return
     }
 
@@ -782,7 +871,7 @@ const CheckoutUI = (props) => {
   // Submits the guest form already on screen (true), or reports there was
   // none to submit (false) so the caller can fall back to scrolling to it.
   // `orOpenForm`: else the open details form of a signed-in customer (it has
-  // its own Continue), so its fields paint what is missing too ().
+  // its own Continue), so its fields paint what is missing too .
   const submitGuestForm = (orOpenForm = false) => {
     const guestForm = document.querySelector('[data-checkout-guest-form]') ||
       (orOpenForm ? document.querySelector('[data-doc-section="checkout-customer-details"] [data-doc-control="profile-form"]') : null)
@@ -796,6 +885,12 @@ const CheckoutUI = (props) => {
   // becoming clean on cancel or unmount is never a successful save.
   const handleGuestFormSaved = (success) => {
     setSavingGuestDetails(false)
+    // the one page's button saved the details to place the order: a save that went through goes on to place it
+    // (the effect below), one that failed stops there with its errors on screen
+    if (Date.now() - placeAfterSave.current < PLACE_AFTER_SAVE_MS) {
+      if (success) setSavedToPlace(true)
+      else placeAfterSave.current = 0
+    }
     // Keep the list open for review even if automatic selection has a cart
     // update still in flight. The next explicit payment interaction can fold it.
     if (success && isInlineGuestCheckout && !isFreeOrder) setIsPaymentReviewOpen(true)
@@ -809,10 +904,15 @@ const CheckoutUI = (props) => {
     }
     if (isDisablePlaceOrderButton) return
     setPlaceOrderError(false)
-    if (paymentBodyHidden) {
+    placeAfterSave.current = 0
+    setSavedToPlace(false)
+    if (paymentBodyHidden || (isSinglePage && customerSectionPainted && !customerDetailsComplete)) {
       // Submit the details, so their own validation runs. Finishing this
-      // step opens payment without placing the order.
-      if (submitGuestForm(!customerDetailsComplete)) return
+      // step opens payment without placing the order (the one page goes on to place it, below).
+      if (submitGuestForm(!customerDetailsComplete)) {
+        if (isSinglePage) placeAfterSave.current = Date.now()
+        return
+      }
       // A signed-in form that is still closed submits when it opens.
       if (step1Editable && !customerDetailsComplete) {
         submitWhenFormOpens.current = !step1FormOpen && !user?.guest_id
@@ -822,18 +922,27 @@ const CheckoutUI = (props) => {
       return
     }
     if (isCustomerFormDirty) {
-      if (!submitGuestForm(true)) focusAndScrollTo(customerSectionSelector)
+      if (submitGuestForm(true)) {
+        if (isSinglePage) placeAfterSave.current = Date.now()
+      } else focusAndScrollTo(customerSectionSelector)
       return
     }
     handlePlaceOrder()
   }
 
-  const handleOpenGuestSignup = (paymethodId) => {
-    setOpenModal({ ...openModal, signup: true, isGuest: canUseGuestCheckout(), paymethodId })
-  }
+  // The one page: the details were saved for the click on its button, so the order goes now, through the same
+  // guards as any click (handlePlaceOrder: guest rules, required fields, placeOrder's busy and missing-items gates)
+  useEffect(() => {
+    if (!savedToPlace || !step1Done) return
+    setSavedToPlace(false)
+    const fresh = Date.now() - placeAfterSave.current < PLACE_AFTER_SAVE_MS
+    placeAfterSave.current = 0
+    // the click was let through when it was made; the cart may have stopped taking an order since (the same gate)
+    if (fresh && !isDisablePlaceOrderButton) handlePlaceOrder()
+  }, [savedToPlace, step1Done])
 
   const closeSignup = () => {
-    setOpenModal(current => ({ ...current, signup: false, isGuest: false, paymethodId: null, source: null }))
+    setOpenModal(current => ({ ...current, signup: false, isGuest: false, source: null }))
   }
 
   // "Sign up for faster checkout" (step 1, guest allowed): guest_token sent
@@ -889,11 +998,6 @@ const CheckoutUI = (props) => {
       user,
       token: user?.session?.access_token
     })
-    if (openModal.paymethodId) {
-      handlePaymethodChange(null)
-      setSignupPaymethodId(openModal.paymethodId)
-      handlePaymentListOpenChange(true)
-    }
     closeSignup()
   }
 
@@ -938,7 +1042,7 @@ const CheckoutUI = (props) => {
     // "Your order wasn't placed" + "Try again" already cover them, and the
     // "Customer Details" alert is for data errors (handlePlaceOrder's own)
     if (!errors || confirmationAttempted.current) return
-    // round 2: a network-level failure can hand the controller an
+    // implementation notes round 2: a network-level failure can hand the controller an
     // array with a blank message; an empty bullet taught nothing, and the
     // inline error + "Try again" already cover it — only a real message
     // opens this Alert, same as any other content it has always shown
@@ -1078,12 +1182,12 @@ const CheckoutUI = (props) => {
                     {/* isGuest: true so, once signed up, the controller can send the
                         cart's guest_token; this gate only signs the customer in */}
                     <AuthButtonSlot>
-                      <Button color='primary' size='md' fullWidth data-checkout-auth='signup' onClick={() => { authFocus.openedBy('signup'); setOpenModal({ ...openModal, signup: true, isGuest: true }) }}>
+                      <Button color='primary' size='md' fullWidth data-checkout-auth='signup' onClick={openSignupAuth}>
                         {t('SIGN_UP', 'Sign up')}
                       </Button>
                     </AuthButtonSlot>
                     <AuthButtonSlot>
-                      <Button color='primary' appearance='outline' size='md' fullWidth data-checkout-auth='login' onClick={() => { authFocus.openedBy('login'); setOpenModal({ ...openModal, login: true }) }}>
+                      <Button color='primary' appearance='outline' size='md' fullWidth data-checkout-auth='login' onClick={openLoginAuth}>
                         {t('LOGIN', 'Login')}
                       </Button>
                     </AuthButtonSlot>
@@ -1108,9 +1212,10 @@ const CheckoutUI = (props) => {
                         isCheckoutSection
                         isCheckoutGuestForm={isInlineGuestCheckout}
                         onDirtyChange={setIsCustomerFormDirty}
+                        onValuesChange={setLiveCustomer}
                         onSaveStart={isInlineGuestCheckout && !isFreeOrder ? () => setSavingGuestDetails(true) : undefined}
                         onSaved={handleGuestFormSaved}
-                        onRequestLogin={() => { authFocus.openedBy('login'); setOpenModal({ ...openModal, login: true }) }}
+                        onRequestLogin={openLoginAuth}
                         handleSuccessUpdate={() => handleGuestFormSaved(true)}
                         setIsOpenUserData={setStep1FormOpen}
                         // the step card itself carries the numbered circle,
@@ -1128,7 +1233,7 @@ const CheckoutUI = (props) => {
                                 <GuestCheckoutLinks>
                                   <span>
                                     {t('ORDERED_HERE_BEFORE', 'Ordered here before?')}{' '}
-                                    <CheckoutGuestButton data-checkout-auth='login' onClick={() => { authFocus.openedBy('login'); setOpenModal({ ...openModal, login: true }) }}>
+                                    <CheckoutGuestButton data-checkout-auth='login' onClick={openLoginAuth}>
                                       {t('LOG_IN_FOR_FASTER_CHECKOUT', 'Log in for faster checkout')}
                                     </CheckoutGuestButton>
                                   </span>
@@ -1233,7 +1338,7 @@ const CheckoutUI = (props) => {
         ))
   }
 
-  // (B): whether the customer section actually paints anything
+  // implementation notes (B): whether the customer section actually paints anything
   // this render (same gating as sectionVisible below: the theme can hide
   // it; a school cart or kiosk force it anyway). The progress indicator has
   // nothing to point at when it does not.
@@ -1282,8 +1387,9 @@ const CheckoutUI = (props) => {
                     : (
                       <img
                         src={businessLogo}
+                        data-logo-plate={businessLogoOwn.plate || undefined}
                         /* the business's logo is named by the business; the dummy says nothing (the name is beside it) */
-                        alt={businessDetails?.business?.logo ? businessDetails?.business?.name : ''}
+                        alt={businessDetails?.business?.logo || businessDetails?.business?.logo_dark ? businessDetails?.business?.name : ''}
                         onError={() => setFailedBusinessLogo(businessLogo)}
                       />
                       )}
@@ -1320,7 +1426,7 @@ const CheckoutUI = (props) => {
 
   // step 2's body waits for step 1 only while step 1 is on screen: with no
   // step 1 card (the theme hides "customer"), payment is always open
-  const paymentBodyHidden = customerSectionPainted && !step1Done
+  const paymentBodyHidden = !isSinglePage && customerSectionPainted && !step1Done
   useEffect(() => {
     if (paymentBodyHidden || !isPaymentReviewOpen) return
     const disclosure = paymentDisclosureRef.current
@@ -1350,18 +1456,38 @@ const CheckoutUI = (props) => {
 
   // "Cash preselected" / "Cash · already chosen" / the method's own name —
   // step 2's collapsed header (step 1 not done yet)
-  const paymentMethodLabel = cartPaymethod?.gateway ? t(cartPaymethod.gateway.toUpperCase(), cartPaymethod?.name) : null
+  const paymentMethodLabel = cartPaymethod?.gateway ? labelFromApi(t, cartPaymethod?.name, cartPaymethod.gateway) : null
+  // the folded header says what is chosen, never "Already chosen"; what the step waits for is its own
+  // note (paymentLockedNote)
   const paymentSummaryText = isFreeOrder
     ? t('NO_PAYMENT_METHOD_NEEDED', 'No payment needed for this order.')
-    : (cart?.paymethod_id || paymethodSelected?.id)
-        ? (paymentMethodLabel || t('CHECKOUT_PAYMENT_METHOD_SELECTED', 'Already chosen'))
-        : t('CHECKOUT_PAYMENT_PENDING', 'Choose a payment method')
+    : ((cart?.paymethod_id || paymethodSelected?.id) && paymentMethodLabel) || ''
+  // what step 1 still lacks, by name ("your details, a time"), for the locked payment step
+  const lockedMissing = missingItems.filter((item) => item.block !== 'payment').map((item) => item.label)
+  // the method chosen, named for a review: a card by its brand and last digits ("Visa ·•••• 4242"), else the method's own
+  // name; none when nothing is chosen or the order is free
+  const chosenCard = cart?.paymethod_data?.card ?? paymethodSelected?.data?.card
+  const chosenCardBrand = chosenCard?.brand ? t(String(chosenCard.brand).toUpperCase(), capitalize(String(chosenCard.brand))) : ''
+  const paymentInfo = {
+    chosen: !isFreeOrder && !!(cart?.paymethod_id || paymethodSelected?.id),
+    gateway: paymethodSelected?.gateway ?? cartPaymethod?.gateway ?? null,
+    label: isFreeOrder || !(cart?.paymethod_id || paymethodSelected?.id)
+      ? null
+      : chosenCard?.last4
+        ? [chosenCardBrand || t('PAYMENT_CARD', 'Payment card'), `•••• ${chosenCard.last4}`].join(' · ')
+        : (paymentMethodLabel || paymethodSelected?.name || null)
+  }
+  const paymentLockedNote = paymentBodyHidden && !isFreeOrder && (
+    <PaymentLockedNote data-doc-section='checkout-payment-locked'>
+      <p>{t('CHECKOUT_PAYMENT_OPENS_AFTER_DETAILS', 'Opens when you complete your details.')}</p>
+      {checkoutFieldsReady && lockedMissing.length > 0 && (
+        <p className='still-needed'>{t('CHECKOUT_STILL_NEEDED', 'Still needed:')} {lockedMissing.join(', ')}</p>
+      )}
+    </PaymentLockedNote>
+  )
 
-  // the progress row's right side ("Pickup · ASAP", "Delivery · <date
-  // time>"…), same keys as OrderContextUI's own order type labels
   const orderTypeLabelKey = ORDER_TYPE_LABELS[options?.type]
   const orderTypeLabel = orderTypeLabelKey ? t(orderTypeLabelKey[0], orderTypeLabelKey[1]) : null
-  const orderContextLabel = [orderTypeLabel, momentLabel].filter(Boolean).join(' · ')
 
   // the chosen non-Stripe card (and its delete) and a failed payment (cart
   // status 4): in the methods' header, or under step 2's folded header while
@@ -1423,24 +1549,30 @@ const CheckoutUI = (props) => {
     // PaymentOptions' own preselect/cash/card logic keeps running.
     // round 5: the methods' header row and body take the step card's own
     // padding (PaymentStepCard); the wallet goes in the step, under them
-    payment_methods: () => !cartState.loading && cart && (
-      <PaymentStepCard as='section' aria-label={t('CHECKOUT_PAYMENT', 'Payment')} $current={!paymentBodyHidden && !step2Done} data-doc-section='checkout-step-payment'>
+    // `plain`: the one page's block, with no card and no step number (its own heading is the disclosure's)
+    // `bare`: besides, without the accordion's heading row (Payment, Required, Change): the methods, always open, under
+    // the heading of the screen that holds them
+    payment_methods: ({ plain = false, bare = false } = {}) => !cartState.loading && cart && (
+      <PaymentStepCard as='section' aria-label={t('CHECKOUT_PAYMENT', 'Payment')} $current={!plain && !paymentBodyHidden && !step2Done} $plain={plain} data-doc-section='checkout-step-payment'>
         {paymentBodyHidden && (
           <StepCardHeaderRow $pending>
             <StepNumberCircle $state='pending' aria-hidden='true'>2</StepNumberCircle>
             <h2>{t('CHECKOUT_PAYMENT', 'Payment')}</h2>
-            <StepCollapsedSummary title={paymentSummaryText}>{paymentSummaryText}</StepCollapsedSummary>
+            {paymentSummaryText && <StepCollapsedSummary title={paymentSummaryText}>{paymentSummaryText}</StepCollapsedSummary>}
           </StepCardHeaderRow>
         )}
+        {paymentLockedNote}
         {paymentBodyHidden && paymentNotices && <StepCardBody>{paymentNotices}</StepCardBody>}
         <div hidden={paymentBodyHidden}>
           {isFreeOrder
             ? (
           <NoPaymentNeededMsg className='paymentsContainer'>
             <StepCardHeaderRow>
-              <StepNumberCircle $state='done' aria-hidden='true'>
-                <BaseIcon name='check' />
-              </StepNumberCircle>
+              {!plain && (
+                <StepNumberCircle $state='done' aria-hidden='true'>
+                  <BaseIcon name='check' />
+                </StepNumberCircle>
+              )}
               <h2>{t('CHECKOUT_PAYMENT', 'Payment')}</h2>
             </StepCardHeaderRow>
             <StepCardBody>
@@ -1457,6 +1589,7 @@ const CheckoutUI = (props) => {
             <SummaryAccordionHeader active={isPaymentListOpen} isPayment>
               {/* the heading holds the button that opens / closes the methods;
                   "Change" (a method chosen) is a button beside it, never inside */}
+              {!bare && (
               <div className='header-row'>
                 <h2 className='accordion-heading'>
                   <PaymentDisclosureButton
@@ -1467,9 +1600,11 @@ const CheckoutUI = (props) => {
                     onClick={togglePaymentList}
                   >
                     <span className='title'>
-                      <StepNumberCircle $state={step2Done ? 'done' : 'current'} aria-hidden='true'>
-                        {step2Done ? <BaseIcon name='check' /> : '2'}
-                      </StepNumberCircle>
+                      {!plain && (
+                        <StepNumberCircle $state={step2Done ? 'done' : 'current'} aria-hidden='true'>
+                          {step2Done ? <BaseIcon name='check' /> : '2'}
+                        </StepNumberCircle>
+                      )}
                       {t('CHECKOUT_PAYMENT', 'Payment')}
                     </span>
                     {!(cart?.paymethod_id || paymethodSelected?.id) && (
@@ -1485,7 +1620,8 @@ const CheckoutUI = (props) => {
                 {(cart?.paymethod_id || paymethodSelected?.id) && (
                   <Button
                     type='button'
-                    {...paymentChangeOptions}
+                    // the one page changes a method as it changes the time: a small link, not the step's button
+                    {...(plain ? { appearance: 'link', size: 'sm', className: 'payment-change' } : paymentChangeOptions)}
                     aria-expanded={isPaymentListOpen}
                     aria-controls='checkout-payment-content'
                     onClick={togglePaymentList}
@@ -1494,6 +1630,7 @@ const CheckoutUI = (props) => {
                   </Button>
                 )}
               </div>
+              )}
               <div className='content'>
                 {/* the chosen method is the option the list folds to (below),
                     its name is not repeated here; a Stripe card is shown
@@ -1524,20 +1661,18 @@ const CheckoutUI = (props) => {
                   onPlaceOrderClick={(...args) => checkoutFieldsReady && canPlaceOrder() && onPlaceOrderClick?.(...args)}
                   reconcileOrder={reconcileSquareOrder}
                   onPlaceSent={markPlaceSent}
+                  checkBeforePlace={checkBeforePlace}
                   setCardList={setCardList}
                   onOpenMethodChange={setOpenPaymethod}
                   requiredFields={requiredFields}
                   openUserModal={setIsOpen}
                   paymethodClicked={paymethodClicked}
                   setPaymethodClicked={setPaymethodClicked}
-                  handleOpenGuestSignup={handleOpenGuestSignup}
-                  signupPaymethodId={signupPaymethodId}
-                  onSignupPaymethodResumed={() => setSignupPaymethodId(null)}
                   validateDriverTipField={validateDriverTipField}
                   returnUrl={returnUrl}
                   createBusinessUserPaymethod={createBusinessUserPaymethod}
                   setOpenModal={setOpenModal}
-                  listOpen={isPaymentListOpen}
+                  listOpen={bare || isPaymentListOpen}
                   onListOpenChange={handlePaymentListOpenChange}
                 />
               </PaymentMethodContainer>
@@ -1618,6 +1753,10 @@ const CheckoutUI = (props) => {
           setProductLoading={setProductLoading}
           forceHideCheckoutButton
           hideProductList
+          handleApplyReferralCode={handleApplyReferralCode}
+          useReferralDiscount={useReferralDiscount}
+          updatingReferralDiscount={updatingReferralDiscount}
+          onUseReferralDiscountChange={handleUseReferralDiscountChange}
         />
       </CartContainer>
     ),
@@ -1672,24 +1811,32 @@ const CheckoutUI = (props) => {
     if (placeOrderError) return t('CHECKOUT_TRY_AGAIN', 'Try again')
     if (submitting) return t('CHECKOUT_PLACING_YOUR_ORDER', 'Placing your order...')
     if (placing) return t('PLACING_ORDER', 'Placing order')
-    if (paymentBodyHidden || savingGuestDetails) return t('CONTINUE_TO_PAYMENT', 'Continue to payment')
-    if (cart?.paymethod_id && cart?.paymethod_data?.card) {
-      return t('PAY_WITH', 'Pay with') + ' ' + t(`${cart?.paymethod_data?.card?.brand?.toUpperCase() || 'PAYMENT_CARD'}`, capitalize(cart?.paymethod_data?.card?.brand || '') || 'Payment card') + ' ' + cart?.paymethod_data?.card?.last4
+    if (paymentBodyHidden) return labelWithAmount(t('CONTINUE_TO_PAYMENT', 'Continue to payment'), payableLabel)
+    if (savingGuestDetails) {
+      // the one page says it is placing only when the click on its button asked for it; a save from elsewhere (an Enter
+      // in a field) is a save
+      if (isSinglePage && Date.now() - placeAfterSave.current < PLACE_AFTER_SAVE_MS) return t('CHECKOUT_PLACING_YOUR_ORDER', 'Placing your order...')
+      if (!isSinglePage) return labelWithAmount(t('CONTINUE_TO_PAYMENT', 'Continue to payment'), payableLabel)
+    }
+    if (!isFreeOrder && cart?.paymethod_id && cart?.paymethod_data?.card) {
+      // the card it pays with, and the amount like every other final label
+      return labelWithAmount(t('PAY_WITH', 'Pay with') + ' ' + t(`${cart?.paymethod_data?.card?.brand?.toUpperCase() || 'PAYMENT_CARD'}`, capitalize(cart?.paymethod_data?.card?.brand || '') || 'Payment card') + ' ' + cart?.paymethod_data?.card?.last4, payableLabel)
     }
     // round 4: the total on the CTA itself ("Place order · £X"); every
-    // other label above (min/max, error, loading, "Pay with…") stays as is
-    return `${t('PLACE_ORDER', 'Place Order')} · ${parsePrice(cart?.total)}`
+    // other label above (min/max, error, loading) stays as is
+    // a free order has no amount to show
+    return labelWithAmount(t('PLACE_ORDER', 'Place Order'), isFreeOrder ? '' : payableLabel)
   }
 
   // "Sign up for faster checkout" prefills the guest's own
-  // session data; every other signup entry (the blocked gate, the stripe
-  // gate, handleOpenGuestSignup) keeps the form empty, as today
+  // session data; every other signup entry (the blocked gate) keeps the form
+  // empty, as today
   const fasterCheckoutSignupProps = openModal.source === 'faster_checkout'
     ? {
-        externalPhoneNumber: user?.country_phone_code && (user?.guest_cellphone ?? user?.cellphone)
-          ? `+${user.country_phone_code}${user?.guest_cellphone ?? user?.cellphone}`
+        externalPhoneNumber: user?.country_phone_code && guestCellphone(user)
+          ? `+${user.country_phone_code}${guestCellphone(user)}`
           : undefined,
-        initialValues: { name: user?.name, lastname: user?.lastname, email: user?.guest_email ?? user?.email }
+        initialValues: { name: user?.name, lastname: user?.lastname, email: guestEmail(user) }
       }
     : {}
 
@@ -1697,6 +1844,10 @@ const CheckoutUI = (props) => {
   const paymentWarning = cardPending
     ? t('WARNING_SELECT_CARD', 'Please, select or add a card to place order.')
     : t('WARNING_NOT_PAYMENT_SELECTED', 'Please, select a payment method to place order.')
+
+  // What a "Still needed" button does. No step 1 card (the theme hides "customer"): "your details" opens the
+  // UserDetails modal handlePlaceOrder uses
+  const goToMissing = (item) => (item.key === 'customer_details' && !customerSectionPainted ? setIsOpen(true) : focusMissing(item))
 
   // "Still needed: your details, a payment method and a tip", under the
   // button, each gap a button that scrolls/focuses its target
@@ -1706,9 +1857,7 @@ const CheckoutUI = (props) => {
       {missingItems.map((item, index) => (
         <React.Fragment key={item.key}>
           {index > 0 && (index === missingItems.length - 1 ? ` ${t('AND', 'and')} ` : ', ')}
-          {/* no step 1 card (the theme hides "customer"): "your details"
-              opens the UserDetails modal handlePlaceOrder uses */}
-          <Button appearance='link' size='sm' onClick={() => (item.key === 'customer_details' && !customerSectionPainted ? setIsOpen(true) : focusAndScrollTo(item.selector))}>{item.label}</Button>
+          <Button appearance='link' size='sm' className='missing-link' onClick={() => goToMissing(item)}>{item.label}</Button>
         </React.Fragment>
       ))}
     </MissingItemsHint>
@@ -1735,158 +1884,139 @@ const CheckoutUI = (props) => {
     </SlowNotice>
   )
 
-  return (
-    <Container data-doc-section='checkout'>
-      {/* the order context docked under the header, full width */}
-      {dockOrderContext && (
-        <DockedOrderContextRow>
-          <OrderContextUI isDocked />
-        </DockedOrderContextRow>
-      )}
-      <WrapperLeftContainer>
-        <WrapperLeftContent data-doc-section='checkout-details'>
-          {!dockOrderContext && (
-            <HeaderContent>
-              {windowSize?.width < 576 && (
-                <OrderContextUIWrapper>
-                  <OrderContextUI isCheckOut />
-                </OrderContextUIWrapper>
-              )}
-            </HeaderContent>
-          )}
-          <PendingCartNotice
-            isCartPending={!cartState.loading && cart?.status === 2}
-            placing={placing}
-            paymethodName={cartPaymethod?.gateway && t(cartPaymethod.gateway.toUpperCase(), cartPaymethod?.name)}
-            isPendingCartReleasable={isPendingCartReleasable}
-            releasingPendingCart={releasingPendingCart}
-            handleReleasePendingCart={handleReleasePendingCart}
-            handleOrderRedirect={handleOrderRedirect}
-            onReleased={() => setIsPaymentAttemptCancelled(true)}
-          />
-          <h1 className='checkout-title'>{t('CHECKOUT', 'Checkout')}</h1>
-          {/* round 4 (proposal B): the step text, "Pickup"/
-              "Delivery" muted beside it, and two discrete segments (never a
-              continuously filling bar, never a success green — see
-              CheckoutProgress/ProgressSegment in styles.js) */}
-          {showCheckoutProgress && (
-            <CheckoutProgress
-              data-doc-section='checkout-progress'
-              role='progressbar'
-              aria-valuenow={stepsDone}
-              aria-valuemin={0}
-              aria-valuemax={2}
-              aria-label={checkoutStepLabel}
-            >
-              <div className='checkout-progress-labels'>
-                <p>{checkoutStepLabel}</p>
-                <span className='checkout-progress-context'>{orderContextLabel}</span>
-              </div>
-              <ProgressSegmentsTrack aria-hidden='true'>
-                <ProgressSegment $done={stepsDone >= 1} />
-                <ProgressSegment $done={stepsDone >= 2} />
-              </ProgressSegmentsTrack>
-            </CheckoutProgress>
-          )}
-          {/* the context card: a pickup-like order says where and when
-              ("Pickup at {business} · {moment}", the business' address), a
-              delivery where to ("Deliver to", AddressDetails' address, its
-              Change and map) */}
-          {!useKioskApp && cart?.business_id && sectionVisible(deliveryTypes.includes(options?.type) ? 'address' : 'business') && (
-            <ContextCard data-doc-section='checkout-context'>
-              <span className='checkout-context-icon' aria-hidden='true'>
-                <BaseIcon name={deliveryTypes.includes(options?.type) ? 'locationPin' : 'store'} />
-              </span>
-              {deliveryTypes.includes(options?.type)
-                ? (
-                  <div className='checkout-context-body checkout-context-address'>
-                    <p className='checkout-context-title'>{t('DELIVER_TO', 'Deliver to')}</p>
-                    {mainSections.address()}
-                  </div>
-                  )
-                : <div className='checkout-context-body'>{mainSections.business(<p className='checkout-context-title'>{contextTitle}</p>)}</div>}
-            </ContextCard>
-          )}
-          {/* step 1 "Your details": the card's own header carries the
-              numbered circle and "Edit" — the form inside has neither its
-              own heading nor pencil (hideSectionHeading, mainSections.customer) */}
-          {customerSectionPainted && (
-            <StepCard
-              as='section'
-              aria-labelledby='checkout-step-details-heading'
-              data-doc-section='checkout-step-details'
-              $current={!step1Collapsed}
-              $allowFocusOverflow
-            >
-              <StepCardHeaderRow>
-                {/* round 4: "done" only once it is actually tucked away
-                    (step1Collapsed) — nothing is required can make step1Done
-                    true while the form is still open (guestHasNoSavedDetails
-                    keeps it open), and a check over an open, empty form
-                    reads as wrong. The kiosk's step has no number */}
-                {!useKioskApp && (
-                  <StepNumberCircle $state={step1Collapsed ? 'done' : 'current'} aria-hidden='true'>
-                    {step1Collapsed ? <BaseIcon name='check' /> : '1'}
-                  </StepNumberCircle>
-                )}
-                <h2 id='checkout-step-details-heading'>{t('CHECKOUT_YOUR_DETAILS', 'Your details')}</h2>
-                {step1Editable && !step1FormOpen && (
-                  <Button
-                    ref={editButtonRef}
-                    appearance='ghost'
-                    size='sm'
-                    data-doc-control={step1Collapsed ? 'checkout-step-details-edit' : 'checkout-customer-edit'}
-                    onClick={() => { submitWhenFormOpens.current = false; setEditNudge((n) => n + 1) }}
-                  >
-                    {t('EDIT', 'Edit')}
-                  </Button>
-                )}
-                {step1CanCancel && (
-                  <Button
-                    appearance='ghost'
-                    size='sm'
-                    data-doc-control='checkout-customer-cancel'
-                    onClick={() => {
-                      restoreEditFocus.current = true
-                      setCancelNudge((n) => n + 1)
-                    }}
-                  >
-                    {t('CANCEL', 'Cancel')}
-                  </Button>
-                )}
-              </StepCardHeaderRow>
-              <StepCardBody>
-                {mainSections.customer(customerThemeVisible)}
-                {stepOneExtras()}
-              </StepCardBody>
-            </StepCard>
-          )}
-          {/* no step 1 card at all (the theme hides "customer" and nothing
-              forces it): the order's own needs still show, uncarded */}
-          {!customerSectionPainted && (
-            <>{stepOneExtras()}</>
-          )}
-          {/* step 2 "Payment": not hideable (today's behaviour), its own
-              card decides collapsed vs. open by step 1 — see sideSections.payment_methods */}
-          {!cartState.loading && cart && sideSections.payment_methods()}
-        </WrapperLeftContent>
-      </WrapperLeftContainer>
-      <WrapperRightContainer data-doc-section='checkout-review-and-submit'>
-        <SummaryCard data-doc-section='checkout-summary' aria-label={t('SUMMARY', 'Summary')}>
-          {/* round 5: the store in one compact row (its logo small; its
-              name; its address), the item divider under it, as the theme
-              shows the business. A pickup-like order's context card already
-              has the rest (one muted line of address here); a delivery or
-              the kiosk have it here: the business' whole block (phone,
-              notes, skeleton, error) */}
-          {inThemeOrder({
-            business: () => cart?.business_id && sectionVisible('business') && (businessLoaded || !businessInContext) && storeRow(),
-            order_summary: () => sectionVisible('order_summary') && mainSections.order_summary(),
-            totals: () => sectionVisible('totals') && sideSections.totals(),
-            driver_tips: () => sectionVisible('driver_tips', driverTipRequired) && sideSections.driver_tips(),
-            rewards: () => sectionVisible('rewards') && sideSections.rewards()
-          })}
+  // when the order is wanted: the picker is the header's (the store takes preorders and the theme shows it)
 
+  // Every dialog the checkout opens: the classic design renders them inside its page, the others once
+  const modals = (
+    <>
+      <Alert
+        title={t('CUSTOMER_DETAILS', 'Customer Details')}
+        content={alertState.content}
+        acceptText={t('ACCEPT', 'Accept')}
+        open={alertState.open}
+        onClose={() => closeAlert()}
+        onAccept={() => closeAlert()}
+        closeOnBackdrop={false}
+      />
+      <Confirm
+        title={t('CARD', 'Card')}
+        content={confirm.content}
+        acceptText={t('ACCEPT', 'Accept')}
+        open={confirm.open}
+        onClose={() => setConfirm({ open: false, content: null, handleOnAccept: null })}
+        onCancel={() => setConfirm({ open: false, content: null, handleOnAccept: null })}
+        onAccept={confirm.handleOnAccept}
+        closeOnBackdrop={false}
+      />
+      <DialogOverlay
+        open={isOpen}
+        size='xl'
+        onClose={closeDetailsModal}
+        finalFocus={() => returnToPaymentAfterDetails.current ? (paymentDisclosureRef.current ?? true) : true}
+      >
+        <UserDetails
+          isUserDetailsEdit={isUserDetailsEdit}
+          cartStatus={cart?.status}
+          businessId={cart?.business_id}
+          useDefualtSessionManager
+          useSessionUser={!isCustomerMode}
+          isCustomerMode={isCustomerMode}
+          userData={isCustomerMode && customerState.user}
+          userId={isCustomerMode && customerState?.user?.id}
+          requiredFields={requiredFields}
+          setIsSuccess={setIsSuccess}
+          isCheckout
+          isCheckoutPlace
+          isEdit
+          isModal
+          isOrderTypeValidationField
+          checkoutFields={checkoutFields}
+          isAllowGuest={guestCheckoutAllowed && (paymethodSelected?.gateway === 'cash' || paymethodSelected?.gateway === 'card_delivery')}
+          onClose={handleDetailsModalSaved}
+        />
+      </DialogOverlay>
+      {openModal.signup && (
+        <DialogOverlay
+          open={openModal.signup}
+          width={AUTH_WINDOW_WIDTH}
+          onClose={closeSignup}
+          finalFocus={authFocus.finalFocus}
+        >
+          <SignUpForm
+            useLoginByCellphone
+            useChekoutFileds
+            handleSuccessSignup={handleSuccessSignup}
+            isPopup
+            isGuest={openModal.isGuest}
+            {...fasterCheckoutSignupProps}
+          />
+        </DialogOverlay>
+      )}
+      {openModal.login && (
+        <DialogOverlay
+          open={openModal.login}
+          width={AUTH_WINDOW_WIDTH}
+          onClose={() => setOpenModal({ ...openModal, login: false })}
+          finalFocus={authFocus.finalFocus}
+        >
+          <LoginForm
+            handleSuccessLogin={handleSuccessLogin}
+            isPopup
+            isGuest
+          />
+        </DialogOverlay>
+      )}
+      {openModal.orderDetail && (
+        <DialogOverlay
+          open={openModal.orderDetail}
+          size='xl'
+          onClose={() => setOpenModal({ ...openModal, orderDetail: false })}
+        >
+          <OrderDetail
+            item={cart}
+            placingOrder={placing}
+            orderType={options?.type}
+            customerAddress={options?.address?.address}
+            onClick={handlePlaceOrder}
+          />
+        </DialogOverlay>
+      )}
+      <MomentDialog open={momentOpen} onClose={() => setMomentOpen(false)} orderType={options?.type} />
+      <DialogOverlay
+        open={openModal.iframe && (cart?.paymethod_data?.result?.action?.iframe_url || paymethodSelected?.gateway === 'globalpay' || paymethodSelected?.gateway === 'braintree' || paymethodSelected?.gateway === 'cybersource')}
+        onClose={() => openModal.loading ? null : handleCloseIframe()}
+        aria-label={t('PAYMENT_METHOD', 'Payment method')}
+      >
+        <div style={{ height: paymethodSelected?.gateway === 'globalpay' ? '45vh' : '70vh', marginTop: paymethodSelected?.gateway === 'globalpay' ? 60 : 30 }}>
+          <iframe
+            width='100%'
+            height='100%'
+            src={paymethodSelected?.gateway === 'globalpay' ? globalPayIFrameUrl : paymethodSelected?.gateway === 'braintree' ? braintreeIFrameUrl : paymethodSelected?.gateway === 'cybersource' ? cybersourceIFrameUrl : cart?.paymethod_data?.result?.action?.iframe_url}
+            style={{ border: 'none' }}
+          />
+        </div>
+      </DialogOverlay>
+    </>
+  )
+
+  // The main button, whichever design draws it: the data-doc-control e2e and docs find it by
+  const placeOrderButton = ({ slot = 'place_order', size = 'lg' } = {}) => (
+    <Button
+      data-doc-control='checkout-place-order'
+      {...placeOrderProps(slot, size)}
+      disabled={placeOrderDisabled}
+      aria-busy={checkoutActionBusy || checkoutFieldsPending}
+      aria-disabled={checkoutActionBusy || undefined}
+      busy={submitting || savingGuestDetails || verifyingOrder}
+      onClick={() => handlePlaceOrderButtonClick()}
+    >
+      {placeOrderLabel()}
+    </Button>
+  )
+
+  // The blocking notices of the cart, under the summary (and above the button)
+  const warnings = (
+    <>
           {!cart?.valid_address && cart?.status !== 2 && (
             <WarningText data-doc-section='checkout-address-warning'>
               {t('INVALID_CART_ADDRESS', 'Selected address is invalid, please select a closer address.')}
@@ -1969,6 +2099,374 @@ const CheckoutUI = (props) => {
               {t('GUEST_CHECKOUT_DISABLED', 'Guest checkout is not available for this order type.')}
             </WarningText>
           )}
+    </>
+  )
+
+  // The order context of a phone (or the one docked under the header)
+  const headerBlock = (
+    <>
+          {!dockOrderContext && (
+            <HeaderContent>
+              {windowSize?.width < 576 && (
+                <OrderContextUIWrapper>
+                  <OrderContextUI isCheckOut />
+                </OrderContextUIWrapper>
+              )}
+            </HeaderContent>
+          )}
+    </>
+  )
+
+  const pendingNoticeBlock = (
+  <PendingCartNotice
+    isCartPending={!cartState.loading && cart?.status === 2}
+    placing={placing}
+    paymethodName={cartPaymethod?.gateway && labelFromApi(t, cartPaymethod?.name, cartPaymethod.gateway)}
+    isPendingCartReleasable={isPendingCartReleasable}
+    releasingPendingCart={releasingPendingCart}
+    handleReleasePendingCart={handleReleasePendingCart}
+    handleOrderRedirect={handleOrderRedirect}
+    onReleased={() => setIsPaymentAttemptCancelled(true)}
+  />
+  )
+
+  // The two steps by name: done once its card is tucked away (details) or the order is ready (payment); the one in
+  // work is the first not done
+  const detailsState = step1Collapsed || (headerStep1Done && !step1FormOpen) ? 'done' : 'current'
+  const paymentState = readyToPlace || (step2Done && headerStep1Done) ? 'done' : detailsState === 'done' ? 'current' : 'pending'
+  const progressSteps = [
+    { key: 'details', label: t('CHECKOUT_YOUR_DETAILS', 'Your details'), state: detailsState },
+    { key: 'payment', label: t('CHECKOUT_PAYMENT', 'Payment'), state: paymentState }
+  ]
+
+  // who the order is for, as the store will read it: the whole name (the same composition as the order's page) and
+  // the phone. The open form's own values while it is being written, else what is saved
+  const savedCustomer = userSelected
+  const typing = step1FormOpen && liveCustomer
+  const customerName = orderCustomerInfo({ customer: typing ? liveCustomer : savedCustomer }).name
+  const customerPhone = typing ? formatCustomerPhone(liveCustomer.phone) : savedCustomerPhone(savedCustomer)
+
+  // "They will ask for": the name and the phone as they are written. The two steps show it while the details
+  // form is open; the one page (`always`) shows it too when the details are saved, as who the order is for
+  const willAskFor = ({ always = false } = {}) => !useKioskApp && !guestOrderBlocked && (step1FormOpen || (always && (customerName || customerPhone))) && (
+    <WillAskFor name={customerName} phone={customerPhone} delivery={deliveryTypes.includes(options?.type)} t={t} />
+  )
+  const willAskForBlock = willAskFor()
+
+  // on a phone the order is folded at the top (its photos, the items and the total) and opens to its
+  // lines; the bill, the tip and the rest stay in the summary card at the end
+  const phoneSummary = windowSize.width < 576 && !cartState.loading && !!cart?.products?.length && sectionVisible('order_summary')
+  const itemCount = (cart?.products ?? []).reduce((sum, product) => sum + (Number(product?.quantity) || 1), 0)
+  const phoneSummaryBlock = phoneSummary && (
+    <OrderSummaryToggle
+      id='checkout-phone-summary'
+      label={t('SUMMARY', 'Summary')}
+      products={cart.products}
+      itemsLabel={`${t('CHECKOUT_YOUR_ORDER', 'Your order')} · ${itemCount === 1 ? t('CHECKOUT_ORDER_ITEM_ONE', '1 item') : t('CHECKOUT_ORDER_ITEMS', ':count: items').replace(':count:', String(itemCount))}`}
+      total={payableLabel}
+      totalLabel={payableDiffersFromTotal ? t('TOTAL_TO_PAY', 'Total to pay') : t('TOTAL', 'Total')}
+      open={phoneSummaryOpen}
+      onToggle={() => setPhoneSummaryOpen((open) => !open)}
+    >
+      {mainSections.order_summary()}
+    </OrderSummaryToggle>
+  )
+
+  // The progress of the two steps
+  const progressBlock = (
+    <>
+          {/* the step text and the two steps with their names and state (the time is read in the context card
+              only, not repeated here) */}
+          {showCheckoutProgress && (
+            <CheckoutProgress
+              data-doc-section='checkout-progress'
+              role='progressbar'
+              aria-valuenow={stepsDone}
+              aria-valuemin={0}
+              aria-valuemax={2}
+              aria-label={checkoutStepLabel}
+            >
+              <div className='checkout-progress-labels'>
+                <p>{checkoutStepLabel}</p>
+              </div>
+              <CheckoutProgressSteps steps={progressSteps} />
+            </CheckoutProgress>
+          )}
+    </>
+  )
+
+  // Where the order goes (the store, or the address) and when
+  // (false when the page has none: a gift card has no store, the kiosk has no context, the theme can hide it; then there
+  // is no place on the page to read or change the time either)
+  const contextCardShown = !useKioskApp && !!cart?.business_id && sectionVisible(deliveryTypes.includes(options?.type) ? 'address' : 'business')
+  const contextCardBlock = contextCardShown && (
+    <>
+          {(
+            <ContextCard data-doc-section='checkout-context'>
+              <span className='checkout-context-icon' aria-hidden='true'>
+                <BaseIcon name={deliveryTypes.includes(options?.type) ? 'locationPin' : 'store'} />
+              </span>
+              {deliveryTypes.includes(options?.type)
+                ? (
+                  <div className='checkout-context-body checkout-context-address'>
+                    <p className='checkout-context-title'>{t('DELIVER_TO', 'Deliver to')}</p>
+                    {mainSections.address()}
+                  </div>
+                  )
+                : <div className='checkout-context-body'>{mainSections.business(<p className='checkout-context-title'>{contextTitle}</p>)}</div>}
+              <ContextTime
+                label={timeMustBeChosen && !options?.moment ? t('CHECKOUT_NO_TIME_CHOSEN', 'No time chosen') : momentLabel}
+                onChange={momentCanChange ? () => setMomentOpen(true) : undefined}
+                closed={businessClosed}
+                mustChoose={timeIsMissing}
+                t={t}
+              />
+            </ContextCard>
+          )}
+    </>
+  )
+
+  // Edit and Cancel of the details form, in its step's header
+  const customerActionsBlock = (
+    <>
+                {step1Editable && !step1FormOpen && (
+                  <Button
+                    ref={editButtonRef}
+                    appearance='ghost'
+                    size='sm'
+                    data-doc-control={step1Collapsed ? 'checkout-step-details-edit' : 'checkout-customer-edit'}
+                    onClick={() => { submitWhenFormOpens.current = false; setEditNudge((n) => n + 1) }}
+                  >
+                    {t('EDIT', 'Edit')}
+                  </Button>
+                )}
+                {step1CanCancel && (
+                  <Button
+                    appearance='ghost'
+                    size='sm'
+                    data-doc-control='checkout-customer-cancel'
+                    onClick={() => {
+                      restoreEditFocus.current = true
+                      setCancelNudge((n) => n + 1)
+                    }}
+                  >
+                    {t('CANCEL', 'Cancel')}
+                  </Button>
+                )}
+    </>
+  )
+
+  // ---- what a design composes (checkoutView.js) ----
+
+  const view = {
+    template,
+    data: {
+      cart,
+      cartLoading: !!cartState.loading,
+      cartPending: cart?.status === 2,
+      business: {
+        id: cart?.business_id,
+        name: businessDetails?.business?.name,
+        address: businessDetails?.business?.address,
+        phone: businessDetails?.business?.cellphone,
+        notes: businessDetails?.business?.address_notes,
+        logo: businessLogo,
+        loaded: businessLoaded,
+        loading: !!(businessDetails?.loading || cartState.loading),
+        error: businessDetails?.error,
+        closed: businessClosed
+      },
+      order: {
+        type: options?.type,
+        isDelivery: deliveryTypes.includes(options?.type),
+        isPickup: !deliveryTypes.includes(options?.type),
+        isKiosk: !!useKioskApp,
+        isCustomerMode: !!isCustomerMode,
+        isGiftCard: isGiftCardCart,
+        isFree: isFreeOrder,
+        label: orderTypeLabel,
+        // where it is delivered, as the order has it; none in a pickup
+        address: deliveryTypes.includes(options?.type) ? (options?.address?.address || null) : null
+      },
+      payment: paymentInfo,
+      moment: {
+        value: options?.moment ?? null,
+        label: momentLabel,
+        isScheduled: !!options?.moment,
+        canChange: momentCanChange,
+        // the page has a place that reads the time (the context card); else a design leaves the When question out
+        shown: contextCardShown
+      },
+      customer: {
+        isGuest: !!user?.guest_id,
+        guestAllowed: !!guestCheckoutAllowed,
+        blocked: !!guestOrderBlocked,
+        formOpen: step1FormOpen,
+        formDirty: isCustomerFormDirty,
+        saving: savingGuestDetails,
+        detailsComplete: customerDetailsComplete,
+        detailsDone: step1Done,
+        name: customerName,
+        phone: customerPhone,
+        email: guestEmail(savedCustomer),
+        liveName: customerName,
+        livePhone: customerPhone
+      },
+      // what is charged (the balance), and whether it is less than the order's total (a wallet or a coupon covers the rest)
+      total: { value: payable, label: payableLabel, cartTotal: cart?.total, toPay: payableDiffersFromTotal },
+      missing: checkoutFieldsReady ? missingItems : [],
+      progress: {
+        fieldsPending: checkoutFieldsPending,
+        fieldsFailed: checkoutFieldsFailed,
+        fieldsReady: checkoutFieldsReady,
+        hardBlocked,
+        readyToPlace,
+        reconciling: reconcilingPayment,
+        step1Done: headerStep1Done,
+        step2Done,
+        stepsDone,
+        paymentLocked: paymentBodyHidden,
+        showSteps: showCheckoutProgress,
+        stepLabel: checkoutStepLabel
+      },
+      submit: {
+        busy: checkoutActionBusy,
+        submitting,
+        saving: savingGuestDetails,
+        verifying: verifyingOrder,
+        placing: !!placing,
+        error: placeOrderError,
+        slow: submitting && slowSubmit,
+        disabled: placeOrderDisabled,
+        label: placeOrderLabel()
+      },
+      bottomBar: { show: showMobilePlaceOrder, room: placeOrderRoom },
+      width: windowSize.width
+    },
+    parts: {
+      header: () => headerBlock,
+      pendingNotice: () => pendingNoticeBlock,
+      progress: () => progressBlock,
+      contextCard: () => contextCardBlock,
+      customerForm: () => customerSectionPainted && mainSections.customer(customerThemeVisible),
+      customerExtras: stepOneExtras,
+      customerActions: () => customerActionsBlock,
+      willAskFor,
+      payment: (options) => !cartState.loading && cart && sideSections.payment_methods(options),
+      dockedContext: () => dockOrderContext && (
+        <DockedOrderContextRow>
+          <OrderContextUI isDocked />
+        </DockedOrderContextRow>
+      ),
+      paymentNotices: () => paymentNotices,
+      driverTips: () => sectionVisible('driver_tips', driverTipRequired) && sideSections.driver_tips(),
+      totals: () => sectionVisible('totals') && sideSections.totals(),
+      orderSummary: () => sectionVisible('order_summary') && mainSections.order_summary(),
+      rewards: () => sectionVisible('rewards') && sideSections.rewards(),
+      storeRow: () => cart?.business_id && sectionVisible('business') && (businessLoaded || !businessInContext) && storeRow(),
+      warnings: () => warnings,
+      placeOrderButton,
+      placeOrderError: () => placeOrderErrorAlert,
+      slowNotice: () => slowSubmitNotice,
+      missingList: () => missingItemsHint,
+      modals: () => modals
+    },
+    actions: {
+      placeOrder: handlePlaceOrderButtonClick,
+      focusAndScrollTo,
+      submitGuestForm,
+      goToMissing,
+      openLogin: openLoginAuth,
+      openSignup: handleOpenFasterCheckoutSignup,
+      openMoment: () => setMomentOpen(true),
+      editCustomer: () => { submitWhenFormOpens.current = false; setEditNudge((n) => n + 1) },
+      cancelCustomerEdit: () => { restoreEditFocus.current = true; setCancelNudge((n) => n + 1) },
+      togglePayment: togglePaymentList
+    },
+    refs: { placeOrderBar: placeOrderBarRef, paymentDisclosure: paymentDisclosureRef },
+    renderClassic: () => renderClassic()
+  }
+
+  const renderClassic = () => (
+    <Container data-doc-section='checkout' data-checkout-design='classic'>
+      {/* the order context docked under the header, full width */}
+      {dockOrderContext && (
+        <DockedOrderContextRow>
+          <OrderContextUI isDocked />
+        </DockedOrderContextRow>
+      )}
+      <WrapperLeftContainer>
+        <WrapperLeftContent data-doc-section='checkout-details'>
+          {headerBlock}
+          {pendingNoticeBlock}
+          {phoneSummaryBlock}
+          <h1 className='checkout-title'>{t('CHECKOUT', 'Checkout')}</h1>
+          {progressBlock}
+          {/* the context card: a pickup-like order says where and when
+              ("Pickup at {business} · {moment}", the business' address), a
+              delivery where to ("Deliver to", AddressDetails' address, its
+              Change and map) */}
+          {contextCardBlock}
+          {/* step 1 "Your details": the card's own header carries the
+              numbered circle and "Edit" — the form inside has neither its
+              own heading nor pencil (hideSectionHeading, mainSections.customer) */}
+          {customerSectionPainted && (
+            <StepCard
+              as='section'
+              aria-labelledby='checkout-step-details-heading'
+              data-doc-section='checkout-step-details'
+              $current={!step1Collapsed}
+              $allowFocusOverflow
+            >
+              <StepCardHeaderRow>
+                {/* round 4: "done" only once it is actually tucked away
+                    (step1Collapsed) — nothing is required can make step1Done
+                    true while the form is still open (guestHasNoSavedDetails
+                    keeps it open), and a check over an open, empty form
+                    reads as wrong. The kiosk's step has no number */}
+                {!useKioskApp && (
+                  <StepNumberCircle $state={step1Collapsed ? 'done' : 'current'} aria-hidden='true'>
+                    {step1Collapsed ? <BaseIcon name='check' /> : '1'}
+                  </StepNumberCircle>
+                )}
+                <h2 id='checkout-step-details-heading'>{t('CHECKOUT_YOUR_DETAILS', 'Your details')}</h2>
+                {customerActionsBlock}
+              </StepCardHeaderRow>
+              <StepCardBody>
+                {mainSections.customer(customerThemeVisible)}
+                {willAskForBlock}
+                {stepOneExtras()}
+              </StepCardBody>
+            </StepCard>
+          )}
+          {/* no step 1 card at all (the theme hides "customer" and nothing
+              forces it): the order's own needs still show, uncarded */}
+          {!customerSectionPainted && (
+            <>{stepOneExtras()}</>
+          )}
+          {/* step 2 "Payment": not hideable (today's behaviour), its own
+              card decides collapsed vs. open by step 1 — see sideSections.payment_methods */}
+          {!cartState.loading && cart && sideSections.payment_methods()}
+        </WrapperLeftContent>
+      </WrapperLeftContainer>
+      <WrapperRightContainer data-doc-section='checkout-review-and-submit'>
+        <SummaryCard data-doc-section='checkout-summary' aria-label={t('SUMMARY', 'Summary')}>
+          {/* round 5: the store in one compact row (its logo small; its
+              name; its address), the item divider under it, as the theme
+              shows the business. A pickup-like order's context card already
+              has the rest (one muted line of address here); a delivery or
+              the kiosk have it here: the business' whole block (phone,
+              notes, skeleton, error) */}
+          {inThemeOrder({
+            business: () => cart?.business_id && sectionVisible('business') && (businessLoaded || !businessInContext) && storeRow(),
+            // on a phone the lines are folded at the top of the page (phoneSummaryBlock)
+            order_summary: () => !phoneSummary && sectionVisible('order_summary') && mainSections.order_summary(),
+            totals: () => sectionVisible('totals') && sideSections.totals(),
+            driver_tips: () => sectionVisible('driver_tips', driverTipRequired) && sideSections.driver_tips(),
+            rewards: () => sectionVisible('rewards') && sideSections.rewards()
+          })}
+
+          {warnings}
 
           {windowSize.width >= 576 && !cartState.loading && cart && cart?.status !== 2 && (
             <WrapperPlaceOrderButton>
@@ -1978,17 +2476,7 @@ const CheckoutUI = (props) => {
                     the button: the error over it, the slow notice and what is
                     still needed under it */}
                 {placeOrderErrorAlert}
-                <Button
-                  data-doc-control='checkout-place-order'
-                  {...placeOrderProps('place_order', 'lg')}
-                  disabled={placeOrderDisabled}
-                  aria-busy={checkoutActionBusy || checkoutFieldsPending}
-                  aria-disabled={checkoutActionBusy || undefined}
-                  busy={submitting || savingGuestDetails || verifyingOrder}
-                  onClick={() => handlePlaceOrderButtonClick()}
-                >
-                  {placeOrderLabel()}
-                </Button>
+                {placeOrderButton({ slot: 'place_order', size: 'lg' })}
                 {slowSubmitNotice}
                 {missingItemsHint}
               </div>
@@ -2008,130 +2496,23 @@ const CheckoutUI = (props) => {
             </MobilePlaceOrderHint>
           )}
           {placeOrderErrorAlert}
-          <Button
-            data-doc-control='checkout-place-order'
-            {...placeOrderProps('place_order_mobile', 'md')}
-            disabled={placeOrderDisabled}
-            aria-busy={checkoutActionBusy || checkoutFieldsPending}
-            aria-disabled={checkoutActionBusy || undefined}
-            busy={submitting || savingGuestDetails || verifyingOrder}
-            onClick={() => handlePlaceOrderButtonClick()}
-          >
-            {placeOrderLabel()}
-          </Button>
+          {placeOrderButton({ slot: 'place_order_mobile', size: 'md' })}
           {slowSubmitNotice}
           {missingItemsHint}
         </MobileWrapperPlaceOrderButton>
       )}
-      <Alert
-        title={t('CUSTOMER_DETAILS', 'Customer Details')}
-        content={alertState.content}
-        acceptText={t('ACCEPT', 'Accept')}
-        open={alertState.open}
-        onClose={() => closeAlert()}
-        onAccept={() => closeAlert()}
-        closeOnBackdrop={false}
-      />
-      <Confirm
-        title={t('CARD', 'Card')}
-        content={confirm.content}
-        acceptText={t('ACCEPT', 'Accept')}
-        open={confirm.open}
-        onClose={() => setConfirm({ open: false, content: null, handleOnAccept: null })}
-        onCancel={() => setConfirm({ open: false, content: null, handleOnAccept: null })}
-        onAccept={confirm.handleOnAccept}
-        closeOnBackdrop={false}
-      />
-      <DialogOverlay
-        open={isOpen}
-        size='xl'
-        onClose={closeDetailsModal}
-        finalFocus={() => returnToPaymentAfterDetails.current ? (paymentDisclosureRef.current ?? true) : true}
-      >
-        <UserDetails
-          isUserDetailsEdit={isUserDetailsEdit}
-          cartStatus={cart?.status}
-          businessId={cart?.business_id}
-          useDefualtSessionManager
-          useSessionUser={!isCustomerMode}
-          isCustomerMode={isCustomerMode}
-          userData={isCustomerMode && customerState.user}
-          userId={isCustomerMode && customerState?.user?.id}
-          requiredFields={requiredFields}
-          setIsSuccess={setIsSuccess}
-          isCheckout
-          isCheckoutPlace
-          isEdit
-          isModal
-          isOrderTypeValidationField
-          checkoutFields={checkoutFields}
-          isAllowGuest={guestCheckoutAllowed && (paymethodSelected?.gateway === 'cash' || paymethodSelected?.gateway === 'card_delivery')}
-          onClose={handleDetailsModalSaved}
-        />
-      </DialogOverlay>
-      {openModal.signup && (
-        <DialogOverlay
-          open={openModal.signup}
-          size='xl'
-          onClose={closeSignup}
-          finalFocus={authFocus.finalFocus}
-        >
-          <SignUpForm
-            useLoginByCellphone
-            useChekoutFileds
-            handleSuccessSignup={handleSuccessSignup}
-            isPopup
-            isGuest={openModal.isGuest}
-            {...fasterCheckoutSignupProps}
-          />
-        </DialogOverlay>
-      )}
-      {openModal.login && (
-        <DialogOverlay
-          open={openModal.login}
-          size='xl'
-          onClose={() => setOpenModal({ ...openModal, login: false })}
-          finalFocus={authFocus.finalFocus}
-        >
-          <LoginForm
-            handleSuccessLogin={handleSuccessLogin}
-            isPopup
-            isGuest
-          />
-        </DialogOverlay>
-      )}
-      {openModal.orderDetail && (
-        <DialogOverlay
-          open={openModal.orderDetail}
-          size='xl'
-          onClose={() => setOpenModal({ ...openModal, orderDetail: false })}
-        >
-          <OrderDetail
-            item={cart}
-            placingOrder={placing}
-            orderType={options?.type}
-            customerAddress={options?.address?.address}
-            onClick={handlePlaceOrder}
-          />
-        </DialogOverlay>
-      )}
-      <DialogOverlay
-        open={openModal.iframe && (cart?.paymethod_data?.result?.action?.iframe_url || paymethodSelected?.gateway === 'globalpay' || paymethodSelected?.gateway === 'braintree' || paymethodSelected?.gateway === 'cybersource')}
-        onClose={() => openModal.loading ? null : handleCloseIframe()}
-        aria-label={t('PAYMENT_METHOD', 'Payment method')}
-      >
-        <div style={{ height: paymethodSelected?.gateway === 'globalpay' ? '45vh' : '70vh', marginTop: paymethodSelected?.gateway === 'globalpay' ? 60 : 30 }}>
-          <iframe
-            width='100%'
-            height='100%'
-            src={paymethodSelected?.gateway === 'globalpay' ? globalPayIFrameUrl : paymethodSelected?.gateway === 'braintree' ? braintreeIFrameUrl : paymethodSelected?.gateway === 'cybersource' ? cybersourceIFrameUrl : cart?.paymethod_data?.result?.action?.iframe_url}
-            style={{ border: 'none' }}
-          />
-        </div>
-      </DialogOverlay>
+      {modals}
     </Container>
   )
+
+  // The design the theme chose; the controller, the state and every rule stay here
+  if (isSinglePage) return <CheckoutSinglePageDesign view={view} />
+  if (template === CHECKOUT_TEMPLATE_STEPS) return <CheckoutStepsDesign view={view} />
+  return renderClassic()
 }
+
+// the same bound as the ordering SDK's requests
+const CART_REQUEST_TIMEOUT_MS = 30000
 
 export const Checkout = (props) => {
   const {
@@ -2153,6 +2534,8 @@ export const Checkout = (props) => {
   const [, t] = useLanguage()
 
   const [cartState, setCartState] = useState({ loading: true, error: null, cart: null })
+  // the cart request that lasts past CART_REQUEST_TIMEOUT_MS ends in an error with Retry, not in the skeleton for good
+  const [loadFailed, setLoadFailed] = useState(false)
 
   const [openUpselling, setOpenUpselling] = useState(false)
   const [canOpenUpselling, setCanOpenUpselling] = useState(false)
@@ -2208,6 +2591,7 @@ export const Checkout = (props) => {
       if (cart && !userCustomer) {
         result = { ...cart }
       } else {
+        setLoadFailed(false)
         setCartState({ ...cartState, loading: true })
         const url = userCustomer
           ? `${ordering.root}/carts/${cartId}?user_id=${userCustomer?.id}`
@@ -2218,7 +2602,8 @@ export const Checkout = (props) => {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
             'X-App-X': ordering.appId
-          }
+          },
+          signal: AbortSignal.timeout(CART_REQUEST_TIMEOUT_MS)
         })
         const content = await response.json()
         result = content.result
@@ -2284,10 +2669,11 @@ export const Checkout = (props) => {
         })
       }
     } catch (e) {
+      if (e?.name === 'TimeoutError') setLoadFailed(true)
       setCartState({
         ...cartState,
         loading: false,
-        error: [e.toString()]
+        error: e?.name === 'TimeoutError' ? null : [e.toString()]
       })
     }
   }
@@ -2343,28 +2729,18 @@ export const Checkout = (props) => {
         />
       )}
 
-      {cartState.loading && !(window.location.pathname === '/checkout') && (
-        <Container>
-          <WrapperLeftContainer>
-            <Skeleton height={30} />
-            <Skeleton height={100} style={{ marginBottom: themeSpace(theme, 'lg') }} />
-            <Skeleton height={25} />
-            <Skeleton height={50} style={{ marginBottom: themeSpace(theme, 'lg') }} />
-            <Skeleton height={25} />
-            <Skeleton height={50} style={{ marginBottom: themeSpace(theme, 'lg') }} />
-            <Skeleton height={25} />
-            <Skeleton height={25} />
-          </WrapperLeftContainer>
-          <WrapperRightContainer>
-            <Skeleton height={25} />
-            <Skeleton height={50} style={{ marginBottom: themeSpace(theme, 'xl') }} />
-            <Skeleton height={25} />
-            <Skeleton height={60} />
-            <Skeleton height={80} style={{ marginBottom: themeSpace(theme, 'xl') }} />
-            <Skeleton height={25} />
-          </WrapperRightContainer>
-        </Container>
+      {cartUuid && loadFailed && (
+        <NotFoundSource
+          headingLevel='h1'
+          icon='bag'
+          content={t('PAGE_COULD_NOT_LOAD', "We couldn't load this page")}
+          btnTitle={t('RETRY', 'Retry')}
+          onClickButton={() => getOrder(cartUuid)}
+        />
       )}
+
+      {/* the cart is asked for: the structure of the selected design  */}
+      {cartState.loading && !(window.location.pathname === '/checkout') && <CheckoutSkeleton template={checkoutTemplate(theme)} />}
 
       {cartUuid && cartState.cart && cartState.cart?.status !== 1 && <CheckoutController {...checkoutProps} />}
 

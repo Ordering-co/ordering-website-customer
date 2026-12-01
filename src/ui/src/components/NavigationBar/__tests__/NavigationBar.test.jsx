@@ -1,7 +1,8 @@
+import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createLanguageWrapper } from '../../../../../__tests__/helpers/languageTestUtils'
-import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { renderWithClassicAuth as renderWithProviders } from '~ui/src/components/__tests__/helpers/authClassicTheme'
 import { NavigationBar } from '../index'
 import { defaultTheme, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 
@@ -16,7 +17,6 @@ vi.mock('~ui/src/components/Overlay/lazyOverlay', async () => {
 })
 
 describe('NavigationBar', () => {
-
   it.each([
     ['es', 'Inicio', 'Casa'],
     ['bg', 'Начало', 'Дом']

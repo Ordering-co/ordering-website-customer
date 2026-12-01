@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../design-system/components/Dialog'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
@@ -43,7 +43,53 @@ describe('CartPopover', () => {
       expect(onClick).toHaveBeenCalledTimes(1)
     })
 
-    it.each(['aside', 'bar', 'header'])('does not open it when the page keeps the cart in sight (%s)', (mode) => {
+    // the direct menu without the cart column keeps the cart in this drawer, and an add opens it
+    it('opens the drawer in the direct menu without the cart column (header)', () => {
+      setStoreCartInPage('header')
+      const onClick = vi.fn()
+      added(onClick)
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    // the header's `onClick` toggles the drawer: another add with it open must leave it open
+    it.each([['header'], [null]])('a second add with the drawer open does not toggle it closed (%s)', (mode) => {
+      setStoreCartInPage(mode)
+      const Header = () => {
+        const [open, setOpen] = React.useState(false)
+        return <CartPopover open={open} auth location={{ pathname: '/store/demo' }} onClick={() => setOpen(value => !value)} onClose={() => setOpen(false)} />
+      }
+      renderWithProviders(<Header />)
+      expect(screen.queryByTestId('cart-content')).toBeNull()
+      act(() => bus.events.emit('cart_product_added', { id: 1 }, { uuid: 'a', products: [] }))
+      expect(screen.getByTestId('cart-content')).toBeInTheDocument()
+      act(() => bus.events.emit('cart_product_added', { id: 2 }, { uuid: 'a', products: [] }))
+      expect(screen.getByTestId('cart-content')).toBeInTheDocument()
+    })
+
+    // the header's icon and a product add open the one drawer: same Sheet, same edge, same classes (so the
+    // same transition), mounted the same way
+    it.each([['header'], [null]])('the icon and an add open the same drawer, with the same transition (%s)', async (mode) => {
+      setStoreCartInPage(mode)
+      const Header = () => {
+        const [open, setOpen] = React.useState(false)
+        return <CartPopover open={open} auth location={{ pathname: '/store/demo' }} onClick={() => setOpen(value => !value)} onClose={() => setOpen(false)} />
+      }
+      renderWithProviders(<Header />)
+      const drawer = async () => {
+        const sheet = await screen.findByRole('dialog', { name: 'Your cart' })
+        return { side: sheet.getAttribute('data-side'), className: sheet.className, motion: sheet.className.split(' ').filter(name => /transition|duration|ease|starting|ending/.test(name)) }
+      }
+      fireEvent.click(document.querySelector('#cart-header-item'))
+      const byIcon = await drawer()
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Your cart' })).toBeNull())
+      act(() => bus.events.emit('cart_product_added', { id: 1 }, { uuid: 'a', products: [] }))
+      const byAdd = await drawer()
+      expect(byIcon.motion.length).toBeGreaterThan(0)
+      expect(byAdd).toEqual(byIcon)
+    })
+
+    it.each(['aside', 'bar'])('does not open it when the page keeps the cart in sight (%s)', (mode) => {
       setStoreCartInPage(mode)
       const onClick = vi.fn()
       added(onClick)

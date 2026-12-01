@@ -11,8 +11,8 @@ vi.mock('~ui/utils', () => ({
   checkSiteUrl: (_u, f) => f,
   capitalize: (s) => s
 }))
-vi.mock('~ui/src/components/SearchBar', () => ({
-  SearchBar: ({ placeholder, onSearch }) => (
+vi.mock('~ui/src/components/SearchScreen', () => ({
+  SearchField: ({ placeholder, onSearch }) => (
     <input data-testid='search' placeholder={placeholder} onChange={(e) => onSearch?.(e.target.value)} />
   )
 }))

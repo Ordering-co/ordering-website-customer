@@ -1,4 +1,5 @@
 import { Button } from '~ui/src/design-system/components/Button'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
 import styled, { css, useTheme } from 'styled-components'
 import React from 'react'
 import { themeColor, primaryText } from '~/utils/themeColors'
@@ -175,9 +176,11 @@ const BusinessLogoWrapperStyled = styled.div`
       margin-inline-end: ${themeSpace(theme, 'md')};
     }
   `}
+  /* the store's logo without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateBackdropCss(props.theme)}
 `
 
-export const BusinessLogoWrapper = (props) => {
+export const BusinessLogoWrapper = ({ plate, ...props }) => {
   const theme = useTheme()
   const style = {}
   if (props.bgimage && !props.isClosed) {
@@ -189,7 +192,7 @@ export const BusinessLogoWrapper = (props) => {
   }
 
   return (
-    <BusinessLogoWrapperStyled {...props} style={style}>
+    <BusinessLogoWrapperStyled {...props} data-logo-plate={plate || undefined} style={style}>
       {props.children}
     </BusinessLogoWrapperStyled>
   )

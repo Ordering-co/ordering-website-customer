@@ -30,12 +30,23 @@ import { ReviewOrder } from '~ui/src/components/ReviewOrder'
 import { ReviewProduct } from '~ui/src/components/ReviewProduct'
 import { ReviewDriver } from '~ui/src/components/ReviewDriver'
 
-import { businessLogoPlaceholder } from '~/utils/themeTokens'
+import { businessLogoPlaceholder, themeSize, themeSpace } from '~/utils/themeTokens'
+import { entityLogo } from '~/utils/siteBranding'
 import { useImageFallback } from '~ui/hooks/useImageFallback'
 import { themeVisible } from '~/utils/themeVisibility'
 import { CardLink } from '~ui/src/styles/Card'
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { slotButtonOptions } from '~/utils/themeGroups'
+import loadable from '@loadable/component'
+import { lazyRetry } from '~/components/LazyRetry'
+
+// The refined card of My orders (its `classic` design) loads when that page asks for it
+// (its fallback is a card of its height, so the page does not jump when it arrives)
+const RefinedCardFallback = () => {
+  const theme = useTheme()
+  return <Skeleton height={`calc(3.75 * ${themeSize(theme, 'xl')})`} style={{ display: 'block', marginBottom: themeSpace(theme, 'md') }} aria-hidden='true' />
+}
+const RefinedOrderCard = loadable(() => lazyRetry(() => import('../MyOrders/layouts/RefinedOrderCard')), { fallback: <RefinedCardFallback /> })
 
 const SingleOrderCardUI = (props) => {
   const {
@@ -48,10 +59,12 @@ const SingleOrderCardUI = (props) => {
     isCustomerMode,
     handleFavoriteOrder,
     isSkeleton,
+    isMultiOrders,
     isFavorite,
     handleRemoveCart,
     cartState,
-    reorderLoading
+    reorderLoading,
+    refined
   } = props
 
   const [, t] = useLanguage()
@@ -61,7 +74,8 @@ const SingleOrderCardUI = (props) => {
   // the business's logo, the theme's placeholder when it has none or it
   // fails to load (a background image fails silently: an empty box)
   const placeholderLogo = businessLogoPlaceholder(theme)
-  const businessLogo = useImageFallback(order?.business?.logo && optimizeImage(order?.business?.logo, 'h_400,c_limit'), optimizeImage(placeholderLogo, 'h_400,c_limit'))
+  const ownLogo = entityLogo(theme, order?.business)
+  const businessLogo = useImageFallback(ownLogo.src && optimizeImage(ownLogo.src, 'h_400,c_limit'), optimizeImage(placeholderLogo, 'h_400,c_limit'))
   const [{ configs }] = useConfig()
   const { getOrderStatus, orderTypes } = generalUtilities()
   const [isReviewOpen, setIsReviewOpen] = useState(false)
@@ -146,7 +160,7 @@ const SingleOrderCardUI = (props) => {
   // orders.business_logo (on by default)
   const hideBusinessLogo = !themeVisible(theme, 'orders.business_logo')
   const hasAnyBusinessLogo = order?.business?.length > 1
-    ? order?.business?.some((business) => business?.logo || placeholderLogo)
+    ? order?.business?.some((business) => entityLogo(theme, business).src || placeholderLogo)
     : !!businessLogo
   const hideBusinessName = !themeVisible(theme, 'orders.business_name')
   const hideOrderNumber = !themeVisible(theme, 'orders.order_number')
@@ -166,9 +180,15 @@ const SingleOrderCardUI = (props) => {
   // the card is a box and its title the button that opens the
   // order (a stretched link): the actions inside work apart
   const cardTitle = order?.business?.length > 1 ? `${t('GROUP_ORDER', 'Group Order')} ${t('INVOICE_NO', 'No.')} ${order?.cart_group_id}` : isCustomOrder ? (order?.business?.name || t('CUSTOM_ORDER', 'Custom Order')) : isGiftCardOrder ? t('GIFT_CARD', 'Gift Card') : order?.business?.name
-  const cardLink = (content) => (
-    <CardLink as='button' $card='order_card' onClick={() => openOrder(order)}>{content}</CardLink>
-  )
+  // the project's multi_business_checkout_remove_individual_buttons: in the
+  // multi-store order each order has no way into its own detail, its title
+  // stays as plain text (the history card is not affected)
+  const removeIndividualButtons = !!isMultiOrders && configs?.multi_business_checkout_remove_individual_buttons?.value === '1'
+  const cardLink = (content) => removeIndividualButtons
+    ? content
+    : (
+      <CardLink as='button' $card='order_card' onClick={() => openOrder(order)}>{content}</CardLink>
+      )
   const renderFavorite = () => {
     const favoriteProps = {
       className: 'favorite',
@@ -188,6 +208,8 @@ const SingleOrderCardUI = (props) => {
         </Button>
         )
   }
+
+  if (refined && !isSkeleton) return <RefinedOrderCard {...props} />
 
   return (
     <>
@@ -212,10 +234,11 @@ const SingleOrderCardUI = (props) => {
                     {order?.business?.length > 1
                       ? (
                         <MultiLogosContainer>
-                          {order?.business?.map((business, i) => i < 2 && (business?.logo || placeholderLogo) && (
+                          {order?.business?.map((business, i) => i < 2 && (entityLogo(theme, business).src || placeholderLogo) && (
                             <BusinessLogoWrapper
                               key={business?.id}
-                              bgimage={optimizeImage(business?.logo || placeholderLogo, 'h_400,c_limit')}
+                              bgimage={optimizeImage(entityLogo(theme, business).src || placeholderLogo, 'h_400,c_limit')}
+                              plate={entityLogo(theme, business).plate}
                               isMulti
                             />
                           ))}
@@ -227,7 +250,7 @@ const SingleOrderCardUI = (props) => {
                         </MultiLogosContainer>
                         )
                       : (
-                        <BusinessLogoWrapper bgimage={businessLogo} />
+                        <BusinessLogoWrapper bgimage={businessLogo} plate={ownLogo.src ? ownLogo.plate : null} />
                         )}
                   </>
                 )}

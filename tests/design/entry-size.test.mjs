@@ -1,18 +1,40 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import { entryCssGzipBytes } from '../../scripts/entry-size.mjs'
+import { entryCssGzipBytes, homeSizes } from '../../scripts/entry-size.mjs'
 
 const script = fileURLToPath(new URL('../../scripts/entry-size.mjs', import.meta.url))
 const artwork = 'src/ui/src/components/Header/address-map-illustration.svg'
 const drawing = 'M250.142 79.13C249.874 64.6206 242.482 50.618 231.225 39.8046'
 
-const inspectBuild = (t, { inline = false, external = true, precache = false, manifest = true, args = [] } = {}) => {
+// The home page of a build: the Landing chunk, a chunk it shares with the entry, one it shares with its designs, and a design
+// each for a franchise (`mosaic`, `classic`) and the marketplace; `designs: false` is a build where they went back into Landing.
+const homeChunks = (put, { designs = true } = {}) => {
+  const filler = (seed, size) => Array.from({ length: size }, (_, i) => `${seed}${(i * 2654435761) % 9973}`).join(',')
+  put('assets/landing.js', `export const a = [${filler('l', 400)}]`)
+  put('assets/chrome.js', `export const b = [${filler('c', 300)}]`)
+  put('assets/mosaic.js', `export const c = [${filler('m', designs ? 600 : 1)}]`)
+  put('assets/classic.js', `export const d = [${filler('k', designs ? 200 : 1)}]`)
+  put('assets/marketplace.js', `export const e = [${filler('p', designs ? 900 : 1)}]`)
+  const landing = { file: 'assets/landing.js', isDynamicEntry: true, imports: ['_shared.js', '_chrome.js'] }
+  const design = (file) => ({ file, isDynamicEntry: true, imports: ['_shared.js', '_chrome.js'] })
+  return {
+    'src/pages/Landing/index.js': landing,
+    '_chrome.js': { file: 'assets/chrome.js' },
+    ...(designs && {
+      'src/pages/Landing/templates/mosaic/index.js': design('assets/mosaic.js'),
+      'src/pages/Landing/templates/classic/index.js': design('assets/classic.js'),
+      'src/pages/Landing/sections/marketplace.js': design('assets/marketplace.js')
+    })
+  }
+}
+
+const inspectBuild = (t, { inline = false, external = true, precache = false, manifest = true, designs = true, args = [] } = {}) => {
   const dist = mkdtempSync(path.join(tmpdir(), 'entry-size-'))
   t.after(() => rmSync(dist, { recursive: true, force: true }))
   mkdirSync(path.join(dist, '.vite'))
@@ -23,11 +45,14 @@ const inspectBuild = (t, { inline = false, external = true, precache = false, ma
   put('assets/shared.js', inline ? `const path = "${drawing}"` : 'export const url = "/assets/map.svg"')
   if (external) put('assets/map.svg', `<svg><path d="${drawing}" /></svg>`)
   put('sw.js', precache ? 'precacheAndRoute([{url:"assets/map.svg",revision:null}])' : 'precacheAndRoute([])')
-  if (manifest) put('.vite/manifest.json', JSON.stringify({
-    'index.html': { file: 'assets/entry.js', isEntry: true, imports: ['_shared.js'] },
-    '_shared.js': { file: 'assets/shared.js', assets: external ? ['assets/map.svg'] : [] },
-    ...(external && { [artwork]: { file: 'assets/map.svg', src: artwork } })
-  }))
+  if (manifest) {
+    put('.vite/manifest.json', JSON.stringify({
+      'index.html': { file: 'assets/entry.js', isEntry: true, imports: ['_shared.js'] },
+      '_shared.js': { file: 'assets/shared.js', assets: external ? ['assets/map.svg'] : [] },
+      ...homeChunks(put, { designs }),
+      ...(external && { [artwork]: { file: 'assets/map.svg', src: artwork } })
+    }))
+  }
   return spawnSync(process.execPath, [script, '--dist', dist, ...args], { encoding: 'utf8' })
 }
 
@@ -81,4 +106,37 @@ test('entry CSS sums the distinct local stylesheets linked from index.html', t =
     <LINK HREF=two.css?v=2 REL=stylesheet>
   `)
   assert.equal(entryCssGzipBytes(dist), gzipSync(firstSheet).length + gzipSync(secondSheet).length)
+})
+
+test('home size: the Landing chunk and what it loads beyond the entry, plus the design a site uses', (t) => {
+  const dist = mkdtempSync(path.join(tmpdir(), 'entry-size-'))
+  t.after(() => rmSync(dist, { recursive: true, force: true }))
+  mkdirSync(path.join(dist, '.vite'))
+  mkdirSync(path.join(dist, 'assets'))
+  const put = (file, contents) => writeFileSync(path.join(dist, file), contents)
+  put('index.html', '<script type="module" src="/assets/entry.js"></script>')
+  put('assets/entry.js', 'import "./shared.js"')
+  put('assets/shared.js', 'export const url = 1')
+  const chunks = homeChunks(put)
+  put('.vite/manifest.json', JSON.stringify({
+    'index.html': { file: 'assets/entry.js', isEntry: true, imports: ['_shared.js'] },
+    '_shared.js': { file: 'assets/shared.js' },
+    ...chunks
+  }))
+  const gz = (file) => gzipSync(readFileSync(path.join(dist, file))).length
+  const sizes = homeSizes(dist)
+  // the shared chunk is the entry's: not counted
+  assert.equal(sizes.common, gz('assets/landing.js') + gz('assets/chrome.js'))
+  assert.deepEqual(Object.keys(sizes.designs).sort(), ['classic', 'marketplace', 'mosaic'])
+  assert.equal(sizes.designs.mosaic, gz('assets/mosaic.js'))
+  // the largest of the one-store and franchise designs, not the marketplace's, which has its own number
+  assert.equal(sizes.total, sizes.common + gz('assets/mosaic.js'))
+  assert.equal(sizes.marketplace, sizes.common + gz('assets/marketplace.js'))
+  assert.ok(gz('assets/marketplace.js') > gz('assets/mosaic.js'))
+})
+
+test('home size: a build with no chunk per design fails (they went back into the Landing chunk)', (t) => {
+  const result = inspectBuild(t, { designs: false })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /no chunk per design of the home page/)
 })

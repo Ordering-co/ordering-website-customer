@@ -1,4 +1,5 @@
 import React from 'react'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 import {
   OrderHistoryContainer,
   HistoryItemWrapper,
@@ -126,7 +127,7 @@ export const OrderHistory = (props) => {
                             <strong>{t('TIME_ADDED_BY_BUSINESS', 'Time added by business')}</strong><br />
                             {formatSeconds(parseInt(message.change.new, 10))}
                           </div>
-                        : t(getStatus(message.change.new), getStatus(message.change.new).replace(/_/g, ' '))}
+                        : labelFromApi(t, getStatus(message.change.new))}
                 </div>
               : <div className='history-title'>
                   {message.change.new

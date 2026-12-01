@@ -47,10 +47,15 @@ import { ChevronIcon } from '~ui/src/styles/Chevron'
 import { Spinner } from '~ui/src/styles/Spinner'
 import { useDelayedFlag } from '~ui/hooks/useDelayedFlag'
 import { useBusyLines } from '~ui/hooks/useBusyLines'
+import { useOrderTypeCheckoutFields } from '~ui/hooks/useOrderTypeCheckoutFields'
+import { driverTipAppliesToOrderType, findCheckoutField, isCheckoutFieldEnabled } from '~ui/src/utils/checkoutFields'
 import { getCateringValues, verifyDecimals, generalUtilities, capitalize } from '~ui/utils'
+import { labelFromApi } from '~ui/utils/labelFromApi'
+import { discountRowLabel } from './referralDiscountRow'
 import { ProductItemAccordion } from '~ui/src/components/ProductItemAccordion'
 import { BusinessItemAccordion } from '~ui/src/components/BusinessItemAccordion'
 import { CouponControl } from '~ui/src/components/CouponControl'
+import { ReferralOffer } from '~ui/src/components/Checkout/ReferralOffer'
 import { ProductForm } from '~ui/src/components/ProductForm'
 import { ProductModal } from '~ui/src/components/ProductForm/ProductModal'
 import { UpsellingPage } from '~ui/src/components/UpsellingPage'
@@ -70,7 +75,6 @@ import { themeHidden, themeVisible } from '~/utils/themeVisibility'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~ui/src/design-system/components/Tooltip'
 
 const deliveryTypes = [1, 7]
-const pickupTypes = [2, 8]
 
 // the sm ring of the total (hidden from assistive technology; the status says it)
 const TotalRing = () => <Spinner $size='sm' data-doc-control='cart-total-spinner' />
@@ -138,13 +142,22 @@ export const CartUI = (props) => {
     forceHideCoupon,
     forceHideUpselling,
     forceHideBusiness,
+    // implementation notes (multi-checkout, one page): the store's block opens with its lines on screen and does not repeat the
+    // name the block above it already says. Opt-in
+    defaultOpen,
+    hideBusinessName,
     forcehideDriverTypes,
     callbackAfterUpdateCart,
     showUpsellingInBusinessInfo,
     showDiscountInCart,
     hideProductList,
     hideOrderBill,
-    freeDeliveryProgress
+    provisional,
+    freeDeliveryProgress,
+    handleApplyReferralCode,
+    useReferralDiscount,
+    updatingReferralDiscount,
+    onUseReferralDiscountChange
   } = props
 
   const theme = useTheme()
@@ -169,7 +182,7 @@ export const CartUI = (props) => {
   const driverTipsOptions = typeof configs?.driver_tip_options?.value === 'string'
     ? JSON.parse(configs?.driver_tip_options?.value) || []
     : configs?.driver_tip_options?.value || []
-  const allowDriverTipPickup = configs?.driver_tip_allowed_at_pickup?.value === '1' && pickupTypes.includes(orderState?.options?.type)
+  const driverTipsApply = driverTipAppliesToOrderType(orderState?.options?.type, configs)
 
   const [confirm, setConfirm] = useState({ open: false, content: null, handleOnAccept: null })
   const [openProduct, setModalIsOpen] = useState(false)
@@ -204,14 +217,24 @@ export const CartUI = (props) => {
 
   const businessUrlTemplate = site?.business_url_template || '/store/:business_slug'
 
-  const isCouponEnabled = validationFields?.fields?.checkout?.coupon?.enabled
+  // outside the checkout the cart decides coupon, comments and tip
+  // by the order type's fields (as the checkout, which hands its own down);
+  // while they load these stay hidden, and without them (no session, the
+  // request failed) the site's fields decide, as before
+  const { fields: orderTypeFields, loading: orderTypeFieldsLoading } = useOrderTypeCheckoutFields({ skip: isCheckout })
+  const orderTypeFieldsApply = !isCheckout && (orderTypeFieldsLoading || Array.isArray(orderTypeFields))
+  const isCartFieldEnabled = (code) => orderTypeFieldsApply
+    ? !orderTypeFieldsLoading && isCheckoutFieldEnabled(findCheckoutField(orderTypeFields, orderState?.options?.type, code))
+    : !!validationFields?.fields?.checkout?.[code]?.enabled
+  // in the checkout the controller's prop decides (hideCouponByValidationCheckout)
+  const isCouponEnabled = isCheckout || isCartFieldEnabled('coupon')
   const cateringTypes = [7, 8]
   const isMultiCheckout = configs?.checkout_multi_business_enabled?.value === '1'
   const cart = cartMulticart || orderState?.carts?.[`businessId:${props.cart?.business_id}`]
   const viewString = isStore ? 'business_view' : 'header'
   // visibility.cart.* is the cart's in every place, the checkout's included
-  const hideCartComments = (isCheckout ? hideCommentsByValidationCheckout : !validationFields?.fields?.checkout?.comments?.enabled) || themeHidden(theme, 'cart.comments')
-  const hideCartDiscount = (isCheckout ? hideCouponByValidationCheckout : !validationFields?.fields?.checkout?.coupon?.enabled) || themeHidden(theme, 'cart.discount_coupon')
+  const hideCartComments = (isCheckout ? hideCommentsByValidationCheckout : !isCartFieldEnabled('comments')) || themeHidden(theme, 'cart.comments')
+  const hideCartDiscount = (isCheckout ? hideCouponByValidationCheckout : !isCouponEnabled) || themeHidden(theme, 'cart.discount_coupon')
   const cateringTypeString = orderState?.options?.type === 7
     ? 'catering_delivery'
     : orderState?.options?.type === 8
@@ -231,8 +254,9 @@ export const CartUI = (props) => {
     : []
 
   const getIncludedTaxes = (isDeliveryFee) => {
-    if (cart?.taxes === null) {
-      return cart?.business.tax_type === 1 ? cart?.tax : 0
+    // a cart with no list of taxes (null, or not refreshed yet, as the cart a reorder leaves in the order): the cart's own tax
+    if (!Array.isArray(cart?.taxes)) {
+      return cart?.business?.tax_type === 1 ? (cart?.tax ?? 0) : 0
     } else {
       return cart?.taxes.reduce((taxIncluded, tax) => {
         return taxIncluded + (((!isDeliveryFee && tax.type === 1 && tax.target === 'product') || (isDeliveryFee && tax.type === 1 && tax.target === 'delivery_fee')) ? tax.summary?.tax : 0)
@@ -296,7 +320,7 @@ export const CartUI = (props) => {
   const [cashRewardMessageStart, cashRewardMessageEnd] = cashRewardMessage.split(':amount:')
   const showCashReward = !isDisabledRewards && !!cashRewardValue && isFinite(cashRewardValue) && !isCheckout
   // Only show the rewards banner once a real value has resolved — never a
-  // loading/skeleton state (). While the loyalty plans are still
+  // loading/skeleton state . While the loyalty plans are still
   // loading nothing is rendered, then the points/cashback appear cleanly.
   const showRewardsRow = !isCheckout && !isDisabledRewards && (showLoyaltyReward || showCashReward) &&
     themeVisible(theme, 'cart.rewards')
@@ -486,6 +510,8 @@ export const CartUI = (props) => {
             isInCartGroup={isInCartGroup}
             isGiftCart={!cart?.business_id}
             forceHideBusiness={forceHideBusiness}
+            defaultOpen={defaultOpen}
+            hideBusinessName={hideBusinessName}
             cartReservation={cart?.reservation}
             hasNoReservation={hasNoReservation}
             showUpsellingInBusinessInfo={showUpsellingInBusinessInfo}
@@ -512,19 +538,20 @@ export const CartUI = (props) => {
                 isStore={isStore}
                 viewString={viewString}
                 hideQuantitySelector={!isCheckout}
+                hidePrice={provisional}
               />
             ))}
-            {!cart?.valid_products && (
+            {!provisional && !cart?.valid_products && (
               <NoValidProductMessage>
                 {t('REMOVE_NOT_AVAILABLE_CART_PRODUCTS', 'To continue with your checkout, please remove from your cart the products that are not available.')}
               </NoValidProductMessage>
             )}
-            {invalidCartReasons.map(reason => (
+            {!provisional && invalidCartReasons.map(reason => (
               <InvalidCartMessage key={reason} data-doc-section='cart-invalid-reason'>
                 {reason}
               </InvalidCartMessage>
             ))}
-            {freeDeliveryProgress && themeVisible(theme, 'cart.free_delivery_progress') && (
+            {!provisional && freeDeliveryProgress && themeVisible(theme, 'cart.free_delivery_progress') && (
               <FreeDeliveryProgress {...freeDeliveryProgress} variant='full' />
             )}
             {!hideOrderBill && cart?.valid_products && (
@@ -535,7 +562,7 @@ export const CartUI = (props) => {
                       <td>{t('SUBTOTAL', 'Subtotal')}</td>
                       <td>{parsePrice(cart?.subtotal + getIncludedTaxes())}</td>
                     </tr>
-                    {/* in the cart, surface the applied coupon + "Subtotal after discount" so the user sees their discount before checkout. Read-only and compact — still NOT the full fee breakdown (see ). */}
+                    {/* in the cart, surface the applied coupon + "Subtotal after discount" so the user sees their discount before checkout. Read-only and compact — still NOT the full fee breakdown (see implementation notes). */}
                     {showDiscountInCart && (
                     <>
                     {cart?.discount > 0 && cart?.total >= 0 && cart?.offers?.length === 0 && (
@@ -543,12 +570,12 @@ export const CartUI = (props) => {
                         {cart?.discount_type === 1
                           ? (
                             <td>
-                              {t('DISCOUNT', 'Discount')}{' '}
+                              {discountRowLabel(cart, t)}{' '}
                               <span>{`(${verifyDecimals(cart?.discount_rate, parsePrice)}%)`}</span>
                             </td>
                             )
                           : (
-                            <td>{t('DISCOUNT', 'Discount')}</td>
+                            <td>{discountRowLabel(cart, t)}</td>
                             )}
                         <td>- {parsePrice(cart?.discount || 0)}</td>
                       </tr>
@@ -556,7 +583,7 @@ export const CartUI = (props) => {
                     {cart?.offers?.length > 0 && cart?.offers?.filter(offer => offer?.target === 1)?.map(offer => (
                       <tr key={offer.id}>
                         <td>
-                          {offer.name}
+                          {labelFromApi(t, offer.name)}
                           {offer.rate_type === 1 && (
                             <span>{` (${verifyDecimals(offer?.rate, parsePrice)}%)`}</span>
                           )}
@@ -590,12 +617,12 @@ export const CartUI = (props) => {
                         {cart?.discount_type === 1
                           ? (
                             <td>
-                              {t('DISCOUNT', 'Discount')}{' '}
+                              {discountRowLabel(cart, t)}{' '}
                               <span>{`(${verifyDecimals(cart?.discount_rate, parsePrice)}%)`}</span>
                             </td>
                             )
                           : (
-                            <td>{t('DISCOUNT', 'Discount')}</td>
+                            <td>{discountRowLabel(cart, t)}</td>
                             )}
                         <td>- {parsePrice(cart?.discount || 0)}</td>
                       </tr>
@@ -604,7 +631,7 @@ export const CartUI = (props) => {
                       cart?.offers?.length > 0 && cart?.offers?.filter(offer => offer?.target === 1)?.map(offer => (
                         <tr key={offer.id}>
                           <td className='icon'>
-                            {offer.name}
+                            {labelFromApi(t, offer.name)}
                             {offer.rate_type === 1 && (
                               <span>{`(${verifyDecimals(offer?.rate, parsePrice)}%)`}</span>
                             )}
@@ -701,7 +728,7 @@ export const CartUI = (props) => {
                       cart?.offers?.length > 0 && cart?.offers?.filter(offer => offer?.target === 3)?.map(offer => (
                         <tr key={offer.id}>
                           <td className='icon'>
-                            {offer.name}
+                            {labelFromApi(t, offer.name)}
                             {offer?.rate_type === 1 && (
                               <span>{`(${verifyDecimals(offer?.rate, parsePrice)}%)`}</span>
                             )}
@@ -777,7 +804,7 @@ export const CartUI = (props) => {
                       !hideCartDiscount && cart?.offers?.length > 0 && cart?.offers?.filter(offer => offer?.target === 2)?.map(offer => (
                         <tr key={offer.id}>
                           <td className='icon'>
-                            {offer.name}
+                            {labelFromApi(t, offer.name)}
                             {offer?.rate_type === 1 && (
                               <span>{`(${verifyDecimals(offer?.rate, parsePrice)}%)`}</span>
                             )}
@@ -820,7 +847,7 @@ export const CartUI = (props) => {
                       return (
                         <tr key={meta?.key}>
                           <td>
-                            {t(langKey, fallback)}{' '}
+                            {labelFromApi(t, fallback, langKey)}{' '}
                           </td>
                           <td>{parseFloat(meta?.value) > 0 ? parsePrice(parseFloat(meta?.value)) : `- ${parsePrice(parseFloat(meta?.value) * -1)}`}</td>
                         </tr>
@@ -846,9 +873,9 @@ export const CartUI = (props) => {
                   !isMultiCheckout &&
                   cart &&
                   cart?.business_id &&
-                  (deliveryTypes.includes(orderState?.options?.type) || allowDriverTipPickup) &&
+                  driverTipsApply &&
                   cart?.status !== 2 &&
-                  validationFields?.fields?.checkout?.driver_tip?.enabled &&
+                  isCartFieldEnabled('driver_tip') &&
                   driverTipsOptions.length > 0 &&
                   !useKioskApp &&
                   !isCheckout &&
@@ -996,11 +1023,25 @@ export const CartUI = (props) => {
                     <CouponContainer>
                       <CouponControl
                         businessId={cart?.business_id}
+                        businessName={cart?.business?.name}
                         price={cart?.total}
                         cart={cart}
+                        useReferralDiscount={useReferralDiscount}
+                        updatingReferralDiscount={updatingReferralDiscount}
+                        onUseReferralDiscountChange={onUseReferralDiscountChange}
                       />
                     </CouponContainer>
                   )}
+                {isCheckout && !isCartPopover && !hideOrderBill && (
+                  <CouponContainer>
+                    <ReferralOffer
+                      handleApplyReferralCode={handleApplyReferralCode}
+                      savedCode={cart?.referral?.code || ''}
+                      quoteNotice={cart?.referral?.notice || ''}
+                      referral={cart?.referral}
+                    />
+                  </CouponContainer>
+                )}
               </OrderBill>
             )}
             {cateringTypes.includes(orderState?.options?.type) && (
@@ -1018,8 +1059,8 @@ export const CartUI = (props) => {
                 <p>{t('MISSING_RESERVATION', 'Missing reservation')}: {t('MISSING_RESERVATION_ALERT', 'Please press the reservation button and configure your reservation before to continue')}</p>
               </ReservationAlert>
             )}
-            {/* the cart's header has it (), unless the cart has no header */}
-            {showUpsellingInBusinessInfo && forceHideBusiness && !isCartPending && (
+            {/* the cart's header has it , unless the cart has no header */}
+            {showUpsellingInBusinessInfo && forceHideBusiness && !isCartPending && (!provisional || themeVisible(theme, 'cart.clear')) && (
               <div className='clear-cart'>
                 <Button
                   /* cart.slots.clear (md ghost danger without it, the legacy transparent red) */
@@ -1135,7 +1176,7 @@ export const CartUI = (props) => {
               legacyMaxWidth
               width='70%'
               open={openTaxModal.open}
-              title={`${openTaxModal.data?.name ||
+              title={`${labelFromApi(t, openTaxModal.data?.name) ||
                 t('INHERIT_FROM_BUSINESS', 'Inherit from business')} ${openTaxModal.data?.rate_type !== 2 ? (typeof openTaxModal.data?.rate === 'number' ? `(${openTaxModal.data?.rate}%)` : ((openTaxModal.data?.fixed > 0 || openTaxModal.data?.percentage > 0) ? `(${openTaxModal.data?.fixed > 0 ? `${parsePrice(openTaxModal.data?.fixed)}${openTaxModal.data?.percentage > 0 ? ' + ' : ''}` : ''}${openTaxModal.data?.percentage > 0 ? `${openTaxModal.data?.percentage}%` : ''})` : '')) : ''}  `}
               onClose={() => setOpenTaxModal({ open: false, data: null, type: '' })}
             >

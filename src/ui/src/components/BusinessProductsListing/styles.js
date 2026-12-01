@@ -1,13 +1,18 @@
 import styled, { css, keyframes } from 'styled-components'
 import { focusRingReach } from '~ui/src/styles/Focus'
 import { themeColor } from '~/utils/themeColors'
-import { headingText, themeBorderStyle, themeBorderWidth, themeRadius, themeShadow, themeSpace, themeText } from '~/utils/themeTokens'
+import { headingText, pageGutter, pageMaxWidth, themeBorderStyle, themeBorderWidth, themeRadius, themeShadow, themeSpace, themeText } from '~/utils/themeTokens'
 import { themeTextKeepWeight } from '~/utils/productCartTheme'
 import { motionEasing, themeMotionEnabled } from '~/utils/themeMotion'
 import { bottomBarPaddingCss, bottomBarTypingCss, bottomNavDockedRules, bottomNavHeight } from '~ui/src/components/NavigationBar/styles'
 
+/* The store's column is the page's: the theme's page width (`Page width`) between the page's sides (its gutter, the header's too), the
+   same edges as the home and the inner pages. */
 export const ProductsContainer = styled.div`
-  width: 95%;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(${({ theme }) => pageMaxWidth(theme)} + 2 * ${({ theme }) => pageGutter(theme)}px);
+  padding-inline: ${({ theme }) => pageGutter(theme)}px;
   margin: ${({ theme }) => themeSpace(theme, 'xl')} auto 0;
 
   ${({ singleBusinessRedirect }) => singleBusinessRedirect && css`
@@ -31,20 +36,6 @@ export const ProductsContainer = styled.div`
   }
 `
 
-export const ProductLoading = styled.div`
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-`
-
-export const SkeletonItem = styled.div`
-  width: 80%;
-  margin: ${({ theme }) => themeSpace(theme, 'xxl')} auto;
-
-  span {
-    margin-bottom: ${({ theme }) => themeSpace(theme, 'md')};
-  }
-`
 export const MOBILE_NAV_BOTTOM_OFFSET = 65
 
 /* The bar's answer to a product add: a tint that fades back. Two identical keyframes, taken in turn
@@ -65,8 +56,11 @@ export const MobileCartViewWrapper = styled.div`
   left: 0;
   right: 0;
   bottom: 0;
+  /* on a wide screen the bar is the page's column, centered, not the whole window */
+  max-width: calc(${props => pageMaxWidth(props.theme)} + 2 * ${props => pageGutter(props.theme)}px);
+  margin-inline: auto;
   background-color: ${props => themeColor(props.theme, 'surface')};
-  padding: ${props => themeSpace(props.theme, 'lg')} ${props => themeSpace(props.theme, 'xl')};
+  padding: ${props => themeSpace(props.theme, 'lg')} ${props => pageGutter(props.theme)}px;
   /* Keep content clear of mobile browser chrome / device safe area so the bar is never clipped off-screen */
   padding-bottom: calc(${props => themeSpace(props.theme, 'lg')} + env(safe-area-inset-bottom, 0px));
   display: flex;
@@ -160,6 +154,10 @@ export const BusinessCartContent = styled.div`
       background: transparent;
       margin-inline: -${focusRingReach(theme)}px;
       padding-inline: ${focusRingReach(theme)}px;
+      /* the modal's body is the one scroller: a second one here (the card's \`overflow: auto\`) drew its own scrollbar
+         next to the modal's and held the sticky Checkout against its own box instead of the modal's edge  */
+      overflow: visible;
+      max-height: none;
     }
   `}
 `

@@ -33,7 +33,7 @@ import { BusinessList as BusinessListController } from '~components/components/B
 
 import { MomentControl } from '~ui/src/components/MomentControl'
 import { HighestRated } from '~ui/src/components/HighestRated'
-import { SearchBar } from '~ui/src/components/SearchBar'
+import { StoreSearchField } from '../OriginalBusinessesListing/StoreSearchField'
 import { BusinessPreorder } from '~ui/src/components/BusinessPreorder'
 import { BusinessTypeFilter } from '~ui/src/components/BusinessTypeFilter'
 import { priceList } from '~ui/utils'
@@ -155,12 +155,12 @@ const BusinessListingUI = (props) => {
 
   const searchSection = (
     <WrapperSearch>
-      <SearchBar
-        lazyLoad
+      <StoreSearchField
+        businesses={businessesList?.businesses}
+        hasMore={paginationProps?.currentPage < paginationProps?.totalPages}
         search={searchValue}
         onSearch={handleChangeSearch}
         placeholder={t('SEARCH_BUSINESSES', 'Search Businesses')}
-        handleCustomEnter={term => configState?.configs?.advanced_business_search_enabled?.value === '1' && onRedirectPage({ page: 'business_search' })}
       />
       {configState?.configs?.advanced_business_search_enabled?.value === '1' && (
         <Button

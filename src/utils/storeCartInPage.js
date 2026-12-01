@@ -1,8 +1,8 @@
-// Where the store page keeps the cart in sight. In the direct menu (design B) the cart is always on
-// the page, so adding a product does not open the cart drawer: `aside` (the panel beside the menu) or `bar` (the
-// "View cart" bar). `header`: the direct menu without the cart column on the desktop: the cart is the header's drawer,
-// which an add does not open either (the icon's count answers). `null`: no cart on the page (designs A and C, kiosk,
-// the theme hides the bar), and the header's drawer opens as ever. The store page (BusinessProductsListing) publishes it; the header, in another tree, reads it.
+// Where the store page keeps the cart in sight . In the direct menu (design B) the cart is always on the
+// page, so adding a product does not open the cart drawer: `aside` (the panel beside the menu) or `bar` (the "View
+// cart" bar). `header`: the direct menu without the cart column: the cart is the header's drawer, which an add opens
+//  and whose icon's count also swells. `null`: no cart on the page (designs A and C, kiosk, the theme
+// hides the bar), and the header's drawer opens as ever. The store page (BusinessProductsListing) publishes it; the header, in another tree, reads it.
 let mode = null
 
 export const setStoreCartInPage = (next) => {

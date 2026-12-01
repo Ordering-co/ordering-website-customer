@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { renderWithClassicAuth as renderWithProviders } from '~ui/src/components/__tests__/helpers/authClassicTheme'
 import { NavigationBar } from '../index'
 
 const mocks = vi.hoisted(() => ({ session: { auth: false, user: {} }, emit: vi.fn(), invite: null }))

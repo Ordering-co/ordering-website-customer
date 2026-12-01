@@ -46,7 +46,7 @@ export const productSectionImage = (theme) => {
 /* The products of a category are a grid with the section's gap
    (product_section.base.gap, the theme's md by default) and its columns:
    the phone value of `columns` (platforms.mobile_web) below 576px,
-   columns_tablet from 576px and columns from 1000px (one, two and three by
+   columns_tablet from 576px and columns from 1100px (one, two and three by
    default); with the cart beside the list columns_tablet from 576px. The
    cards fill their cell (no width or margin of their own) and the grid has
    no inset of its own: the cards line up with the category's title and the
@@ -66,7 +66,7 @@ export const productsGridCss = (theme, withCart) => {
       grid-template-columns: repeat(${tablet}, minmax(0, 1fr));
     }
     ${!withCart && css`
-      @media (min-width: 1000px) {
+      @media (min-width: 1100px) {
         grid-template-columns: repeat(${desktop}, minmax(0, 1fr));
       }
     `}

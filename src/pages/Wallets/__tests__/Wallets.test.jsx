@@ -6,29 +6,17 @@ vi.mock('../../../components/HelmetTags', () => ({
   HelmetTags: ({ page }) => <div data-testid='helmet-tags' data-page={page} />
 }))
 vi.mock('~ui/src/components/Wallets', () => ({
-  Wallets: ({ walletType }) => <div data-testid='wallets-ui' data-wallet-type={walletType || ''} />
-}))
-vi.mock('~ui/src/components/GiftCard/GiftCardUI', () => ({
-  GiftCardUI: ({ walletType }) => <div data-testid='gift-card-ui' data-wallet-type={walletType || ''} />
+  Wallets: (props) => <div data-testid='wallets-ui' data-props={Object.keys(props).join(',')} />
 }))
 
 describe('Wallets page', () => {
-  it('renders default wallets controller', () => {
-    const { getByTestId } = renderWithProviders(<Wallets />, {
-      initialEntries: ['/profile/wallets'],
-      routePath: '/profile/wallets'
+  it('is the wallet and its page title tags, whatever ?wallet= says (the design reads it itself)', () => {
+    const { getByTestId } = renderWithProviders(<Wallets refresh />, {
+      initialEntries: ['/wallets?wallet=gift_card'],
+      routePath: '/wallets'
     })
 
     expect(getByTestId('helmet-tags')).toHaveAttribute('data-page', 'wallets')
-    expect(getByTestId('wallets-ui')).toBeInTheDocument()
-  })
-
-  it('renders gift card UI when wallet query is gift_card', () => {
-    const { getByTestId } = renderWithProviders(<Wallets />, {
-      initialEntries: ['/profile/wallets?wallet=gift_card'],
-      routePath: '/profile/wallets'
-    })
-
-    expect(getByTestId('gift-card-ui')).toHaveAttribute('data-wallet-type', 'gift_card')
+    expect(getByTestId('wallets-ui')).toHaveAttribute('data-props', 'refresh')
   })
 })

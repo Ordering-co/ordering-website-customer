@@ -20,8 +20,9 @@ vi.mock('~ui/src/components/BusinessReviews', () => ({
 vi.mock('~ui/src/components/BusinessPreorder', () => ({
   BusinessPreorder: () => <div data-testid='business-preorder' />
 }))
-vi.mock('~ui/src/components/SearchProducts', () => ({
-  SearchProducts: ({ open }) => open && <div data-testid='search-products' />
+vi.mock('~ui/src/components/SearchScreen', () => ({
+  SearchField: () => null,
+  LazySearchScreen: () => <div data-testid='search-products' />
 }))
 
 describe('BusinessBasicInformation: the "Closed" header text', () => {

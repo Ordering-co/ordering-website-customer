@@ -11,13 +11,15 @@ const theme = (visibility) => themeWithValues((values) => ({ ...values, visibili
 describe('themeVisible', () => {
   it('the theme decides with its boolean', () => {
     expect(themeVisible(theme({ footer: false }), 'footer')).toBe(false)
-    expect(themeVisible(theme({ 'messages.quick_messages': true }), 'messages.quick_messages')).toBe(true)
+    expect(themeVisible(theme({ 'messages.time': true }), 'messages.time')).toBe(true)
   })
 
   it('without its own value: the schema default', () => {
     expect(themeVisible(theme({}), 'footer')).toBe(true)
-    expect(themeVisible(theme({}), 'messages.quick_messages')).toBe(false)
-    expect(themeVisible(theme({}), 'business.reviews.customer_comments')).toBe(false)
+    expect(themeVisible(theme({}), 'messages.time')).toBe(false)
+    // the reviews show their comments unless the store saved otherwise
+    expect(themeVisible(theme({}), 'business.reviews.customer_comments')).toBe(true)
+    expect(themeVisible(theme({ 'business.reviews.customer_comments': false }), 'business.reviews.customer_comments')).toBe(false)
   })
 
   it('the total next to the Add button is shown by default', () => {
@@ -77,7 +79,7 @@ describe('themeHidden', () => {
   it('the opposite of themeVisible', () => {
     expect(themeHidden(theme({ 'product.dummy_image': true }), 'product.dummy_image')).toBe(false)
     expect(themeHidden(theme({ 'product.dummy_image': false }), 'product.dummy_image')).toBe(true)
-    expect(themeHidden(theme({}), 'messages.quick_messages')).toBe(true)
+    expect(themeHidden(theme({}), 'messages.time')).toBe(true)
   })
 })
 

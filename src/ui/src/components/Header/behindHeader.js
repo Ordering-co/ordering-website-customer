@@ -11,6 +11,18 @@ export const HEADER_STORE_SLOT_SELECTOR = `[${HEADER_STORE_SLOT_ATTRIBUTE}]`
 // which had it in the slot, leaves (BusinessStickyHeader)
 export const HEADER_LOGO_ATTRIBUTE = 'data-header-logo'
 
+// Set on the logo button when the logo is only the name (its text): the store page does not repeat that name
+// in the slot beside it when it is the same
+export const HEADER_LOGO_TEXT_ATTRIBUTE = 'data-header-logo-text'
+
+const norm = (value) => String(value || '').trim().toLowerCase()
+
+/** Whether the header's logo is only a name and it is `name` (trimmed, case-insensitive). */
+export const headerLogoRepeats = (name) => {
+  const text = document.querySelector(`[${HEADER_LOGO_TEXT_ATTRIBUTE}]`)?.getAttribute(HEADER_LOGO_TEXT_ATTRIBUTE)
+  return !!text && !!name && norm(text) === norm(name)
+}
+
 /**
  * Gives the focus to the header's way in: its logo, or the menu button when
  * it has none (the two are the row's first controls).

@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { describe, it, expect } from 'vitest'
-import { buildAppTheme, buildThemeValues, isThemeEnvelope, KEPT_WEIGHTS, THEME_DEFAULTS, themeFontLinks, themeFonts } from '../appTheme'
+import { buildAppTheme, buildThemeValues, isThemeEnvelope, KEPT_WEIGHTS, THEME_DEFAULTS, themeAppearance, themeFontLinks, themeFonts } from '../appTheme'
 import { THEME_IMAGE_DEFAULTS } from '../bundledImages'
 import { buildCompleteValues, buildLocalTheme, envelope } from './fixtures/themeFixtures'
 import apiTheme from './fixtures/apiTheme.web45.json'
@@ -22,9 +22,11 @@ const withValues = (mutate) => {
 }
 
 describe('buildAppTheme: the shape of the theme', () => {
-  it('is only `values`, its CSS view (`css`) and `themeMeta`', () => {
-    expect(Object.keys(defaultsTheme).sort()).toEqual(['css', 'themeMeta', 'values'])
-    expect(Object.keys(build(apiTheme)).sort()).toEqual(['css', 'themeMeta', 'values'])
+  it('is only `values`, its CSS view (`css`), `themeMeta` and its dark mode (`dark`, the same shape)', () => {
+    expect(Object.keys(defaultsTheme).sort()).toEqual(['css', 'dark', 'themeMeta', 'values'])
+    expect(Object.keys(build(apiTheme)).sort()).toEqual(['css', 'dark', 'themeMeta', 'values'])
+    expect(Object.keys(defaultsTheme.dark).sort()).toEqual(['css', 'light', 'themeMeta', 'values'])
+    expect(defaultsTheme.dark.light.values).toBe(defaultsTheme.values)
   })
 
   it('carries every section of the defaults', () => {
@@ -46,6 +48,27 @@ describe('buildAppTheme: the shape of the theme', () => {
     const theme = buildAppTheme()
     expect(theme.values.tokens).toEqual(THEME_DEFAULTS.tokens)
     expect(theme.values.images.home_hero).toBe(THEME_IMAGE_DEFAULTS.home_hero)
+  })
+})
+
+describe('themeAppearance', () => {
+  it('defaults to both for the bundled and older API themes', () => {
+    expect(defaultsTheme.values.components.theme.base.appearance).toBe('both')
+    expect(themeAppearance(build(apiTheme))).toBe('both')
+    expect(themeAppearance()).toBe('both')
+    expect(themeAppearance({ values: { components: {} } })).toBe('both')
+  })
+
+  it.each(['both', 'light', 'dark'])('preserves %s in resolved themes', (appearance) => {
+    const theme = build(envelope({ components: { theme: { base: { appearance } } } }))
+    expect(theme.values.components.theme.base.appearance).toBe(appearance)
+    expect(themeAppearance(theme)).toBe(appearance)
+  })
+
+  it('falls back to both for invalid values', () => {
+    const values = { components: { theme: { base: { appearance: 'system' } } } }
+    expect(themeAppearance({ values })).toBe('both')
+    expect(build(envelope(values)).values.components.theme.base.appearance).toBe('both')
   })
 })
 
@@ -100,7 +123,8 @@ describe('buildAppTheme: the remote values over the defaults', () => {
   it('reads the API answer: its values of the schema win, keys the defaults lack are dropped', () => {
     const theme = build(apiTheme)
     const known = (block, defaults) => Object.fromEntries(Object.entries(block).filter(([key]) => key in defaults))
-    expect(theme.values.tokens.color).toEqual({ ...THEME_DEFAULTS.tokens.color, ...known(apiTheme.values.tokens.color, THEME_DEFAULTS.tokens.color) })
+    // (but for the veil: that answer's lets white text read at 2.84:1, so it is darkened, readableOverlay)
+    expect(theme.values.tokens.color).toEqual({ ...THEME_DEFAULTS.tokens.color, ...known(apiTheme.values.tokens.color, THEME_DEFAULTS.tokens.color), overlay: 'rgba(0,0,0,0.54)' })
     expect(theme.values.tokens.color.accent).toBeUndefined()
     expect(theme.values.tokens.spacing).toBeUndefined()
     expect(theme.values.components.business_listing_hero).toBeUndefined()

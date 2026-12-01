@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import { useTheme } from 'styled-components'
@@ -71,7 +72,7 @@ const BusinessTypeFilterUI = (props) => {
               selected={!!(filters?.business_types?.includes(type?.id) || (type?.id === null && filters?.business_types?.length === 0))}
               onClick={() => handleChangeActiveBusinessType(type)}
             >
-              {t(`BUSINESS_TYPE_${type.name.replace(/\s/g, '_').toUpperCase()}`, type.name)}
+              {labelFromApi(t, type.name, `BUSINESS_TYPE_${type.name}`)}
               {filters?.business_types?.includes(type?.id) && <Icon name="closeX" />}
             </Chip>
           ))}
@@ -92,7 +93,7 @@ const BusinessTypeFilterUI = (props) => {
                 selected={type.id === currentTypeSelected}
                 onClick={() => handleChangeCategory(type.id)}
               >
-                {t(`BUSINESS_TYPE_${type.name.replace(/\s/g, '_').toUpperCase()}`, type.name)}
+                {labelFromApi(t, type.name, `BUSINESS_TYPE_${type.name}`)}
                 {(currentTypeSelected && (type.id === currentTypeSelected)) && <Icon name="closeX" />}
               </Chip>
                 ))
@@ -124,14 +125,14 @@ const BusinessTypeFilterUI = (props) => {
                       active={type.id === currentTypeSelected || (currentTypeSelected == null && i === 0)}
                       aria-pressed={type.id === currentTypeSelected}
                       onClick={() => handleChangeCategory(type.id)}
-                      title={t(`BUSINESS_TYPE_${type.name.replace(/\s/g, '_').toUpperCase()}`, type.name)}
+                      title={labelFromApi(t, type.name, `BUSINESS_TYPE_${type.name}`)}
                     >
                       <BusinessCategoryTitle
                         active={type.id === currentTypeSelected}
                         load={load}
                         onLoad={() => setLoad(true)}
                       >
-                        {t(`BUSINESS_TYPE_${type.name.replace(/\s/g, '_').toUpperCase()}`, type.name)}
+                        {labelFromApi(t, type.name, `BUSINESS_TYPE_${type.name}`)}
                       </BusinessCategoryTitle>
                     </TabsAction>
                   ))}

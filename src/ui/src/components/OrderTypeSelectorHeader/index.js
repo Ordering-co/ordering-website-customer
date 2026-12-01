@@ -9,6 +9,9 @@ import { Select } from '~ui/src/design-system/components/Select'
 import { Option, SelectedOption, ContentOption, HeaderItem } from './styles'
 
 import { OrderIcon } from '~ui/src/components/AddressOrderType/OrderIcon'
+import { ORDER_TYPE_ICONS } from '~ui/src/components/AddressOrderType'
+import { filterAllowedOrderTypes, narrowToStoreTypes, orderTypeDefinitions, orderTypeName, orderTypesAllowedFromConfigs } from '~/utils/orderTypes'
+import { useStoreOrderTypes } from '~ui/src/hooks/useStoreOrderTypes'
 
 const OrderTypeSelectorHeaderUI = (props) => {
   const {
@@ -18,8 +21,7 @@ const OrderTypeSelectorHeaderUI = (props) => {
     configTypes,
     orderTypes,
     customView,
-    isFullClick,
-    orderTypeList
+    isFullClick
   } = props
 
   const [{ configs }] = useConfig()
@@ -36,10 +38,7 @@ const OrderTypeSelectorHeaderUI = (props) => {
         ? <Select
               narrowCap
               aria-label={t('SERVICE_TYPE', 'Service type')}
-              options={configTypes
-                ? orderTypes.filter(type => configTypes?.includes(type.value))
-                : orderTypes
-              }
+              options={filterAllowedOrderTypes(orderTypes, configTypes)}
               defaultValue={defaultType || typeSelected || defaultValue}
               onChange={(orderType) => handleChangeOrderType(orderType)}
             />
@@ -58,53 +57,36 @@ const OrderTypeSelectorHeaderUI = (props) => {
                 ? null
                 : props.onClick}
             >
-              {(orderTypeList && orderTypeList[orderStatus?.options.type - 1]) || t('DELIVERY', 'Delivery')}
+              {orderTypeName(t, orderStatus?.options?.type) || t('DELIVERY', 'Delivery')}
             </HeaderItem>
           </div>}
     </>
   )
 }
 
+// The pilot's glyphs (AddressOrderType ORDER_TYPE_ICONS); Reservation keeps its Store (not the pilot's calendar)
+const SELECT_ICONS = { ...ORDER_TYPE_ICONS, 9: 'shop' }
+
 export const OrderTypeSelectorHeader = (props) => {
   const [, t] = useLanguage()
-  // the pilot's glyphs (AddressOrderType ORDER_TYPE_ICONS); Reservation keeps its Store (not the pilot's calendar)
+  const [{ configs }] = useConfig()
+  const storeTypes = useStoreOrderTypes()
   const icon = (name) => <OrderIcon name={name} />
 
+  // The allowed types are the site's `order_types_allowed` unless the caller
+  // gives a list. No list (undefined, or null while the caller's own config is
+  // loading) is the site's: empty while the configs load, so no type that may
+  // not be allowed is offered (`defaultValue` still serves meanwhile); with a
+  // store chosen, narrowed to its menus' types
   const orderTypeProps = {
     ...props,
+    configTypes: props.configTypes ?? narrowToStoreTypes(orderTypesAllowedFromConfigs(configs), storeTypes),
     UIComponent: OrderTypeSelectorHeaderUI,
-    orderTypes: props.orderTypes || [
-      {
-        value: 1,
-        content: <Option>{icon('truckOutline')}<ContentOption>{t('DELIVERY', 'Delivery')}</ContentOption></Option>,
-        showOnSelected: <Option>{icon('truckOutline')}<SelectedOption>{t('DELIVERY', 'Delivery')}</SelectedOption></Option>
-      },
-      {
-        value: 2,
-        content: <Option>{icon('bag')}<ContentOption>{t('PICKUP', 'Pickup')}</ContentOption></Option>,
-        showOnSelected: <Option>{icon('bag')}<SelectedOption>{t('PICKUP', 'Pickup')}</SelectedOption></Option>
-      },
-      {
-        value: 3,
-        content: <Option>{icon('shop')}<ContentOption>{t('EAT_IN', 'Eat in')}</ContentOption></Option>,
-        showOnSelected: <Option>{icon('shop')}<SelectedOption>{t('EAT_IN', 'Eat in')}</SelectedOption></Option>
-      },
-      {
-        value: 4,
-        content: <Option>{icon('carFront')}<ContentOption>{t('CURBSIDE', 'Curbside')}</ContentOption></Option>,
-        showOnSelected: <Option>{icon('carFront')}<SelectedOption>{t('CURBSIDE', 'Curbside')}</SelectedOption></Option>
-      },
-      {
-        value: 5,
-        content: <Option>{icon('car')}<ContentOption>{t('DRIVE_THRU', 'Drive thru')}</ContentOption></Option>,
-        showOnSelected: <Option>{icon('car')}<SelectedOption>{t('DRIVE_THRU', 'Drive thru')}</SelectedOption></Option>
-      },
-      {
-        value: 9,
-        content: <Option>{icon('shop')}<ContentOption>{t('RESERVATION', 'Reservation')}</ContentOption></Option>,
-        showOnSelected: <Option>{icon('shop')}<SelectedOption>{t('RESERVATION', 'Reservation')}</SelectedOption></Option>
-      }
-    ]
+    orderTypes: props.orderTypes || orderTypeDefinitions(t).map(({ value, text }) => ({
+      value,
+      content: <Option>{icon(SELECT_ICONS[value])}<ContentOption>{text}</ContentOption></Option>,
+      showOnSelected: <Option>{icon(SELECT_ICONS[value])}<SelectedOption>{text}</SelectedOption></Option>
+    }))
   }
 
   return <OrderTypeControl {...orderTypeProps} />

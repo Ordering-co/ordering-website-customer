@@ -1,6 +1,6 @@
 import styled, { createGlobalStyle, css } from 'styled-components'
 import { themeColor, withAlpha, primaryText } from '~/utils/themeColors'
-import { headingText, pageGutter, themeBorderStyle, themeBorderWidth, themeFontFamily, themeIconSize, themeRadius, themeSize, themeShadow, themeSpace, themeText, blockStill, buttonStill } from '~/utils/themeTokens'
+import { headingText, pageGutter, themeBorderStyle, themeMedia, themeBorderWidth, themeFontFamily, themeIconSize, themeRadius, themeSize, themeShadow, themeSpace, themeText, blockStill, buttonStill } from '~/utils/themeTokens'
 import { getThemeCss, resolveThemeProps } from '~/utils/themeCss'
 import { BOTTOM_NAV_COVER, bottomBarPaddingCss, bottomNavDockedRules } from '~ui/src/components/NavigationBar/styles'
 import { motionCss } from '~/utils/themeMotion'
@@ -562,19 +562,57 @@ export const CheckoutProgress = styled.div`
   ${props => blockStill(props.theme)}
 `
 
-/* The two segments themselves: tokens.space.xs apart, full radius, each
-   tokens.space.xs tall (the nearest token to the mockup's 4px). */
-export const ProgressSegmentsTrack = styled.div`
-  display: flex;
-  gap: ${props => themeSpace(props.theme, 'xs')};
-`
-
-export const ProgressSegment = styled.div`
-  flex: 1;
-  height: ${props => themeSpace(props.theme, 'xs')};
-  border-radius: ${props => themeRadius(props.theme, 'full')};
-  background: ${props => props.$done ? themeColor(props.theme, 'primary') : themeColor(props.theme, 'surface_alt')};
+/* The two named steps of the progress : each a bar of its own with its name over it and its state in
+   the name (a check once done, bold while current, muted while pending). The bar of a step not reached yet is the
+   theme's border color, a line that reads against the page (the surface_alt it was is the page's own tint). The
+   list is a picture of the progress: its text is also in the step cards' headings, and the progressbar's label
+   says the state, so it is hidden from assistive technology. */
+export const ProgressSteps = styled.ol`
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: ${props => themeSpace(props.theme, 'md')};
   ${props => blockStill(props.theme)}
+
+  li {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: ${props => themeSpace(props.theme, 'xs')};
+  }
+  .step-name {
+    display: flex;
+    align-items: center;
+    gap: ${props => themeSpace(props.theme, 'xs')};
+    overflow-wrap: anywhere;
+    ${props => themeText(props.theme, 'body', { props: ['size', 'line', 'weight'], weight: 600 })}
+    color: ${props => themeColor(props.theme, 'text_muted')};
+  }
+  .step-name svg {
+    flex: none;
+    width: ${props => themeIconSize(props.theme, 'sm')};
+    height: ${props => themeIconSize(props.theme, 'sm')};
+  }
+  .step-bar {
+    display: block;
+    height: ${props => themeSpace(props.theme, 'xs')};
+    border-radius: ${props => themeRadius(props.theme, 'full')};
+    background: ${props => themeColor(props.theme, 'border')};
+  }
+  li[data-state='current'] .step-name {
+    color: ${props => themeColor(props.theme, 'text')};
+  }
+  li[data-state='current'] .step-bar {
+    background: ${props => themeColor(props.theme, 'primary')};
+  }
+  li[data-state='done'] .step-name {
+    color: ${props => themeColor(props.theme, 'success')};
+  }
+  li[data-state='done'] .step-bar {
+    background: ${props => themeColor(props.theme, 'success')};
+  }
 `
 
 /* The numbered circle of a step card's header: pending = muted/neutral,
@@ -664,6 +702,25 @@ export const StepCollapsedSummary = styled.span`
   ${twoLineClamp}
 `
 
+/* The saved details of step 1, folded into its header: the name, the email and the phone side by side, each a whole piece
+   (isolated, so a right to left page keeps its own direction inside it), the gap between them in place of a separator
+   that could hang at the end of a line. */
+export const CustomerSummaryParts = styled.span`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: ${props => themeSpace(props.theme, 'xxs')} ${props => themeSpace(props.theme, 'md')};
+  min-width: 0;
+  max-width: 55%;
+  ${props => themeText(props.theme, 'body', { props: ['size'] })}
+  color: ${props => themeColor(props.theme, 'text_muted')};
+
+  bdi {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+`
+
 export const StepCardBody = styled.div`
   padding: 0 ${props => themeSpace(props.theme, 'lg')} ${props => themeSpace(props.theme, 'lg')};
   display: flex;
@@ -717,6 +774,31 @@ export const PaymentStepCard = styled(StepCard)`
     margin: 0;
     padding: 0 ${props => themeSpace(props.theme, 'lg')} ${props => themeSpace(props.theme, 'lg')};
   }
+
+  /* the one page's payment: a block of the page, with no card around it and its content on the page's own edges */
+  ${props => props.$plain && css`
+    && {
+      background: none;
+      border: 0;
+      box-shadow: none;
+      border-radius: 0;
+      margin: 0;
+      overflow: visible;
+    }
+    && .header-row,
+    && .header-row ~ .content,
+    && .payment-step-extra {
+      padding-inline: 0;
+    }
+    && #checkout-payment-content {
+      padding: 0 0 ${themeSpace(props.theme, 'md')};
+    }
+    /* its Change is a small link: a touch area of 44 x 44 with any pointer, the painted size as it is */
+    && .payment-change::after {
+      /* touch-target */ min-width: 44px;
+      /* touch-target */ min-height: 44px;
+    }
+  `}
 `
 
 /* An icon on the first line of the text beside it (flex-start rows of a
@@ -753,6 +835,7 @@ export const ContextCard = styled.div`
   padding: ${props => themeSpace(props.theme, 'md')} ${props => themeSpace(props.theme, 'lg')};
   background: ${props => themeColor(props.theme, 'surface_alt')};
   border-radius: ${props => themeRadius(props.theme, 'md')};
+  flex-wrap: wrap;
   ${props => gapCss(props.theme, 'margin-top')}
   ${props => blockStill(props.theme)}
 
@@ -954,6 +1037,12 @@ export const GuestDetailsOptionalNote = styled.p`
 export const MissingItemsHint = styled.p`
   margin: 0;
   text-align: center;
+
+  /* each gap is a small link: its touch area reaches 44 x 44 with any pointer, the painted size as it is */
+  .missing-link::after {
+    /* touch-target */ min-width: 44px;
+    /* touch-target */ min-height: 44px;
+  }
   ${props => themeText(props.theme, 'caption', { props: ['size', 'line'] })}
   color: ${props => themeColor(props.theme, 'text_muted')};
 `
@@ -1216,5 +1305,187 @@ export const CardItemContent = styled.div`
   /* the card's brand in an icon tile of the theme (md, outline) */
   .brand {
     ${props => iconTileCss(props.theme, { size: 'md', variant: 'outline' })}
+  }
+`
+
+/* The time of the order, in the context card : one row under where it goes, with the time read as it
+   is wanted ("ASAP", a date and hour) and Change next to it, the same in a delivery and a pickup. A closed store
+   asks for it: its note over the row, the action saying "Choose a time". */
+export const ContextTimeRow = styled.div`
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${props => themeSpace(props.theme, 'md')};
+  padding-top: ${props => themeSpace(props.theme, 'sm')};
+  border-top: ${props => themeBorderWidth(props.theme, 'thin', { fixed: true })} ${props => themeBorderStyle(props.theme)} ${props => themeColor(props.theme, 'border')};
+  ${props => blockStill(props.theme)}
+
+  .time-icon {
+    ${props => firstLineIconCss(themeText(props.theme, 'body', { props: ['size', 'line'] }), themeIconSize(props.theme, 'md'), themeColor(props.theme, 'text_muted'))}
+  }
+  .time-text {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    ${props => themeText(props.theme, 'body', { props: ['size', 'line', 'weight'], weight: 600 })}
+    color: ${props => themeColor(props.theme, 'text')};
+  }
+  /* the link is a small text: its touch area reaches 44 x 44 with any pointer, without growing what is painted */
+  .time-change::after {
+    /* touch-target */ min-width: 44px;
+    /* touch-target */ min-height: 44px;
+  }
+  .time-note {
+    flex: 0 0 100%;
+    margin: 0;
+    ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
+    color: ${props => themeColor(props.theme, 'text')};
+  }
+`
+
+/* "They will ask for" : the name and the phone as the customer writes them, the way the store will
+   read them at the counter or the door. An information box (the neutral-subtle one of the context card), its name
+   in the heading's face, its phone muted; the name is empty text until there is one. */
+export const WillAskForCard = styled.div`
+  box-sizing: border-box;
+  padding: ${props => themeSpace(props.theme, 'md')} ${props => themeSpace(props.theme, 'lg')};
+  background: ${props => themeColor(props.theme, 'surface_alt')};
+  border: ${props => themeBorderWidth(props.theme, 'thin', { fixed: true })} dashed ${props => themeColor(props.theme, 'border')};
+  border-radius: ${props => themeRadius(props.theme, 'md')};
+  display: flex;
+  flex-direction: column;
+  gap: ${props => themeSpace(props.theme, 'xxs')};
+  min-width: 0;
+  ${props => blockStill(props.theme)}
+
+  .ask-label {
+    margin: 0;
+    ${props => themeText(props.theme, 'caption', { props: ['size', 'line'] })}
+    color: ${props => themeColor(props.theme, 'text_muted')};
+  }
+  .ask-name {
+    margin: 0;
+    overflow-wrap: anywhere;
+    ${props => themeText(props.theme, 'h4', { props: ['size', 'line', 'weight', 'family'], weight: 700 })}
+    color: ${props => themeColor(props.theme, 'text')};
+  }
+  .ask-name[data-empty] {
+    ${props => themeText(props.theme, 'body', { props: ['size', 'line', 'family'] })}
+    font-weight: normal;
+    color: ${props => themeColor(props.theme, 'text_muted')};
+  }
+  .ask-phone {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
+    color: ${props => themeColor(props.theme, 'text_muted')};
+  }
+`
+
+/* The order folded at the top of a phone's checkout : the first photos, how many items and the total
+   in one row that opens the lines. The row is the page's card (the step cards' border and radius). */
+export const SummaryToggle = styled.section`
+  box-sizing: border-box;
+  ${props => cardBoxCss(props.theme, 'card')}
+  border: ${props => themeBorderWidth(props.theme, 'thin')} ${props => themeBorderStyle(props.theme)} ${props => themeColor(props.theme, 'border')};
+  overflow: hidden;
+  ${props => gapCss(props.theme, 'margin-bottom')}
+  ${props => blockStill(props.theme)}
+
+  .toggle {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    text-align: start;
+    gap: ${props => themeSpace(props.theme, 'md')};
+    width: 100%;
+    min-height: ${props => themeSize(props.theme, 'lg')};
+    padding: ${props => themeSpace(props.theme, 'md')} ${props => themeSpace(props.theme, 'lg')};
+    cursor: pointer;
+  }
+  .toggle:focus-visible {
+    outline: ${props => themeBorderWidth(props.theme, 'thick', { fixed: true })} solid ${props => themeColor(props.theme, 'primary')};
+    outline-offset: -${props => themeBorderWidth(props.theme, 'thick', { fixed: true })};
+  }
+  /* the words come first: the photos are what gives way (they shrink with a factor far above the label's, and the
+     ones that do not fit are cut off the row), so "Your order · 3 items" keeps its words whole on one or two lines */
+  .thumbs {
+    display: flex;
+    flex: 0 100 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .thumbs > * {
+    flex: none;
+    box-sizing: border-box;
+    width: ${props => themeMedia(props.theme, '2xs')};
+    height: ${props => themeMedia(props.theme, '2xs')};
+    border-radius: ${props => themeRadius(props.theme, 'sm')};
+    border: ${props => themeBorderWidth(props.theme, 'thick', { fixed: true })} solid ${props => themeColor(props.theme, 'surface')};
+    object-fit: cover;
+    background: ${props => themeColor(props.theme, 'surface_alt')};
+    margin-inline-start: -${props => themeSpace(props.theme, 'md')};
+  }
+  .thumbs > :first-child {
+    margin-inline-start: 0;
+  }
+  .thumbs .no-photo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: ${props => themeColor(props.theme, 'text_muted')};
+  }
+  .count {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: break-word;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    ${props => themeText(props.theme, 'body', { props: ['size', 'line', 'weight'], weight: 600 })}
+    color: ${props => themeColor(props.theme, 'text')};
+  }
+  .vh {
+    ${srOnlyCss}
+  }
+  .amount {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    ${props => themeText(props.theme, 'body', { props: ['size', 'line', 'weight'], weight: 700 })}
+    color: ${props => themeColor(props.theme, 'text')};
+  }
+  .chevron {
+    flex: none;
+    display: inline-flex;
+    color: ${props => themeColor(props.theme, 'text_muted')};
+  }
+  .body {
+    padding: ${props => themeSpace(props.theme, 'xs')} ${props => themeSpace(props.theme, 'lg')} ${props => themeSpace(props.theme, 'lg')};
+    border-top: ${props => themeBorderWidth(props.theme, 'thin', { fixed: true })} ${props => themeBorderStyle(props.theme)} ${props => themeColor(props.theme, 'border')};
+  }
+  .body[hidden] {
+    display: none;
+  }
+`
+
+/* "Opens when you complete your details" and what is still needed: step 2's folded header while step 1 is not done. */
+export const PaymentLockedNote = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${props => themeSpace(props.theme, 'xxs')};
+  padding: 0 ${props => themeSpace(props.theme, 'lg')} ${props => themeSpace(props.theme, 'md')};
+  ${props => themeText(props.theme, 'body', { props: ['size', 'line'] })}
+  color: ${props => themeColor(props.theme, 'text_muted')};
+
+  p {
+    margin: 0;
+  }
+  .still-needed {
+    color: ${props => themeColor(props.theme, 'text')};
   }
 `

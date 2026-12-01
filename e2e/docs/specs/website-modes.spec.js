@@ -3,7 +3,7 @@ import { APP_ORIGIN } from '../lib/server.cjs'
 import { captureSection, disableMotion, waitForDocumentationReady } from '../lib/capture.js'
 import { installFixtureGlobals, loadFixture, setSharedReadLimit } from '../lib/fixtures.js'
 import { loadManifest } from '../lib/manifest.js'
-import { assertFixtureRequests, assertNoUnknownRequests, assertWebSocketIsolation, createRequestLog, installNetworkGuard, waitForRequestQuiescence } from '../lib/network.js'
+import { assertFixtureRequests, assertNoUnknownRequests, assertWebSocketIsolation, createRequestLog, installNetworkGuard, waitForRequestQuiescence, isAppCancelled } from '../lib/network.js'
 
 const manifest = await loadManifest('website-modes.manifest')
 const clone = value => JSON.parse(JSON.stringify(value))
@@ -149,7 +149,8 @@ const verifyListQuery = (request, franchise = false) => {
   expect(url.searchParams.get('order_type_id')).toBe('2')
   expect(JSON.parse(url.searchParams.get('location'))).toEqual({ lat: 30.2672, lng: -97.7431 })
   expect(url.searchParams.get('page')).toBe('1')
-  expect(url.searchParams.get('page_size')).toBe('25')
+  // the default design of the list (the grid) asks 12 stores at a time (`LISTING_PAGE_SIZE`)
+  expect(url.searchParams.get('page_size')).toBe('12')
   expect(url.searchParams.get('orderBy')).toBe('distance')
   expect(url.searchParams.get('params')).toContain('id,name')
   if (franchise) {
@@ -199,6 +200,7 @@ const setup = async (page, capture) => {
   const languageRead = fixture.routes.find(route => route.sharedFallback && new RegExp(route.pattern).test(languagePath))
   const languageQuery = Object.entries(languageRead.query)
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const url = new URL(request.url())
     const cancelledLanguageRead = request.method() === 'GET' &&
       url.origin === new URL(api.url).origin &&
@@ -224,7 +226,7 @@ const setup = async (page, capture) => {
     const root = page.locator(capture.selector)
     await expect(root.getByRole('heading', { name: 'Shop easily, quickly, and securely.' })).toBeVisible()
     await expect(root.getByText('100 Synthetic Market Street')).toBeVisible()
-    await expect(root.getByRole('button', { name: 'Search' })).toBeVisible()
+    await expect(root.getByRole('button', { name: 'See stores' })).toBeVisible()
     await expect(page).toHaveURL(/\/$/)
   } else {
     const root = page.locator("[data-doc-section='business-menu'][data-doc-state]")
@@ -293,7 +295,8 @@ const assertIsolation = async (page, runtime, capture) => {
     expect(businessTypes).toHaveLength(1); verifyBusinessTypesQuery(businessTypes[0])
     expect(runtime.initialization.storage.filter(item => item.key === 'single_business')).toEqual([{ method: 'setItem', storage: 'local', key: 'single_business' }])
   } else if (isKiosk(capture)) {
-    expect(list).toHaveLength(0); expect(franchise).toHaveLength(0); expect(business).toHaveLength(0); expect(businessTypes).toHaveLength(0)
+    // (the kiosk's home lists the store types: one read of them, and no store at all)
+    expect(list).toHaveLength(0); expect(franchise).toHaveLength(0); expect(business).toHaveLength(0); expect(businessTypes).toHaveLength(1)
   } else {
     expect(list).toHaveLength(0); expect(franchise).toHaveLength(0); expect(business).toHaveLength(1); verifyBusinessQuery(business[0])
     expect(businessTypes).toHaveLength(0)

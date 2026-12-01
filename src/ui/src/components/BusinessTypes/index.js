@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 import Skeleton from 'react-loading-skeleton'
 import { useTheme } from 'styled-components'
 import { BusinessTypeFilter as BusinessTypeFilterController } from '~components/components/BusinessTypeFilter'
@@ -14,10 +15,10 @@ import {
   TileBody,
   TileImage,
   TileSkeleton,
+  TileSkeletonName,
   businessTypesGap,
   businessTypesImageSize,
-  businessTypesLayout,
-  businessTypesTileWidth
+  businessTypesLayout
 } from './styles'
 import { AutoScroll } from '../AutoScroll'
 import { Icon } from '~ui/src/design-system/components/Icon'
@@ -25,6 +26,7 @@ import { BusinessTypeTileButton } from '~ui/src/design-system/components/ButtonA
 import { BUNDLED_IMAGES } from '~/utils/bundledImages'
 import { themeHidden } from '~/utils/themeVisibility'
 import { themeSlot } from '~/utils/themeGroups'
+import { themeControlHeight } from '~/utils/themeTokens'
 
 // A type's image: its own (the API's `image`), else the bundle's of its name
 // (food, groceries, alcohol, laundry; not a theme image), else none
@@ -34,9 +36,19 @@ export const businessTypeImage = (type) =>
   null
 
 /**
+ * The two letters that stand for a type without an image: the first letters of its first two words
+ * ("Grocery Store" is GS), or the first two of its only word ("Food" is FO).
+ */
+export const typeInitials = (name) => {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean)
+  const letters = words.length > 1 ? `${words[0][0]}${words[1][0]}` : (words[0] || '').slice(0, 2)
+  return letters.toUpperCase()
+}
+
+/**
  * A type's image in its box, decorative (the name says it). Without one, or
  * when it fails to load, never a broken image: "All" (the type without id)
- * shows the grid icon, any other type the initial of its name.
+ * shows the grid icon, any other type the two initials of its name.
  */
 const TypeImage = ({ type, label, Box }) => {
   const src = businessTypeImage(type)
@@ -52,7 +64,7 @@ const TypeImage = ({ type, label, Box }) => {
     <Box className='type-image' aria-hidden='true' $placeholder>
       {type?.id === null || type?.id === undefined
         ? <Icon name='grid' />
-        : String(label || '').trim().charAt(0).toUpperCase()}
+        : typeInitials(label)}
     </Box>
   )
 }
@@ -112,7 +124,7 @@ export const BusinessTypesUI = (props) => {
   }
 
   const getCategoryLabel = (type) =>
-    t(`BUSINESS_TYPE_${type.name.replace(/\s/g, '_').toUpperCase()}`, type.name)
+    labelFromApi(t, type.name, `BUSINESS_TYPE_${type.name}`)
 
   const enabledTypes = hasTypes ? types.filter((type) => type.enabled) : []
 
@@ -166,11 +178,12 @@ export const BusinessTypesUI = (props) => {
             {[...Array(6)].map((_, i) => layout === 'tiles'
               ? (
                 <TileSkeleton key={i}>
-                  <Skeleton id='skeleton' height={tileImageSize} width={tileImageSize} />
-                  <Skeleton height={12} width={Math.round(businessTypesTileWidth(theme) * 0.7)} />
+                  <Skeleton inline id='skeleton' height={tileImageSize} width={tileImageSize} />
+                  {/* two lines of the name's text style (a name takes up to two): the tile is as tall as the real one */}
+                  <TileSkeletonName><Skeleton inline width='70%' count={1.6} /></TileSkeletonName>
                 </TileSkeleton>
                 )
-              : <Skeleton id='skeleton' key={i} height={36} width={90} borderRadius={50} />
+              : <Skeleton inline id='skeleton' key={i} height={themeControlHeight(theme, 'chip', pillSlot?.size)} width={90} borderRadius={50} />
             )}
           </PillSkeletonRow>
         )}
@@ -199,6 +212,9 @@ const styles = {
 
 export const BusinessTypes = (props) => {
   const theme = useTheme()
+  // the state of the types already loaded by the page (`typesState`, with the type chosen in `currentTypeSelected`): no
+  // second request for them
+  if (props.typesState) return <BusinessTypesUI {...props} hideAllCategory={themeHidden(theme, 'business_listing.categories.all')} />
   const businessTypeFilterProps = {
     ...props,
     // visibility.business_listing.categories.all hides the "All" type of the

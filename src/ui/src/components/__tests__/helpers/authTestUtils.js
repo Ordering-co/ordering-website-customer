@@ -27,8 +27,6 @@ export const baseLoginUIProps = {
   otpState: '',
   setOtpState: vi.fn(),
   useLoginOtpEmail: false,
-  handleLoginSpoonity: vi.fn(),
-  useLoginSpoonity: false,
   onAuthLoadingChange: vi.fn()
 }
 

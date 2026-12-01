@@ -48,7 +48,7 @@ const sub = (id, name, price = 0, more = {}) => ({ id, name, price, rank: id % 1
 
 // A product as the API serves it. `choosing` has its required groups chosen
 // (preselected); `pending` has them empty.
-const productOf = (state) => {
+export const productOf = (state) => {
   const preselect = !['pending', 'required', 'many'].includes(state)
   const options = [
     { id: 11, rank: 1, name: 'Filling', min: 1, max: 1, suboptions: [sub(111, 'Paneer', 0, { preselected: preselect }), sub(112, 'Spiced potato'), sub(113, 'Cheese and garlic', 0.5)] },
@@ -80,7 +80,7 @@ const productOf = (state) => {
   }
 }
 
-const businessOf = (state) => ({
+export const businessOf = (state) => ({
   id: 1,
   name: 'Cha Sha',
   slug: 'cha-sha',
@@ -119,7 +119,7 @@ const noEvents = [{ emit: () => {}, on: () => {}, off: () => {} }]
  * state. `onAdd` hears each product the form hands to the order. The window
  * remounts when any of the three changes (the form keeps what was chosen).
  */
-export const ProductModalScene = ({ layout, missing, state, open, onClose, onAdd }) => {
+export const ProductModalScene = ({ layout, missing, state, open, onClose, onAdd, lazy }) => {
   const selectedTheme = useCallback((outer) => previewProductTheme(outer, { layout, missing, state }), [layout, missing, state])
   const orderType = state === 'no-address' ? 1 : 2
   // no address is `null`, as the order has it: a missing one is the list's "network error"
@@ -128,7 +128,11 @@ export const ProductModalScene = ({ layout, missing, state, open, onClose, onAdd
     { loading: false, options: { type: orderType, moment: null, ...(noAddress && { address: null }) }, carts: {} },
     { addProduct: async (product) => { onAdd?.(product); return true }, updateProduct: async () => true, addMultiProduct: async () => true }
   ], [onAdd, orderType, noAddress])
-  const product = useMemo(() => productOf(state), [state])
+  // `lazy`: the product as the menu lists it (its name, price and photo); the form asks the API for the rest
+  const product = useMemo(() => {
+    const full = productOf(state)
+    return lazy ? { id: full.id, name: full.name, price: full.price, images: full.images, category_id: full.category_id, load_type: 'lazy' } : full
+  }, [state, lazy])
   const business = useMemo(() => businessOf(state), [state])
   return (
     <StyledThemeProvider theme={selectedTheme}>
@@ -140,7 +144,7 @@ export const ProductModalScene = ({ layout, missing, state, open, onClose, onAdd
                 <EventContext.Provider value={noEvents}>
                   <OrderContext.Provider value={order}>
                     <ProductModal open={open} onClose={onClose} dataDocSection='product-customization-dialog'>
-                      <ProductForm key={`${layout}-${missing}-${state}`} useOrderContext business={business} businessSlug={business.slug} businessId={business.id} product={product} onSave={() => {}} onRequestSchedule={state === 'schedule' ? () => {} : undefined} />
+                      <ProductForm key={`${layout}-${missing}-${state}`} useOrderContext business={business} businessSlug={business.slug} businessId={business.id} {...(lazy && { categoryId: product.category_id, productId: product.id })} product={product} onSave={() => {}} onRequestSchedule={state === 'schedule' ? () => {} : undefined} />
                     </ProductModal>
                   </OrderContext.Provider>
                 </EventContext.Provider>

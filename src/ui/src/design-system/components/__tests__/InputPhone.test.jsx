@@ -58,6 +58,9 @@ describe('InputPhone', () => {
     const select = view.getByRole('combobox', { name: 'Country' })
     expect(select.value).toBe('US')
     expect(select.getAttribute('class')).toContain('ui:opacity-0')
+    // its touch area is 44 px on a phone and with a coarse pointer, around the painted box (a theme may paint the field lower)
+    expect(select.getAttribute('class')).toContain('ui:pointer-coarse:min-h-[44px]')
+    expect(select.getAttribute('class')).toContain('ui:max-mobile:min-h-[44px]')
     expect(view.container.querySelector('[data-slot=input-phone-country] svg[aria-hidden=true]')).toBeTruthy()
   })
 

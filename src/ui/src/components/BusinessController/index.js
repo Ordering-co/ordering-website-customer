@@ -35,14 +35,18 @@ import { useConfig } from '~components/contexts/ConfigContext'
 import { useSession } from '~components/contexts/SessionContext'
 import { BusinessController as BusinessSingleCard } from '~components/components/BusinessController'
 import { findCurrentLapse, todayLapseRange } from '~/utils/businessTime'
+import { entityLogo } from '~/utils/siteBranding'
 import { Alert } from '~ui/src/components/Confirm'
 import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { LoginForm } from '~ui/src/components/LoginForm'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
 import { ForgotPasswordForm } from '~ui/src/components/ForgotPasswordForm'
 import { Button } from '~ui/src/design-system/components/Button'
 import { CardLink } from '~ui/src/styles/Card'
 import { themeVisible } from '~/utils/themeVisibility'
+import { isPreorderAvailable } from '~/utils/preorder'
 import { slotButtonOptions } from '~/utils/themeGroups'
 import { themeImage, themeSpace, themeValue } from '~/utils/themeTokens'
 import { generalUtilities, shape } from '~ui/utils'
@@ -93,6 +97,7 @@ const BusinessControllerUI = (props) => {
 
   const [configState] = useConfig()
   const theme = useTheme()
+  const { openAuth } = useAuthEntry()
   const [, t] = useLanguage()
   const [{ auth }, { login }] = useSession()
   const [{ parsePrice, parseDistance, optimizeImage, parseTime }] = useUtils()
@@ -115,6 +120,8 @@ const BusinessControllerUI = (props) => {
   // (withLogoAndFavorite) without the listing card's look
   const hasLogoAndFavorite = fromBusinessListing || withLogoAndFavorite
   const hideBusinessLogo = !hasLogoAndFavorite || !showBusinessLogo
+  // the card's logo for its surface (logo_dark in dark mode, else logo on its plate)
+  const cardLogo = entityLogo(theme, { logo: businessLogo || business?.logo, logo_dark: business?.logo_dark })
   const hideBusinessFee = !themeVisible(theme, 'business_card.fee')
   const hideBusinessTime = !themeVisible(theme, 'business_card.time')
   const hideBusinessDistance = !themeVisible(theme, 'business_card.distance')
@@ -152,6 +159,8 @@ const BusinessControllerUI = (props) => {
     if (auth) {
       handleFavoriteBusiness && handleFavoriteBusiness(!businessState?.business?.favorite)
     } else {
+      // the access page when the theme uses it; else the window
+      if (openAuth('login')) return
       setModalPageToShow('login')
       setIsModalOpen(true)
     }
@@ -239,13 +248,13 @@ const BusinessControllerUI = (props) => {
                 <Skeleton height={isCustomerMode ? 100 : 140} />
                   )
                 : (
-                <BusinessHeader bgimage={!hideBusinessHeader && resolvedHeader ? optimizeImage(resolvedHeader, 'h_400,c_limit') : ''} logo={showBusinessLogo && (businessLogo || business?.logo) ? optimizeImage((businessLogo || business?.logo), 'h_200,c_limit') : ''} name={business?.name} isClosed={!isBusinessOpen} fromBusinessListing={fromBusinessListing} isShowMap={isShowMap}>
+                <BusinessHeader bgimage={!hideBusinessHeader && resolvedHeader ? optimizeImage(resolvedHeader, 'h_400,c_limit') : ''} logo={showBusinessLogo && cardLogo.src ? optimizeImage(cardLogo.src, 'h_200,c_limit') : ''} logoPlate={cardLogo.plate} name={business?.name} isClosed={!isBusinessOpen} fromBusinessListing={fromBusinessListing} isShowMap={isShowMap}>
                   <BusinessTags hasRibbon={!!business?.ribbon?.enabled}>
                     {(businessFeatured ?? business?.featured) && showCrown &&
                       <span className='crown'>
                         <Icon name="crown" label={showFeaturedBadge ? t('FEATURED', 'Featured') : undefined} />
                       </span>}
-                    {(!hideBusinessOffer || !hideBusinessPreorder) && !isCustomLayout && (configState?.configs?.preorder_status_enabled?.value === '1') && (
+                    {(!hideBusinessOffer || !hideBusinessPreorder) && !isCustomLayout && isPreorderAvailable({ configs: configState?.configs, orderType: orderState?.options?.type }) && (
                       <div className={isShowMap ? 'map-business-tag' : 'business-tag'}>
                         {!hideBusinessOffer && !!getBusinessOffer((businessOffers ?? business?.offers)) && <span>{t('DISCOUNT', 'Discount')}{' '}{getBusinessOffer((businessOffers ?? business?.offers))}</span>}
                         {!hideBusinessPreorder && !isBusinessOpen && <span>{t('PREORDER', 'Preorder')}</span>}
@@ -276,7 +285,7 @@ const BusinessControllerUI = (props) => {
                   <WrapperBusinessLogo isSkeleton={isSkeleton} isCustomerMode={isCustomerMode}>
                     {!isSkeleton
                       ? (
-                        <BusinessLogo bgimage={optimizeImage((businessLogo || business?.logo), 'h_200,c_limit')} />
+                        <BusinessLogo bgimage={optimizeImage(cardLogo.src, 'h_200,c_limit')} data-logo-plate={cardLogo.plate || undefined} />
                         )
                       : (
                         <Skeleton height={70} width={70} />
@@ -506,10 +515,9 @@ const BusinessControllerUI = (props) => {
       />
       {isModalOpen && (
         <DialogOverlay
-          legacyMaxWidth
           open={isModalOpen}
           onClose={() => closeAuthModal()}
-          width='50%'
+          width={AUTH_WINDOW_WIDTH}
         >
           {modalPageToShow === 'login' && (
             <LoginForm

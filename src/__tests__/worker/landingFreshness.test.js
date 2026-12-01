@@ -241,7 +241,7 @@ describe('worker: the Full Website `/` and the store\'s privacy', () => {
   })
 })
 
-describe('worker: `/` is not painted when the app does not mount the landing there (kiosk, Spoonity login)', () => {
+describe('worker: `/` is not painted when the app does not mount the landing there (kiosk)', () => {
   beforeEach(() => {
     vi.stubGlobal('HTMLRewriter', FakeHTMLRewriter)
     vi.stubGlobal('caches', fakeCaches())
@@ -255,18 +255,10 @@ describe('worker: `/` is not painted when the app does not mount the landing the
 
   const painted = (html) => html.includes('landing-ssr') || html.includes('__LANDING__')
 
-  it('control: neither kiosk nor Spoonity login: painted; a Spoonity query without its token, or any other, still is', async () => {
+  it('control: not a kiosk: painted, with any query (an old integration link, implementation notes, is just one)', async () => {
     expect(painted((await callWorker('/')).html)).toBe(true)
-    expect(painted((await callWorker('/?integration_code=spoonity')).html)).toBe(true)
+    expect(painted((await callWorker('/?integration_code=legacy&integration_token=abc')).html)).toBe(true)
     expect(painted((await callWorker('/?utm_source=x')).html)).toBe(true)
-  })
-
-  it('the Spoonity login in the query: no server paint, no seed, no JSON-LD', async () => {
-    const { html } = await callWorker('/?integration_code=spoonity&integration_token=abc')
-    expect(painted(html)).toBe(false)
-    expect(html).not.toContain('STORE-SSR')
-    expect(html).not.toContain('ld+json')
-    expect(ssrState.calls).toBe(0)
   })
 
   it('a kiosk (the served config\'s use_kiosk, the client\'s own `settings.use_kiosk`): no server paint, no seed, no JSON-LD', async () => {

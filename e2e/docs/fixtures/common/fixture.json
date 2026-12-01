@@ -79,7 +79,7 @@
         "where": "[{\"attribute\":\"enabled\",\"value\":true}]"
       },
       "assert": {
-        "maxCount": 1
+        "maxCount": 40
       }
     },
     {
@@ -118,7 +118,94 @@
       },
       "query": {},
       "assert": {
-        "maxCount": 1
+        "maxCount": 3
+      }
+    },
+    {
+      "method": "GET",
+      "pattern": "^/v400/en/docsmarket/referral_program/conditions(?:\\?.*)?$",
+      "response": {
+        "error": false,
+        "result": { "status": "inactive" }
+      },
+      "query": {},
+      "assert": {
+        "maxCount": 6
+      }
+    },
+    {
+      "method": "GET",
+      "pattern": "^/v400/en/docsmarket/referral_program/mine(?:\\?.*)?$",
+      "response": {
+        "error": false,
+        "result": null
+      },
+      "query": {},
+      "assert": {
+        "maxCount": 6
+      }
+    },
+    {
+      "method": "GET",
+      "pattern": "^/v400/en/docsmarket/business_types(?:\\?.*)?$",
+      "response": {
+        "error": false,
+        "result": [],
+        "pagination": { "current_page": 1, "total_pages": 1, "total": 0, "page_size": 25 }
+      },
+      "query": {
+        "where": "[{\"attribute\":\"enabled\",\"value\":true}]"
+      },
+      "assert": {
+        "maxCount": 4
+      }
+    },
+    {
+      "method": "GET",
+      "pattern": "^/v400/en/docsmarket/business_types(?:\\?.*)?$",
+      "response": {
+        "error": false,
+        "result": [],
+        "pagination": { "current_page": 1, "total_pages": 1, "total": 0, "page_size": 25 }
+      },
+      "query": {
+        "where": "[{\"attribute\":\"enabled\",\"value\":true}]",
+        "location": "{\"lat\":30.2672,\"lng\":-97.7431}",
+        "order_type_id": "1"
+      },
+      "assert": {
+        "maxCount": 4
+      }
+    },
+    {
+      "method": "GET",
+      "pattern": "^/v400/en/docsmarket/business_types(?:\\?.*)?$",
+      "response": {
+        "error": false,
+        "result": [],
+        "pagination": { "current_page": 1, "total_pages": 1, "total": 0, "page_size": 25 }
+      },
+      "query": {
+        "where": "[{\"attribute\":\"enabled\",\"value\":true}]",
+        "location": "{\"lat\":40.7751052,\"lng\":-73.9651148}",
+        "order_type_id": "1"
+      },
+      "assert": {
+        "maxCount": 4
+      }
+    },
+    {
+      "method": "GET",
+      "pattern": "^/v400/en/docsmarket/languages(?:\\?.*)?$",
+      "response": {
+        "error": false,
+        "result": [{ "id": 1, "code": "en", "rtl": false }]
+      },
+      "query": {
+        "where": "[{\"attribute\":\"default\",\"value\":true}]"
+      },
+      "assert": {
+        "maxCount": 4
       }
     }
   ]

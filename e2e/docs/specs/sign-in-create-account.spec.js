@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('sign-in-create-account.manifest')
@@ -71,7 +72,7 @@ const setup = async (page, { mobile = false } = {}) => {
     void popup.close()
   })
   page.on('pageerror', error => browserEvents.pageErrors.push(error.message))
-  page.on('requestfailed', request => browserEvents.failedRequests.push(request.url()))
+  page.on('requestfailed', request => { if (!isAppCancelled(request)) browserEvents.failedRequests.push(request.url()) })
   page.on('frameattached', frame => browserEvents.attachedFrames.push(frame))
   page.context().on('page', openedPage => {
     if (openedPage !== page) browserEvents.extraPages.push(openedPage)
@@ -177,10 +178,10 @@ test.describe('Authentication entry documentation', () => {
         await login.locator("[data-doc-control='authentication-phone-tab']").click()
         await expect(login).toHaveAttribute('data-doc-state', 'cellphone')
         await expect(login).toHaveAttribute('data-doc-flow', 'password')
-        await expect(login.locator("[data-doc-control='authentication-sms-entry']")).toBeVisible()
+        await expect(login.locator("[data-doc-control='authentication-use-code']")).toBeVisible()
       }
       if (capture.id === 'authentication-sms-desktop') {
-        await login.locator("[data-doc-control='authentication-sms-entry']").click()
+        await login.locator("[data-doc-control='authentication-use-code']").click()
         await expect(login).toHaveAttribute('data-doc-flow', 'sms-pre-send')
         await expect(login.locator("[data-doc-control='authentication-submit']")).toContainText('Get verify code')
       }

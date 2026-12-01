@@ -39,20 +39,23 @@ export const validOneSignalAppId = (value) => {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text) ? text : null
 }
 
+const validSegmentKey = (value) => (isPlaceholderId(value) ? null : String(value).trim())
+
 /**
  * The tracking ids App.js mounts the Analytics/FacebookPixel/Segment
- * trackers with: the single business's own id when `singleBusiness` is
- * active, else the project's config id; null (never mount) when that value
- * is blank or a placeholder.
+ * trackers with. The project's own id (`track_id_google_analytics`,
+ * `facebook_id`, `segment_track_id`) wins on every site type. When the
+ * project has no valid one and `singleBusiness` is active (One store, kiosk or
+ * `use_marketplace`), the store id of config.json (`store_google_analytics_id`,
+ * `store_facebook_pixel_id`, `store_segment_id`) is the fallback. When
+ * neither is a real id (blank or a placeholder), null: never mount.
  */
 export const integrationIds = ({ configs, settings, singleBusiness } = {}) => {
-  const ga = singleBusiness ? settings?.store_google_analytics_id : configs?.track_id_google_analytics?.value
-  const pixel = singleBusiness ? settings?.store_facebook_pixel_id : configs?.facebook_id?.value
-  const segment = singleBusiness ? settings?.store_segment_id : configs?.segment_track_id?.value
+  const fallback = (key) => (singleBusiness ? settings?.[key] : null)
 
   return {
-    gaId: validGoogleAnalyticsId(ga),
-    pixelId: validFacebookPixelId(pixel),
-    segmentKey: isPlaceholderId(segment) ? null : String(segment).trim()
+    gaId: validGoogleAnalyticsId(configs?.track_id_google_analytics?.value) ?? validGoogleAnalyticsId(fallback('store_google_analytics_id')),
+    pixelId: validFacebookPixelId(configs?.facebook_id?.value) ?? validFacebookPixelId(fallback('store_facebook_pixel_id')),
+    segmentKey: validSegmentKey(configs?.segment_track_id?.value) ?? validSegmentKey(fallback('store_segment_id'))
   }
 }

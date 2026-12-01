@@ -4,6 +4,8 @@ import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { baseLoginUIProps } from '../../__tests__/helpers/authTestUtils'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 
+import { LoginForm } from '../index'
+
 // The sub-elements of the login a theme may hide (visibility auth.social,
 // auth.signup_link).
 
@@ -58,8 +60,6 @@ vi.mock('~ui/src/components/SmsLogin', () => ({
   SmsLoginButton: () => <button type='button'>sms</button>
 }))
 
-import { LoginForm } from '../index'
-
 const hiding = (keys) => themeWithValues((values) => {
   keys.forEach((key) => { values.visibility[key] = false })
   return values
@@ -81,20 +81,24 @@ describe('LoginForm — sub-elements the theme hides', () => {
     expect(getByText('Sign up')).toBeInTheDocument()
   })
 
-  it('auth.social hidden: no social login, the SMS login (a method) stays', () => {
-    const { queryByText, getByText } = renderLogin(hiding(['auth.social']), {
-      loginTab: 'cellphone',
-      useLoginByCellphone: true
-    })
+  it('auth.social hidden: no social login', () => {
+    const { queryByText } = renderLogin(hiding(['auth.social']))
     expect(queryByText('fb')).toBeNull()
     expect(queryByText('apple')).toBeNull()
-    expect(getByText('sms')).toBeInTheDocument()
+  })
+
+  it('the social logins come BEFORE the link to sign up, in one row', () => {
+    const { getByText, container } = renderLogin(themeWithValues())
+    const social = container.querySelector('[data-auth-social]')
+    expect(social).toContainElement(getByText('fb'))
+    expect(social).toContainElement(getByText('apple'))
+    expect(social.compareDocumentPosition(getByText('Sign up')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('auth.signup_link hidden: no "New on…? Sign up"', () => {
     const { queryByText } = renderLogin(hiding(['auth.signup_link']))
     expect(queryByText('Sign up')).toBeNull()
-    expect(queryByText('New on Ordering?')).toBeNull()
+    expect(queryByText('New to Ordering?')).toBeNull()
   })
 
   it('auth.forgot_password_link: hides "Forgot your password?" and its link; the default shows them', () => {
@@ -131,8 +135,9 @@ describe('LoginForm — labels above the fields (field.base.label_position)', ()
     expect(labelOf(container, password)).toHaveTextContent('Password')
   })
 
-  it('by default (placeholder): no labels over the fields', () => {
+  it('the labels are over the fields whatever the theme says: with text in a field its name stays', () => {
     const { container } = renderLogin(themeWithValues())
-    expect(container.querySelector('label[for]')).toBeNull()
+    const email = container.querySelector('input[name="email"]')
+    expect(labelOf(container, email)).toHaveTextContent('Email')
   })
 })

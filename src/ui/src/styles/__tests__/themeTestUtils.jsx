@@ -15,8 +15,11 @@ export const local = buildLocalTheme()
 export const defaultTheme = buildAppTheme(local, null)
 
 // The defaults as a complete v2 envelope, after `mutate` changes its values.
+// The tests of the search fields open the grouped screen (B) on a computer, so these values choose it: the schema's default
+// there is the dropdown (`defaultTheme` has it; searchLayout.test.js and SearchDropdown.test.jsx cover it).
 export const themeWithValues = (mutate = (values) => values) => {
   const values = buildCompleteValues()
+  values.components.search_bar.base.layout = 'grouped'
   return buildAppTheme(local, envelope(mutate(values) ?? values))
 }
 
@@ -29,13 +32,28 @@ export const rebuildTheme = (theme, mutate = (values) => values) => {
 }
 
 // The theme with the store page's `classic` template (Cover and tabs), the page the tests of its own pieces
-// (tabs bar, header actions, the phone's cart bar at any width) read; the schema's default is the direct menu.
+// (tabs bar, header actions, the phone's cart bar at any width) read; the schema's default is the direct menu without
+// the cart column.
 export const classicStoreTheme = () => themeWithValues((values) => {
   values.components.store_page.base.template = 'classic'
   return values
 })
 
-// The theme with the direct menu without the cart column (`menu_index_no_cart`): the desktop's cart is the header's drawer.
+// The theme with the visual showcase (`showcase`, the design C).
+export const showcaseStoreTheme = () => themeWithValues((values) => {
+  values.components.store_page.base.template = 'showcase'
+  return values
+})
+
+// The theme with the direct menu with its cart column (`menu_index`, the design B): the desktop's cart is beside the
+// menu. It is no longer the schema's default, so a test of B asks for it.
+export const directMenuStoreTheme = () => themeWithValues((values) => {
+  values.components.store_page.base.template = 'menu_index'
+  return values
+})
+
+// The theme with the direct menu without the cart column (`menu_index_no_cart`, the schema's default): the desktop's
+// cart is the header's drawer.
 export const noCartColumnStoreTheme = () => themeWithValues((values) => {
   values.components.store_page.base.template = 'menu_index_no_cart'
   return values

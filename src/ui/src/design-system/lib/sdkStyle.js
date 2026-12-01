@@ -47,7 +47,7 @@ export const stripeElementOptions = (theme) => ({ showIcon: true, style: stripeE
 
 /**
  * The `appearance` option of Stripe's `Elements` (the Payment Element and the other elements that draw their own
- * field): no Stripe theme, our colors, font and corner as variables, and the field's box (border, hover, focus,
+ * field): the active theme's colors, font and corner as variables, and the field's box (border, hover, focus,
  * error) and the label and error text as rules.
  */
 export const stripeAppearance = (theme) => {
@@ -57,7 +57,6 @@ export const stripeAppearance = (theme) => {
   const size = textSize(theme, vars)
   const border = (name) => vars[`--ui-input-${name}-border`] ?? vars['--ui-input-border']
   return {
-    theme: 'none',
     variables: {
       fontFamily: vars['--ui-input-text-family'],
       fontSizeBase: `${size}px`,

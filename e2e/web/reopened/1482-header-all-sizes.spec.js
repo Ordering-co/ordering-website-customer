@@ -84,7 +84,7 @@ const timeChipShareTheRow = async ({ app, page }, type, label) => {
   await expect(page.locator('[data-app-header]')).toBeVisible({ timeout: 30_000 })
   await app.settle()
   await expect(page.locator('#business_name')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(() => page.evaluate(() => { window.scrollTo(0, 1200); return window.scrollY }), 'the page scrolls').toBeGreaterThan(900)
+  await expect.poll(() => page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY }), 'the page scrolls').toBeGreaterThan(500)
   const chip = page.locator('[data-doc-section=header-order-context-chip]')
   await expect(chip, 'the scrolled header shows the time chip').toBeVisible()
   const g = await page.evaluate(() => {

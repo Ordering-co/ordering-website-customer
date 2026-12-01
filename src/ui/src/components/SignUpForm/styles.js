@@ -5,6 +5,7 @@ import { linkThemeRules } from '~ui/src/styles/Link'
 import { fieldErrorTextCss, fieldGap } from '~ui/src/styles/Field'
 import { authCheckboxLabelCss, authRedirectColorCss, authRedirectTextCss, authSocialCss } from '~/utils/authForm'
 import { sectionTitleCss } from '~ui/src/styles/SectionHeader'
+import { MOBILE_TOUCH_QUERY } from '~ui/src/styles/TouchSlot'
 
 export const SignUpContainer = styled.div`
   width: 100%;
@@ -109,24 +110,20 @@ export const RedirectLink = styled.div`
   `}
   /* the link (Log in…) of components.link */
   ${({ theme }) => `&& a { ${linkThemeRules(theme)} }`}
+  /* a touch target of its own (44px), the text of the link where it was */
+  @media ${MOBILE_TOUCH_QUERY} {
+    && a { display: inline-flex; align-items: center; /* touch-target */ min-block-size: 44px; }
+  }
 `
 
 export const SocialButtons = styled.div`
   width: ${({ isPopup }) => isPopup ? '100%' : '80%'};
 
-  ${({ isPopup }) => isPopup && css`
-    flex: 1;
-  `}
-
-  /* one over the other (side by side, equal columns, from 576px in a modal):
-     a grid, so the full width buttons share the row without overflowing it */
+  /* Google, Apple and Facebook share one row at every width : a grid of equal columns, so the buttons
+     fit it without overflowing */
   display: grid;
-  ${({ isPopup }) => isPopup && css`
-    @media (min-width: 576px) {
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
-    }
-  `}
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   /* the block of components.auth_form: social_margin over it, social_gap
      between its buttons (the buttons are the base Button's) */
   ${({ theme }) => authSocialCss(theme)}
@@ -246,21 +243,15 @@ export const TermsConditionWrapper = styled.div`
 
 export const PromotionsWrapper = styled(TermsConditionWrapper)``
 
+// The business and driver sign ups: two discreet links at the end of the window, side by side while they fit
 export const BussinessAndDriverSignUp = styled.div`
   width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
 
-  @media (min-width: 993px) {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-
-  /* md between the buttons and over them (the form's rhythm);
-     the social buttons that follow keep their xl above */
   ${({ theme }) => css`
-    gap: ${themeSpace(theme, 'md')};
+    gap: 0 ${themeSpace(theme, 'lg')};
     margin-top: ${themeSpace(theme, 'md')};
     margin-bottom: 0;
   `}

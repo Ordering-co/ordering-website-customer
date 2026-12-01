@@ -1,12 +1,13 @@
 import { Primitive } from './stylePrimitive'
 
-export const OtpWrapper = Primitive
+export const Container = Primitive
 export const WrapperText = Primitive
 export const WarningText = Primitive
 export const ErrorText = Primitive
-export const ValidationText = Primitive
-export const CountdownTimer = Primitive
-export const Container = Primitive
-export const FormInput = Primitive
-export const InputWrapper = Primitive
-export const ButtonsWrapper = Primitive
+export const FieldError = Primitive
+export const Actions = Primitive
+export const Expiry = Primitive
+export const ExpiryTime = Primitive
+export const Announce = Primitive
+export const Muted = Primitive
+export const Destination = Primitive

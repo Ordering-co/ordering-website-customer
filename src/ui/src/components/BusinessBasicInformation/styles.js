@@ -8,6 +8,7 @@ import { Button } from '~ui/src/design-system/components/Button'
 import { getThemeCss, getThemeMobileCss, MOBILE_WEB_MAX_WIDTH } from '~/utils/themeCss'
 import { snapWeight } from '@orderingco/ordering-theme-engine/css'
 import { ribbonCss } from '~ui/src/styles/Ribbon'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
 
 /**
  * The size of the store's logo (components.business_header.base.logo_size,
@@ -162,6 +163,7 @@ const BusinessLogoStyled = styled.div`
   @media (min-width: 576px) {
     min-height: ${({ theme }) => headerCss(theme).logo_size};
   }
+  ${({ theme }) => logoPlateBackdropCss(theme)}
 `
 export const BusinessLogo = (props) => {
   const style = {}

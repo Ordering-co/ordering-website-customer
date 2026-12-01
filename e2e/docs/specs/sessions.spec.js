@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('sessions.manifest')
@@ -143,15 +144,17 @@ const stateForCapture = capture => {
 const actForCapture = async (page, capture, target) => {
   if (capture.id === 'session-delete-confirm-desktop') {
     await target.locator("[data-doc-control='session-item'][data-doc-current='false'] [data-doc-control='session-delete']").click()
-    await expect(page.locator("[data-doc-section='sessions-confirmation']")).toContainText('delete this session')
+    await expect(page.locator("[data-doc-section='sessions-confirmation']")).toContainText('will have to sign in again')
   }
   if (capture.id === 'sessions-delete-all-confirm-desktop') {
+    // signing out everywhere is folded in this device's card
+    await target.locator("[data-doc-control='sessions-everywhere-toggle']").click()
     await target.locator("[data-doc-control='sessions-delete-all']").click()
-    await expect(page.locator("[data-doc-section='sessions-confirmation']")).toContainText('delete all sessions?')
+    await expect(page.locator("[data-doc-section='sessions-confirmation']")).toContainText('this one included')
   }
   if (capture.id === 'sessions-delete-others-confirm-desktop') {
     await target.locator("[data-doc-control='sessions-delete-others']").click()
-    await expect(page.locator("[data-doc-section='sessions-confirmation']")).toContainText('except current')
+    await expect(page.locator("[data-doc-section='sessions-confirmation']")).toContainText('This device stays signed in')
   }
 }
 
@@ -162,6 +165,7 @@ const setup = async (page, capture, options = {}) => {
   const browserEvents = { pageErrors: [], failedRequests: [], attachedFrames: [], extraPages: [], deleteHeaders: [] }
   page.on('pageerror', error => browserEvents.pageErrors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browserEvents.failedRequests.push({ origin: target.origin, pathname: target.pathname })
   })
@@ -203,7 +207,7 @@ const setup = async (page, capture, options = {}) => {
     await expect(target.locator("[data-doc-control='session-item']")).toHaveCount(2)
     const currentSession = target.locator("[data-doc-control='session-item'][data-doc-current='true']")
     await expect(currentSession).toHaveCount(1)
-    await expect(currentSession.getByText('Current', { exact: true })).toBeVisible()
+    await expect(currentSession.getByText('This device', { exact: true })).toBeVisible()
   }
   if (state === 'inactive') await expect(target.locator("[data-doc-control='sessions-activate']")).toBeVisible()
   await actForCapture(page, capture, target)
@@ -282,7 +286,7 @@ test.describe('Sessions documentation', () => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Private deletion assertion runs on desktop only.')
     const runtime = await setup(page, manifest.captures[0], { mutation: 'delete-other' })
     await runtime.target.locator("[data-doc-control='session-item'][data-doc-current='false'] [data-doc-control='session-delete']").click()
-    await page.locator("[data-doc-section='sessions-confirmation']").getByRole('button', { name: 'Accept' }).click()
+    await page.locator("[data-doc-section='sessions-confirmation']").getByRole('button', { name: 'Sign out', exact: true }).click()
     await expect(runtime.target.locator("[data-doc-control='session-item']")).toHaveCount(1)
     await expect(runtime.target.locator("[data-doc-control='session-item'][data-doc-current='true']")).toHaveCount(1)
     const remove = runtime.requestLog.matched.filter(request => request.method === 'DELETE' && request.pattern === deleteOtherPattern)
@@ -298,7 +302,7 @@ test.describe('Sessions documentation', () => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Private delete-others assertion runs on desktop only.')
     const runtime = await setup(page, manifest.captures[0], { mutation: 'delete-others' })
     await runtime.target.locator("[data-doc-control='sessions-delete-others']").click()
-    await page.locator("[data-doc-section='sessions-confirmation']").getByRole('button', { name: 'Accept' }).click()
+    await page.locator("[data-doc-section='sessions-confirmation']").getByRole('button', { name: 'Sign out the others' }).click()
     await expect(runtime.target.locator("[data-doc-control='session-item']")).toHaveCount(1)
     await expect(runtime.target.locator("[data-doc-control='session-item'][data-doc-current='true']")).toHaveCount(1)
     const remove = runtime.requestLog.matched.filter(request => request.method === 'DELETE' && request.pattern === deleteAllPattern)

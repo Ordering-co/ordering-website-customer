@@ -225,6 +225,10 @@ export const PillSkeletonRow = styled.div`
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
+  /* a placeholder is a box of its own size, not a word on a line (which leaves the room of a descender) */
+  .react-loading-skeleton {
+    display: block;
+  }
   gap: ${props => themeSpace(props.theme, 'sm')};
   gap: ${props => baseCss(props.theme).gap};
   width: max-content;
@@ -238,4 +242,22 @@ export const TileSkeleton = styled.span`
   flex-shrink: 0;
   width: ${({ theme }) => businessTypesTileWidth(theme)}px;
   gap: ${({ theme }) => baseCss(theme).image_gap};
+
+  .react-loading-skeleton {
+    display: block;
+  }
+`
+
+// The line of a tile's name while the types load: the name's text style, so its height is the line of the real name
+export const TileSkeletonName = styled.span`
+  display: block;
+  width: 100%;
+  text-align: center;
+  ${({ theme }) => themePart(theme, BUSINESS_TYPES, { text: 'base.label' })}
+
+  .react-loading-skeleton {
+    display: block;
+    margin-inline: auto;
+    line-height: inherit;
+  }
 `

@@ -1,5 +1,6 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { activeOrder } from '../../__tests__/helpers/ordersTestMocks'
 import { resetGoogleMapsFailed } from '~ui/hooks/useGoogleMapsFailed'
@@ -76,8 +77,11 @@ beforeEach(() => {
   window.scrollTo = vi.fn()
 })
 
-afterEach(() => {
+afterEach(async () => {
   resetGoogleMapsFailed()
+  await act(async () => {
+    document.documentElement.removeAttribute('data-appearance')
+  })
 })
 
 const render = () => renderWithProviders(<OrderDetails orderId={orderFixture.uuid} />)
@@ -89,13 +93,23 @@ describe('OrderDetails: live map -> Mapbox static failover', () => {
     expect(getByTestId('google-maps-stub')).toBeInTheDocument()
   })
 
-  it('without a Google key, the live map falls back to a Mapbox static image', () => {
+  it('without a Google key, the Mapbox fallback follows the website appearance', async () => {
     configState.configs = { map_box_token: { value: 'pk.test-token' } }
     const { container, queryByTestId } = render()
     expect(queryByTestId('google-maps-stub')).toBeNull()
     const img = container.querySelector('#google-maps-image')
     expect(img).not.toBeNull()
-    expect(img.getAttribute('src')).toContain('api.mapbox.com')
+    expect(img.getAttribute('src')).toContain('api.mapbox.com/styles/v1/mapbox/streets-v12/')
+
+    await act(async () => {
+      document.documentElement.dataset.appearance = 'dark'
+    })
+    expect(container.querySelector('#google-maps-image').getAttribute('src')).toContain('/dark-v11/')
+
+    await act(async () => {
+      document.documentElement.dataset.appearance = 'light'
+    })
+    expect(container.querySelector('#google-maps-image').getAttribute('src')).toContain('/streets-v12/')
   })
 
   it('without a Google key or a Mapbox token, the map block renders nothing', () => {

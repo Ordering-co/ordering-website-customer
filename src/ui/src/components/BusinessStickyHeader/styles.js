@@ -1,10 +1,11 @@
 import styled, { css } from 'styled-components'
 import { themePart, themeShadowDown, themeSize } from '~/utils/themeTokens'
 import { headerSide } from '~ui/src/components/Header/styles'
-import { HEADER_OFFSET_VAR, HEADER_SCROLL_REVEAL } from '~ui/src/components/Header/scrollBehavior'
+import { HEADER_OFFSET_VAR, HEADER_SCROLL_REVEAL, HEADER_STATE_HIDDEN } from '~ui/src/components/Header/scrollBehavior'
 import { motionCss } from '~/utils/themeMotion'
 import { getThemeCss, MOBILE_WEB_MAX_WIDTH } from '~/utils/themeCss'
 import { rtlMirrorCss } from '~ui/src/styles/Chevron'
+import { logoPlateCss } from '~ui/src/styles/Logo'
 
 /* The business's header, fixed on top once the page scrolls past the name
    (`fixed-name`): a header of components.header (its height, background, text
@@ -79,6 +80,20 @@ export const StickyBrandLogo = styled.img`
   height: ${props => themeSize(props.theme, 'sm')};
   max-width: 100%;
   object-fit: contain;
+  ${props => logoPlateCss(props.theme)}
+
+  /* its dark plate hugs the logo, centered where the logo was */
+  &[data-logo-plate] {
+    flex-grow: 0;
+    margin-inline: auto;
+  }
+
+  /* With a revealing header showing (it has the same logo in its own row, implementation notes) this one is not shown: it is,
+     as the header goes out, the brand the bar keeps. It keeps its box (the bar does not change). */
+  ${props => motionCss(props.theme, 'header', ['opacity'])}
+  html:has([data-app-header][data-scroll-behavior='${HEADER_SCROLL_REVEAL}']:not([data-scroll-state='${HEADER_STATE_HIDDEN}'])) & {
+    opacity: 0;
+  }
 `
 
 /* the back arrow points to the start of the line: mirrored right to left */

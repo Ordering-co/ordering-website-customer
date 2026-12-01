@@ -93,6 +93,16 @@ describe('Cart', () => {
     expect(getByText('Total')).toBeInTheDocument()
   })
 
+  // the cart that "Order again" leaves in the order has no list of taxes (taxes undefined): it used to throw reading 'reduce'
+  it('a cart with no list of taxes shows its subtotal, with the cart\'s own tax when the prices include it', () => {
+    const noTaxes = { ...cart, taxes: undefined, tax: 1, business: { ...businessFixture, tax_type: 1 } }
+    const { unmount } = renderWithProviders(<Cart cart={noTaxes} />)
+    expect(screen.getByText('Subtotal').nextElementSibling).toHaveTextContent('$10.5')
+    unmount()
+    renderWithProviders(<Cart cart={{ ...noTaxes, business: { ...businessFixture, tax_type: 2 } }} />)
+    expect(screen.getByText('Subtotal').nextElementSibling).toHaveTextContent('$9.5')
+  })
+
   it('recovers and edits an existing cart comment for the current customer', () => {
     const handleChangeComment = vi.fn()
     renderWithProviders(<Cart cart={{ ...cart, comment: 'No salt' }} handleChangeComment={handleChangeComment} />)
@@ -337,5 +347,20 @@ describe('the cart\'s own buttons (design system Button)', () => {
     // without cta_full_width the Checkout is half of the row
     const half = renderWithProviders(<Cart cart={{ ...cart, valid: true }} onClickCheckout={vi.fn()} />, { theme })
     expect(getComputedStyle(half.getByRole('button', { name: 'Checkout' }).parentElement).width).toBe('50%')
+  })
+
+  it('labels a referral reduction as a referral discount and leaves a store coupon named', () => {
+    const referral = renderWithProviders(
+      <Cart cart={{ ...cart, discount: 4, total: 5.5, offers: [], referral: { applied: true, amount: 4, total_reduction: 4 } }} />
+    )
+    expect(referral.getAllByText('Referral discount').length).toBeGreaterThan(0)
+    expect(referral.queryByText('Discount')).toBeNull()
+    referral.unmount()
+
+    const coupon = renderWithProviders(
+      <Cart cart={{ ...cart, discount: 4, total: 5.5, offers: [{ id: 9, name: 'Summer sale', target: 1, summary: { discount: 4 } }] }} />
+    )
+    expect(coupon.getAllByText('Summer sale').length).toBeGreaterThan(0)
+    expect(coupon.queryByText('Referral discount')).toBeNull()
   })
 })

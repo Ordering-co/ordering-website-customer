@@ -1,7 +1,7 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderWithClassicAuth as renderWithProviders } from '~ui/src/components/__tests__/helpers/authClassicTheme'
 import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { Checkout } from '../index'
 import { PaymentOptionSquare } from '../../PaymentOptionSquare'
@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => {
   const handlerClickPlaceOrder = vi.fn()
   return {
     windowSize: { width: 1024, height: 768 },
+    entryStore: false,
     userDetailsProps: null,
+    designViews: [],
+    extraOptions: {},
     paymentOptionsProps: null,
     signUpFormProps: null,
     loginFormProps: null,
@@ -77,6 +80,14 @@ vi.mock('libphonenumber-js', () => ({
 }))
 vi.mock('react-loading-skeleton', () => ({ default: () => <div data-testid='skeleton' /> }))
 vi.mock('~ui/src/components/NotFoundSource', () => ({ NotFoundSource: () => null }))
+// a test makes the visitor's entry page this cart's store; Checkout must not care
+vi.mock('~/utils/singleStore', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    isEntryStore: (...args) => mocks.entryStore || actual.isEntryStore(...args)
+  }
+})
 // setupTests' 1024 px by default; a test sets a small screen through mocks
 vi.mock('~ui/hooks/useWindowSize', () => ({ useWindowSize: () => mocks.windowSize }))
 vi.mock('~ui/src/components/CartContent', () => ({ CartContent: () => null }))
@@ -170,6 +181,13 @@ vi.mock('~ui/src/components/PlaceSpot', () => ({ PlaceSpot: () => null }))
 vi.mock('~ui/src/components/OrderContextUI', () => ({ OrderContextUI: () => null }))
 vi.mock('~ui/src/components/BusinessReservation', () => ({ BusinessReservation: () => null }))
 vi.mock('../OrderDetail', () => ({ OrderDetail: () => null }))
+// the design of guided steps is a stub that paints the classic one: here it also hands over what it was given
+vi.mock('../CheckoutStepsDesign', () => ({
+  CheckoutStepsDesign: ({ view }) => {
+    mocks.designViews.push(['steps', view])
+    return view.renderClassic()
+  }
+}))
 vi.mock('../../RewardsBanner', () => ({ RewardsBanner: () => null }))
 vi.mock('../../CheckoutStudentDetails', () => ({ CheckoutStudentDetails: () => null }))
 vi.mock('~components/contexts/OrderContext', async () => {
@@ -211,7 +229,7 @@ vi.mock('~components/components/Checkout', () => ({
 const noop = () => {}
 
 const renderCheckout = (cart, type = 2, { theme, ...props } = {}) => {
-  mocks.orderState = { loading: false, options: { type }, carts: { 'businessId:1': cart } }
+  mocks.orderState = { loading: false, options: { type, ...mocks.extraOptions }, carts: { 'businessId:1': cart } }
   mocks.businessDetails = { business: cart.business, loading: false, error: null }
   return renderWithProviders(
     <Checkout cartUuid={cart.uuid} handleOrderRedirect={noop} handleCheckoutRedirect={noop} {...props} />,
@@ -262,6 +280,7 @@ describe('Checkout guest step (B)', () => {
     mocks.guestFormSaveOutcome = null
     mocks.customerState = { user: null }
     mocks.windowSize = { width: 1024, height: 768 }
+    mocks.entryStore = false
     mocks.handlerClickPlaceOrder.mockReset()
     mocks.readCart.mockReset()
     mocks.readCart.mockResolvedValue({ content: { error: false, result: { status: 0 } } })
@@ -270,7 +289,7 @@ describe('Checkout guest step (B)', () => {
 
   it('a guest allowed to check out gets the form right away: no "Continue as guest", with login and sign-up links above it', async () => {
     const { findByText, queryByText } = renderCheckout(baseCart)
-    await findByText('Continue to payment')
+    await findByText(/^Continue to payment · /)
     expect(queryByText('Continue as guest')).not.toBeInTheDocument()
     expect(mocks.userDetailsProps.isCheckoutGuestForm).toBe(true)
     expect(mocks.userDetailsProps.isUserDetailsEdit).toBe(true)
@@ -286,6 +305,63 @@ describe('Checkout guest step (B)', () => {
     expect(queryByText('Continue as guest')).not.toBeInTheDocument()
     fireEvent.click(signUp)
     await waitFor(() => expect(mocks.signUpFormProps?.isGuest).toBe(true))
+  })
+
+  // the project's guest checkout settings rule on a One store site and
+  // when the visitor entered on this store, as on the marketplace
+  describe('the guest checkout settings rule on One store and entry store sites ', () => {
+    const oneStore = () => themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', business_slug: 'demo-store' } })
+    const settingsOff = { configs: { guest_checkout_enabled: { value: '0' }, allowed_order_types_guest_checkout: { value: '' } } }
+    const onlyDelivery = { configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'delivery' } } }
+
+    const expectLoginOrSignUp = async ({ findByText, queryByText, queryByTestId }) => {
+      const signUp = await findByText('Sign up')
+      expect(queryByText('Login')).toBeInTheDocument()
+      expect(queryByText('Guest checkout is not available for this order type.')).toBeInTheDocument()
+      expect(queryByText('Continue as guest')).not.toBeInTheDocument()
+      // the guest details form is not shown
+      expect(mocks.userDetailsProps).toBeNull()
+      expect(queryByTestId('guest-form-field')).not.toBeInTheDocument()
+      // the existing sign-up flow, sending the guest's token so the cart is kept
+      fireEvent.click(signUp)
+      await waitFor(() => expect(mocks.signUpFormProps?.isGuest).toBe(true))
+    }
+
+    it('One store, setting off: asks to log in or sign up instead of the guest form', async () => {
+      mocks.configState = settingsOff
+      await expectLoginOrSignUp(renderCheckout(baseCart, 2, { theme: oneStore() }))
+    })
+
+    it('One store, setting on but the order type is not allowed: asks to log in or sign up', async () => {
+      mocks.configState = onlyDelivery
+      await expectLoginOrSignUp(renderCheckout(baseCart, 2, { theme: oneStore() }))
+    })
+
+    it('entry store (not a One store site), setting off: asks to log in or sign up', async () => {
+      mocks.configState = settingsOff
+      mocks.entryStore = true
+      await expectLoginOrSignUp(renderCheckout(baseCart))
+    })
+
+    it('One store, setting on and the order type allowed: the guest form stays as today', async () => {
+      const { findByText, queryByText } = renderCheckout(baseCart, 2, { theme: oneStore() })
+      await findByText(/^Continue to payment · /)
+      expect(mocks.userDetailsProps.isCheckoutGuestForm).toBe(true)
+      expect(queryByText('Guest checkout is not available for this order type.')).not.toBeInTheDocument()
+      expect(queryByText('Sign up')).not.toBeInTheDocument()
+    })
+
+    it('entry store, setting on and the order type allowed: the guest form stays as today', async () => {
+      mocks.entryStore = true
+      const { findByText } = renderCheckout(baseCart)
+      await findByText(/^Continue to payment · /)
+      expect(mocks.userDetailsProps.isCheckoutGuestForm).toBe(true)
+    })
+
+    it('normal marketplace navigation, setting off: same prompt (unchanged)', async () => {
+      mocks.configState = settingsOff
+      await expectLoginOrSignUp(renderCheckout(baseCart))
+    })
   })
 
   it('"Sign up for faster checkout" opens SignUpForm with isGuest and the guest\'s own data prefilled, and never places the order on success', async () => {
@@ -600,7 +676,7 @@ describe('Checkout guest step (B)', () => {
 
   it('with step 1 incomplete the CTA reads "Continue to payment", stays enabled, and clicking it submits the guest form instead of calling the controller', async () => {
     const { findByText } = renderCheckout(baseCart)
-    const button = (await findByText('Continue to payment')).closest('button')
+    const button = (await findByText(/^Continue to payment · /)).closest('button')
     expect(button).not.toBeDisabled()
     fireEvent.click(button)
     expect(mocks.guestFormSubmitCount).toBe(1)
@@ -785,7 +861,7 @@ describe('Checkout guest step (B)', () => {
     const { findByText } = renderCheckout(baseCart) // default checkoutFieldsState: first_name required_with_guest
     await findByText('Step 1 of 2')
     await findByText('your details')
-    const button = (await findByText('Continue to payment')).closest('button')
+    const button = (await findByText(/^Continue to payment · /)).closest('button')
     fireEvent.click(button)
     expect(mocks.guestFormSubmitCount).toBe(1)
     expect(mocks.handlerClickPlaceOrder).not.toHaveBeenCalled()
@@ -826,9 +902,9 @@ describe('Checkout guest step (B)', () => {
     }
     mocks.guestFormSaveOutcome = 'success'
     const { findByText } = renderCheckout({ ...baseCart, balance: 0 })
-    await findByText('Place Order · $9.5')
+    await findByText('Place Order')
     act(() => { mocks.userDetailsProps.onDirtyChange(true) })
-    const button = (await findByText('Place Order · $9.5')).closest('button')
+    const button = (await findByText('Place Order')).closest('button')
     fireEvent.click(button)
     expect(mocks.guestFormSubmitCount).toBe(1)
     expect(mocks.handlerClickPlaceOrder).not.toHaveBeenCalled()
@@ -846,7 +922,7 @@ describe('Checkout guest step (B)', () => {
     await findByText('Place Order · $9.5')
     expect(mocks.paymentOptionsProps.listOpen).toBe(false)
     act(() => { mocks.userDetailsProps.onDirtyChange(true) })
-    const advance = (await findByText('Continue to payment')).closest('button')
+    const advance = (await findByText(/^Continue to payment · /)).closest('button')
     fireEvent.click(advance)
     expect(mocks.guestFormSubmitCount).toBe(1)
     // The form may unmount while it saves.
@@ -860,22 +936,59 @@ describe('Checkout guest step (B)', () => {
     expect(mocks.handlerClickPlaceOrder).toHaveBeenCalledTimes(1)
   })
 
-  it('a guest paying with Stripe sees sign-up when confirming after the save', async () => {
+  // a guest pays with the four Stripe methods without signing up
+  it.each(['stripe', 'stripe_connect', 'stripe_connect_v2', 'stripe_redirect'])('a guest paying with %s places the order after the save, with no sign-up', async (gateway) => {
     mocks.controllerProps = {
       ...mocks.controllerProps,
       checkoutFieldsState: { loading: false, fields: [] },
-      paymethodSelected: { id: 2, gateway: 'stripe', paymethod_id: 2 }
+      paymethodSelected: { id: 2, gateway, paymethod_id: 2, data: { id: 7, card_token: 'tok', type: 'card', card: { brand: 'visa', last4: '4242' } } }
     }
     mocks.guestFormSaveOutcome = 'success'
     const { findByText } = renderCheckout(baseCart)
     await findByText('Place Order · $9.5')
     act(() => { mocks.userDetailsProps.onDirtyChange(true) })
     mocks.signUpFormProps = undefined
-    fireEvent.click((await findByText('Continue to payment')).closest('button'))
+    fireEvent.click((await findByText(/^Continue to payment · /)).closest('button'))
     expect(mocks.signUpFormProps).toBeUndefined()
     fireEvent.click((await findByText('Place Order · $9.5')).closest('button'))
-    await waitFor(() => expect(mocks.signUpFormProps?.isGuest).toBe(true))
+    await waitFor(() => expect(mocks.handlerClickPlaceOrder).toHaveBeenCalledTimes(1))
+    expect(mocks.signUpFormProps).toBeUndefined()
+  })
+
+  it.each(['stripe', 'stripe_connect', 'stripe_connect_v2', 'stripe_redirect'])('a registered account paying with %s places the order as before', async (gateway) => {
+    mocks.sessionState = { user: { id: 5, name: 'Ana', lastname: 'García', email: 'ana@example.com' }, loading: false, auth: true, token: 'tok' }
+    mocks.controllerProps = {
+      ...mocks.controllerProps,
+      checkoutFieldsState: { loading: false, fields: [] },
+      paymethodSelected: { id: 2, gateway, paymethod_id: 2, data: { id: 7, card_token: 'tok', type: 'card', card: { brand: 'visa', last4: '4242' } } }
+    }
+    mocks.signUpFormProps = undefined
+    const { findByText } = renderCheckout(baseCart, 1)
+    fireEvent.click((await findByText('Place Order · $9.5')).closest('button'))
+    await waitFor(() => expect(mocks.handlerClickPlaceOrder).toHaveBeenCalledTimes(1))
+    expect(mocks.signUpFormProps).toBeUndefined()
+  })
+
+  // implementation notes keeps ruling: a guest who is not allowed cannot pay with Stripe either, and the card never opens the sign up
+  it('a guest who is not allowed paying with Stripe stays blocked and nothing opens the sign up by itself', async () => {
+    mocks.configState = { configs: { guest_checkout_enabled: { value: '0' }, allowed_order_types_guest_checkout: { value: '' } } }
+    mocks.controllerProps = {
+      ...mocks.controllerProps,
+      checkoutFieldsState: { loading: false, fields: [] },
+      paymethodSelected: { id: 2, gateway: 'stripe', paymethod_id: 2, data: { id: 7, card_token: 'tok' } }
+    }
+    mocks.signUpFormProps = undefined
+    const { findByText, queryByText, container } = renderCheckout(baseCart)
+    await findByText('Sign up')
+    expect(queryByText('Guest checkout is not available for this order type.')).toBeInTheDocument()
+    expect(mocks.signUpFormProps).toBeUndefined()
+    const cta = container.querySelector('[data-doc-control="checkout-place-order"]')
+    if (cta) {
+      fireEvent.click(cta)
+      expect(cta).toBeDisabled()
+    }
     expect(mocks.handlerClickPlaceOrder).not.toHaveBeenCalled()
+    expect(mocks.signUpFormProps).toBeUndefined()
   })
 
   it('a failed save (dirty, one click) never places the order and releases the spinner', async () => {
@@ -888,7 +1001,7 @@ describe('Checkout guest step (B)', () => {
     const { findByText } = renderCheckout(baseCart)
     await findByText('Place Order · $9.5')
     act(() => { mocks.userDetailsProps.onDirtyChange(true) })
-    const button = (await findByText('Continue to payment')).closest('button')
+    const button = (await findByText(/^Continue to payment · /)).closest('button')
     fireEvent.click(button)
     expect(mocks.guestFormSubmitCount).toBe(1)
     expect(mocks.handlerClickPlaceOrder).not.toHaveBeenCalled()
@@ -905,7 +1018,7 @@ describe('Checkout guest step (B)', () => {
     const { findByText } = renderCheckout(baseCart)
     await findByText('Place Order · $9.5')
     act(() => { mocks.userDetailsProps.onDirtyChange(true) })
-    const button = (await findByText('Continue to payment')).closest('button')
+    const button = (await findByText(/^Continue to payment · /)).closest('button')
     fireEvent.click(button)
     expect(mocks.guestFormSubmitCount).toBe(1)
     // canceling: the form reports clean again without ever calling
@@ -917,8 +1030,8 @@ describe('Checkout guest step (B)', () => {
   // round 2, issue 5: the links render under the heading, not above it
   // (round 5: the step's title is "Your details", mockup B)
   it('the guest links render under the "Your details" heading (round 2: moved down)', async () => {
-    const { findByText } = renderCheckout(baseCart)
-    const heading = await findByText('Your details')
+    const { findByText, findByRole } = renderCheckout(baseCart)
+    const heading = await findByRole('heading', { name: 'Your details' })
     const link = await findByText('Sign up for faster checkout')
     // eslint-disable-next-line no-bitwise
     expect(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -1099,6 +1212,7 @@ describe('Checkout guest step (B)', () => {
         onPlaceOrderClick={props.onPlaceOrderClick}
         reconcileOrder={props.reconcileOrder}
         onPlaceSent={props.onPlaceSent}
+        checkBeforePlace={props.checkBeforePlace}
       />
     )
 
@@ -1140,6 +1254,67 @@ describe('Checkout guest step (B)', () => {
         expect(handleOrderRedirect).toHaveBeenCalledWith('order-3')
         expect(handleOrderRedirect).toHaveBeenCalledTimes(1)
         expect(placeCart).toHaveBeenCalledTimes(1)
+      })
+
+      // Square goes through the same check as the main button, before it tokenizes or sends anything
+      describe('the checkout rules stop Square before it tokenizes or sends ', () => {
+        const openCard = async (tokenize) => {
+          window.Square = { payments: () => ({ card: async () => ({ attach: async () => {}, tokenize }) }) }
+          mocks.paymentOptionsContent = squareDialog
+          const view = setup()
+          act(() => document.querySelector('script[src*=squarecdn]').onload())
+          fireEvent.click(await view.findByRole('tab', { name: 'Card payments' }))
+          const button = document.getElementById('card-button')
+          await waitFor(() => expect(button).not.toBeDisabled())
+          return { view, button }
+        }
+
+        it('a guest the settings block: nothing is tokenized or placed, and the dialog says guest checkout is not available', async () => {
+          const placeCart = vi.fn().mockResolvedValue({ error: false, result: { status: 2 } })
+          mocks.orderActions = { ...mocks.orderActions, placeCart }
+          mocks.configState = { configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'delivery' } } }
+          const tokenize = vi.fn().mockResolvedValue({ status: 'OK', token: 'fake-card' })
+          const { view, button } = await openCard(tokenize)
+
+          await act(async () => activate(button))
+          expect(tokenize).not.toHaveBeenCalled()
+          expect(placeCart).not.toHaveBeenCalled()
+          expect(mocks.handlerClickPlaceOrder).not.toHaveBeenCalled()
+          expect(view.getAllByRole('alert').map(node => node.textContent)).toContain('Guest checkout is not available for this order type.')
+          expect(button).not.toBeDisabled()
+        })
+
+        it('a required comment left empty: nothing is tokenized or placed, and the dialog lists what is still needed', async () => {
+          const placeCart = vi.fn().mockResolvedValue({ error: false, result: { status: 2 } })
+          mocks.orderActions = { ...mocks.orderActions, placeCart }
+          const tokenize = vi.fn().mockResolvedValue({ status: 'OK', token: 'fake-card' })
+          const commentField = { order_type_id: 2, enabled: true, required_with_guest: true, validation_field: { code: 'comments' } }
+          mocks.controllerProps = { ...mocks.controllerProps, checkoutFieldsState: { loading: false, fields: [commentField] }, paymethodSelected: cash }
+          window.Square = { payments: () => ({ card: async () => ({ attach: async () => {}, tokenize }) }) }
+          mocks.paymentOptionsContent = squareDialog
+          const view = renderCheckout({ ...baseCart, comment: null })
+          act(() => document.querySelector('script[src*=squarecdn]').onload())
+          fireEvent.click(await view.findByRole('tab', { name: 'Card payments' }))
+          const button = document.getElementById('card-button')
+          await waitFor(() => expect(button).not.toBeDisabled())
+
+          await act(async () => activate(button))
+          expect(tokenize).not.toHaveBeenCalled()
+          expect(placeCart).not.toHaveBeenCalled()
+          expect(view.getAllByRole('alert').map(node => node.textContent)).toContain('Still needed: a comment')
+        })
+
+        it('with nothing missing Square goes on to tokenize and place', async () => {
+          const placeCart = vi.fn().mockResolvedValue({ error: true, result: ['Internal error'] })
+          mocks.orderActions = { ...mocks.orderActions, placeCart }
+          const tokenize = vi.fn().mockResolvedValue({ status: 'OK', token: 'fake-card' })
+          const { view, button } = await openCard(tokenize)
+
+          await act(async () => activate(button))
+          expect(tokenize).toHaveBeenCalledTimes(1)
+          expect(placeCart).toHaveBeenCalledTimes(1)
+          expect(view.queryByText(/Still needed/)).toBeNull()
+        })
       })
 
       it('a read that fails, or a cart still open, leaves the next attempt allowed', async () => {
@@ -1309,7 +1484,7 @@ describe('Checkout guest step (B)', () => {
   describe('round 4: proposal B layout', () => {
     it('desktop zone order: progress, context, step 1, step 2 — the summary card (right) carries the CTA last', async () => {
       const { findByText, container } = renderCheckout(baseCart)
-      await findByText('Continue to payment')
+      await findByText(/^Continue to payment · /)
       const zones = ['checkout-progress', 'checkout-context', 'checkout-step-details', 'checkout-step-payment']
         .map((key) => container.querySelector(`[data-doc-section="${key}"]`))
       zones.forEach((node) => expect(node).not.toBeNull())
@@ -1326,14 +1501,16 @@ describe('Checkout guest step (B)', () => {
       expect(summaryPieces[summaryPieces.length - 1]).toBe(cta)
     })
 
-    it('step 2 stays mounted (hidden) while step 1 is not done; the header shows a plain method summary, not Change/Required', async () => {
+    it('step 2 stays mounted (hidden) while step 1 is not done; it says it opens when the details are complete and what is missing, not Change/Required', async () => {
       const { findByText, container } = renderCheckout(baseCart)
-      await findByText('Continue to payment')
+      await findByText(/^Continue to payment · /)
       // PaymentOptions is rendered (its own preselect/cash logic keeps
       // running) even though the step reads as collapsed
       expect(mocks.paymentOptionsProps).not.toBeNull()
       const step2 = container.querySelector('[data-doc-section="checkout-step-payment"]')
-      expect(step2).toHaveTextContent('Choose a payment method')
+      expect(step2).toHaveTextContent('Opens when you complete your details.')
+      expect(step2.querySelector('[data-doc-section="checkout-payment-locked"]')).toHaveTextContent('Still needed:')
+      expect(step2).not.toHaveTextContent('Already chosen')
       const hiddenContent = step2.querySelector('[hidden]')
       expect(hiddenContent).not.toBeNull()
       expect(container.querySelector('[data-doc-section="checkout-payment-section"]')).toBeTruthy()
@@ -1372,18 +1549,21 @@ describe('Checkout guest step (B)', () => {
       expect(mocks.addressDetailsProps).not.toBeNull()
     })
 
-    it('the progress says the order type and its moment; the context card "Pickup at {business} · {moment}"', async () => {
+    it('the time is read once, in the context card ("Pickup at {business}", then the time row), not in the progress', async () => {
       const { findByText, container } = renderCheckout(baseCart)
-      expect(await findByText('Pickup · ASAP')).toBeInTheDocument()
+      expect(await findByText('Pickup at Demo Store')).toBeInTheDocument()
+      expect(container.querySelector('[data-doc-section="checkout-progress"]')).not.toHaveTextContent('ASAP')
       const context = container.querySelector('[data-doc-section="checkout-context"]')
-      expect(context.querySelector('[data-doc-section="checkout-business-details"]')).toHaveTextContent('Pickup at Demo Store · ASAP')
+      expect(context.querySelector('[data-doc-section="checkout-business-details"]')).toHaveTextContent('Pickup at Demo Store')
+      expect(context.querySelector('[data-doc-section="checkout-business-details"]')).not.toHaveTextContent('ASAP')
+      expect(context.querySelector('[data-doc-section="checkout-time"]')).toHaveTextContent('ASAP')
       // no logo in the context card: the summary's store row has it
       expect(context.querySelector('img')).toBeNull()
     })
 
     it('an eat-in order\'s context card says so', async () => {
       const { findByText } = renderCheckout(baseCart, 3)
-      expect(await findByText('Eat in at Demo Store · ASAP')).toBeInTheDocument()
+      expect(await findByText('Eat in at Demo Store')).toBeInTheDocument()
     })
 
     it('step 1: "Edit" in the card\'s header while the form is closed; "Cancel" there while it is open over saved details; never the form\'s own X', async () => {
@@ -1415,7 +1595,7 @@ describe('Checkout guest step (B)', () => {
       mocks.sessionState = { user: { id: 5, name: 'Ana', lastname: 'García', email: 'ana@example.com' }, loading: false, auth: true, token: 'tok' }
       mocks.controllerProps = { ...mocks.controllerProps, checkoutFieldsState: { loading: false, fields: [] } }
       const empty = renderCheckout(baseCart)
-      await empty.findByText('Your details')
+      await empty.findByRole('heading', { name: 'Your details' })
       expect(empty.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
       expect(mocks.userDetailsProps.CollapsedSummaryComponent).toBeTruthy()
       empty.unmount()
@@ -1435,8 +1615,8 @@ describe('Checkout guest step (B)', () => {
     it('step 1: a guest with nothing saved yet gets no "Cancel" over the open form', async () => {
       mocks.sessionState = { user: { guest_id: 'guest-1' }, loading: false, auth: true, token: 'tok' }
       mocks.controllerProps = { ...mocks.controllerProps, checkoutFieldsState: { loading: false, fields: [] } }
-      const { findByText, queryByText } = renderCheckout(baseCart)
-      await findByText('Your details')
+      const { findByRole, queryByText } = renderCheckout(baseCart)
+      await findByRole('heading', { name: 'Your details' })
       act(() => { mocks.userDetailsProps.setIsOpenUserData(true) })
       expect(queryByText('Cancel')).not.toBeInTheDocument()
       expect(queryByText('Edit')).not.toBeInTheDocument()
@@ -1519,7 +1699,7 @@ describe('Checkout guest step (B)', () => {
       }
       const { findByText, queryByText, container } = renderCheckout(baseCart, 2, { isCustomerMode: true })
       expect(await findByText('Step 2 of 2')).toBeInTheDocument()
-      expect(queryByText('Continue to payment')).not.toBeInTheDocument()
+      expect(queryByText(/^Continue to payment · /)).not.toBeInTheDocument()
       expect(queryByText('your details')).not.toBeInTheDocument()
       expect(container.querySelector('[data-doc-section="checkout-step-payment"] [hidden]')).toBeNull()
     })
@@ -1536,7 +1716,7 @@ describe('Checkout guest step (B)', () => {
       mocks.controllerProps = { ...mocks.controllerProps, paymethodSelected: { id: 3, gateway: 'braintree', paymethod_id: 3 } }
       const cart = { ...baseCart, status: 4, paymethod_id: 3, paymethod_data: { card: { brand: 'visa', last4: '4242' } } }
       const { findByText, getByLabelText, container } = renderCheckout(cart) // default: step 1 incomplete
-      await findByText('Continue to payment')
+      await findByText(/^Continue to payment · /)
       const step2 = container.querySelector('[data-doc-section="checkout-step-payment"]')
       expect(step2.querySelector('[hidden]')).not.toBeNull()
       const warning = await findByText('The payment has not been successful, please try again')
@@ -1570,7 +1750,7 @@ describe('Checkout guest step (B)', () => {
 
     it('a free order with step 1 incomplete: step 2\'s folded header says no payment is needed', async () => {
       const { findByText, container } = renderCheckout({ ...baseCart, balance: 0 })
-      await findByText('Continue to payment')
+      await findByText(/^Continue to payment · /)
       const header = container.querySelector('[data-doc-section="checkout-step-payment"]').firstElementChild
       expect(header).toHaveTextContent('No payment needed for this order.')
       expect(header).not.toHaveTextContent('Choose a payment method')
@@ -1581,10 +1761,16 @@ describe('Checkout guest step (B)', () => {
       renderCheckout(baseCart)
       await waitFor(() => expect(mocks.userDetailsProps?.CollapsedSummaryComponent).toBeTruthy())
       const Collapsed = mocks.userDetailsProps.CollapsedSummaryComponent
-      const { getByText } = renderWithProviders(
-        <Collapsed userData={{ name: 'Ana', middle_name: 'María', lastname: 'García', second_lastname: 'López', guest_email: 'ana@example.com' }} />
+      const { getByText, container } = renderWithProviders(
+        <Collapsed userData={{ name: 'Ana', middle_name: 'María', lastname: 'García', second_lastname: 'López', guest_email: 'ana@example.com', guest_cellphone: '2025550123' }} />
       )
-      expect(getByText('Ana María García López · ana@example.com')).toBeInTheDocument()
+      // each value is a whole piece of its own (no separator to hang at the end of a line in RTL); the
+      // whole line is the title for whoever reads it cut off
+      expect(getByText('Ana María García López').tagName).toBe('BDI')
+      expect(getByText('ana@example.com').tagName).toBe('BDI')
+      expect(getByText('2025550123').tagName).toBe('BDI')
+      expect(container.firstElementChild).toHaveAttribute('title', 'Ana María García López · ana@example.com · 2025550123')
+      expect(container.textContent).not.toContain('·')
     })
 
     it('small screens: while step 2\'s body waits, the bar lists "your details", not the payment hint', async () => {
@@ -1605,7 +1791,7 @@ describe('Checkout guest step (B)', () => {
     it('"Cancel" over an open form with something saved, even with a required field missing (as the form\'s X was)', async () => {
       // default: Ana's details saved, first_name required -> the form opens
       const { findByText } = renderCheckout(baseCart)
-      await findByText('Continue to payment')
+      await findByText(/^Continue to payment · /)
       act(() => { mocks.userDetailsProps.setIsOpenUserData(true) })
       const cancel = (await findByText('Cancel')).closest('button')
       expect(cancel).toHaveAttribute('data-doc-control', 'checkout-customer-cancel')
@@ -1635,7 +1821,7 @@ describe('Checkout guest step (B)', () => {
     it('the saved card\'s delete is an icon piece with its name and its base icon, and does not place the order', async () => {
       mocks.controllerProps = { ...mocks.controllerProps, paymethodSelected: { id: 3, gateway: 'braintree', paymethod_id: 3 } }
       const { findByText, getByLabelText } = renderCheckout(braintreeCart, 2, { theme: themeWithValues() })
-      await findByText('Continue to payment')
+      await findByText(/^Continue to payment · /)
       const remove = getByLabelText('Delete card')
       expect(remove).toHaveAttribute('data-slot', 'button')
       expect(remove).toHaveAttribute('type', 'button')
@@ -1759,7 +1945,7 @@ describe('Checkout guest step (B)', () => {
     it('closed form: "Continue to payment" opens it and submits it once, so it says what is missing; the controller is not called', async () => {
       signedIn()
       const { findByText, container } = renderCheckout(baseCart)
-      const button = (await findByText('Continue to payment')).closest('button')
+      const button = (await findByText(/^Continue to payment · /)).closest('button')
       expect(container.querySelector('[data-doc-control="profile-form"]')).toBeNull()
       fireEvent.click(button)
       await waitFor(() => expect(mocks.profileFormSubmitCount).toBe(1))
@@ -1777,7 +1963,7 @@ describe('Checkout guest step (B)', () => {
       await waitFor(() => expect(container.querySelector('[data-doc-control="profile-form"]')).not.toBeNull())
       await settle()
       expect(mocks.profileFormSubmitCount).toBe(0)
-      fireEvent.click((await findByText('Continue to payment')).closest('button'))
+      fireEvent.click((await findByText(/^Continue to payment · /)).closest('button'))
       await settle()
       expect(mocks.profileFormSubmitCount).toBe(1)
       expect(mocks.handlerClickPlaceOrder).not.toHaveBeenCalled()
@@ -1789,7 +1975,7 @@ describe('Checkout guest step (B)', () => {
       fireEvent.click(await findByText('Edit'))
       await waitFor(() => expect(container.querySelector('[data-doc-control="profile-form"]')).not.toBeNull())
       act(() => { mocks.userDetailsProps.onDirtyChange(true) })
-      const button = (await findByText('Continue to payment')).closest('button')
+      const button = (await findByText(/^Continue to payment · /)).closest('button')
       fireEvent.click(button)
       await settle()
       expect(mocks.profileFormSubmitCount).toBe(1)
@@ -1802,11 +1988,140 @@ describe('Checkout guest step (B)', () => {
 
     it('a guest still submits only the guest form, once', async () => {
       const { findByText } = renderCheckout(baseCart)
-      fireEvent.click((await findByText('Continue to payment')).closest('button'))
+      fireEvent.click((await findByText(/^Continue to payment · /)).closest('button'))
       await settle()
       expect(mocks.guestFormSubmitCount).toBe(1)
       expect(mocks.profileFormSubmitCount).toBe(0)
       expect(mocks.handlerClickPlaceOrder).not.toHaveBeenCalled()
     })
+  })
+})
+
+// the design the theme chose (components.checkout.base.template); the state and the logic stay in
+// CheckoutUI, which hands the design one `view`
+describe('Checkout designs (the view CheckoutUI hands over)', () => {
+  const withTemplate = (template) => themeWithValues((values) => {
+    values.components.checkout.base.template = template
+    return values
+  })
+
+  beforeEach(() => {
+    window.scrollTo = noop
+    mocks.designViews = []
+    mocks.extraOptions = {}
+    mocks.windowSize = { width: 1024, height: 768 }
+    mocks.sessionState = { user: { guest_id: 'guest-1', name: 'Ana', lastname: 'García', guest_email: 'ana@example.com', guest_cellphone: '7700900123', country_phone_code: '44' }, loading: false, auth: true, token: 'tok' }
+    mocks.configState = { configs: { guest_checkout_enabled: { value: '1' }, allowed_order_types_guest_checkout: { value: 'pickup' } } }
+    mocks.controllerProps = { ...mocks.controllerProps, paymethodSelected: null, placing: false, checkoutFieldsState: { loading: false, fields: [] } }
+  })
+
+  it('a theme without the key paints the two steps design, which the other two do not get', async () => {
+    const { container } = renderCheckout(baseCart)
+    await waitFor(() => expect(container.querySelector('[data-doc-section="checkout-step-details"]')).not.toBeNull())
+    expect(mocks.designViews).toEqual([])
+  })
+
+  it.each([['steps']])('%s gets the view and, until its design exists, paints the two steps', async (template) => {
+    const { container } = renderCheckout(baseCart, 2, { theme: withTemplate(template) })
+    await waitFor(() => expect(container.querySelector('[data-doc-section="checkout-step-details"]')).not.toBeNull())
+    expect(container.querySelector('[data-doc-control="checkout-place-order"]')).not.toBeNull()
+    const [name, view] = mocks.designViews[mocks.designViews.length - 1]
+    expect(name).toBe(template)
+    expect(view.template).toBe(template)
+  })
+
+  it('the view carries the data, the parts and the actions the designs compose', async () => {
+    renderCheckout({ ...baseCart, total: 24.5 }, 2, { theme: withTemplate('steps') })
+    await waitFor(() => expect(mocks.designViews.length).toBeGreaterThan(0))
+    const { data, parts, actions, refs } = mocks.designViews[mocks.designViews.length - 1][1]
+    expect(data.cart.uuid).toBe('cart-1')
+    expect(data.order).toMatchObject({ type: 2, isDelivery: false, isPickup: true })
+    expect(data.moment).toMatchObject({ isScheduled: false })
+    expect(data.customer).toMatchObject({ isGuest: true, guestAllowed: true })
+    // what is charged is the balance, the total less what a wallet or a coupon covers
+    expect(data.total).toMatchObject({ value: 9.5, cartTotal: 24.5, toPay: true })
+    expect(data.submit.label).toMatch(/^(Continue to payment|Place Order)/)
+    expect(Array.isArray(data.missing)).toBe(true)
+    ;['header', 'pendingNotice', 'progress', 'contextCard', 'customerForm', 'customerExtras', 'customerActions', 'willAskFor', 'payment', 'paymentNotices',
+      'driverTips', 'totals', 'orderSummary', 'rewards', 'storeRow', 'warnings', 'placeOrderButton', 'placeOrderError', 'slowNotice', 'missingList', 'modals']
+      .forEach((part) => expect(typeof parts[part], part).toBe('function'))
+    ;['placeOrder', 'focusAndScrollTo', 'submitGuestForm', 'goToMissing', 'openLogin', 'openSignup', 'openMoment', 'editCustomer', 'cancelCustomerEdit', 'togglePayment']
+      .forEach((action) => expect(typeof actions[action], action).toBe('function'))
+    expect(refs).toHaveProperty('placeOrderBar')
+  })
+
+  it('every missing item names the block a design groups it under', async () => {
+    mocks.controllerProps = { ...mocks.controllerProps, checkoutFieldsState: { loading: false, fields: [{ order_type_id: 2, enabled: true, required_with_guest: true, validation_field: { code: 'lastname' } }] } }
+    mocks.sessionState = { user: { guest_id: 'guest-1' }, loading: false, auth: true, token: 'tok' }
+    renderCheckout(baseCart, 2, { theme: withTemplate('steps') })
+    await waitFor(() => expect(mocks.designViews.length).toBeGreaterThan(0))
+    const { data } = mocks.designViews[mocks.designViews.length - 1][1]
+    expect(data.missing.map((item) => [item.key, item.block])).toEqual(expect.arrayContaining([['customer_details', 'details'], ['payment_method', 'payment']]))
+    data.missing.forEach((item) => expect(item.selector).toBeTruthy())
+  })
+
+  // what a design (guided steps) reads of the order for its review
+  describe('data.order.address and data.payment', () => {
+    const lastView = async () => {
+      await waitFor(() => expect(mocks.designViews.length).toBeGreaterThan(0))
+      return mocks.designViews[mocks.designViews.length - 1][1]
+    }
+    const withMethod = (patch = {}) => ({
+      ...baseCart,
+      paymethod_id: 1,
+      business: { ...baseCart.business, paymethods: [{ paymethod: { id: 1, gateway: 'cash', name: 'Cash' } }] },
+      ...patch
+    })
+
+    it('a delivery says where it goes, as the order has it; a pickup has none', async () => {
+      mocks.extraOptions = { address: { address: '350 5th Ave, New York' } }
+      renderCheckout(baseCart, 1, { theme: withTemplate('steps') })
+      expect((await lastView()).data.order.address).toBe('350 5th Ave, New York')
+      cleanup()
+      mocks.designViews = []
+      renderCheckout(baseCart, 2, { theme: withTemplate('steps') })
+      expect((await lastView()).data.order.address).toBeNull()
+    })
+
+    it('a delivery with no address yet has none', async () => {
+      renderCheckout(baseCart, 1, { theme: withTemplate('steps') })
+      expect((await lastView()).data.order.address).toBeNull()
+    })
+
+    it('a method with a name is that name; nothing chosen is none', async () => {
+      mocks.controllerProps = { ...mocks.controllerProps, paymethodSelected: { id: 1, gateway: 'cash', paymethod_id: 1 } }
+      renderCheckout(withMethod(), 2, { theme: withTemplate('steps') })
+      expect((await lastView()).data.payment).toMatchObject({ chosen: true, label: 'Cash', gateway: 'cash' })
+      cleanup()
+      mocks.designViews = []
+      mocks.controllerProps = { ...mocks.controllerProps, paymethodSelected: null }
+      renderCheckout(baseCart, 2, { theme: withTemplate('steps') })
+      expect((await lastView()).data.payment).toMatchObject({ chosen: false, label: null })
+    })
+
+    it('a card is its brand and last digits', async () => {
+      mocks.controllerProps = { ...mocks.controllerProps, paymethodSelected: { id: 1, gateway: 'stripe', paymethod_id: 1, data: { id: 'card_1' } } }
+      renderCheckout(withMethod({ paymethod_data: { card: { brand: 'visa', last4: '4242' } } }), 2, { theme: withTemplate('steps') })
+      expect((await lastView()).data.payment.label).toBe('Visa · •••• 4242')
+    })
+
+    it('a free order has no method to name', async () => {
+      renderCheckout(withMethod({ balance: 0 }), 2, { theme: withTemplate('steps') })
+      expect((await lastView()).data.payment).toMatchObject({ chosen: false, label: null })
+    })
+  })
+
+  it('payment({ plain, bare }) is the methods alone: no heading row, no Required, no Change, and the list open', async () => {
+    mocks.controllerProps = { ...mocks.controllerProps, paymethodSelected: { id: 1, gateway: 'cash', paymethod_id: 1 } }
+    renderCheckout({ ...baseCart, paymethod_id: 1 }, 2, { theme: withTemplate('steps') })
+    await waitFor(() => expect(mocks.designViews.length).toBeGreaterThan(0))
+    const { parts } = mocks.designViews[mocks.designViews.length - 1][1]
+    const { container } = renderWithProviders(<>{parts.payment({ plain: true, bare: true })}</>)
+    expect(container.querySelector('[data-doc-section="checkout-payment-section"]')).not.toBeNull()
+    expect(container.querySelector('.header-row')).toBeNull()
+    expect(container.querySelector('[aria-controls="checkout-payment-content"]')).toBeNull()
+    expect(mocks.paymentOptionsProps.listOpen).toBe(true)
+    const { container: whole } = renderWithProviders(<>{parts.payment({ plain: true })}</>)
+    expect(whole.querySelector('.header-row')).not.toBeNull()
   })
 })

@@ -7,10 +7,15 @@ import { MemoryRouter, Route } from 'react-router-dom'
 import { vi } from 'vitest'
 import { buildAppTheme } from '../../utils/appTheme'
 import { buildLocalTheme } from '../../utils/__tests__/fixtures/themeFixtures'
-import { PlatformThemeProvider } from '../../ui/src/styles/__tests__/themeTestUtils'
+import { PlatformThemeProvider, rebuildTheme } from '../../ui/src/styles/__tests__/themeTestUtils'
 
 // The app theme without a remote one: the schema's defaults (theme.values).
-export const defaultTheme = buildAppTheme(buildLocalTheme(), null)
+// The tests of the search fields open the grouped screen (B) on a computer: the schema's default there is the dropdown, which
+// SearchDropdown.test.jsx and searchLayout.test.js cover, so this theme chooses B.
+export const defaultTheme = rebuildTheme(buildAppTheme(buildLocalTheme(), null), (values) => {
+  values.components.search_bar.base.layout = 'grouped'
+  return values
+})
 
 /**
  * @param {React.ReactElement} ui

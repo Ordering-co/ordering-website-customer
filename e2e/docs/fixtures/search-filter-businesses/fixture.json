@@ -39,6 +39,18 @@
   "routes": [
     {
       "method": "GET",
+      "pattern": "^/v400/en/docsmarket/referral_program/conditions(?:\\?.*)?$",
+      "assert": { "minCount": 0, "maxCount": 6 },
+      "response": { "error": true, "result": [] }
+    },
+    {
+      "method": "GET",
+      "pattern": "^/v400/en/docsmarket/languages(?:\\?.*)?$",
+      "assert": { "minCount": 0, "maxCount": 4 },
+      "response": { "error": false, "result": [{ "id": 1, "code": "en", "rtl": false }] }
+    },
+    {
+      "method": "GET",
       "pattern": "^/menu/page\\.js(?:\\?.*)?$",
       "assert": { "minCount": 0, "maxCount": 1 },
       "transport": {

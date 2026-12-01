@@ -23,6 +23,7 @@ import { ToastType, useToast } from '~components/contexts/ToastContext'
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useOrder } from '~components/contexts/OrderContext'
 import { useUtils } from '~components/contexts/UtilsContext'
+import { getMaxProductAmount } from '~components/utils/maxProductAmount'
 import { useSession } from '~components/contexts/SessionContext'
 import { SingleProductCard as SingleProductCardController } from '~components/components/SingleProductCard'
 
@@ -33,6 +34,8 @@ import { shape } from '~ui/utils'
 import { useIntersectionObserver } from '~ui/hooks/useIntersectionObserver'
 import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { LoginForm } from '~ui/src/components/LoginForm'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
 import { ForgotPasswordForm } from '~ui/src/components/ForgotPasswordForm'
 
@@ -40,6 +43,7 @@ import { themeImage, themeTextStyle } from '~/utils/themeTokens'
 import { themeHidden } from '~/utils/themeVisibility'
 import { CardLink } from '~ui/src/styles/Card'
 import { slotButtonOptions } from '~/utils/themeGroups'
+import { useMenuPrice } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
 const singleProductCardPropsAreEqual = (prevProps, nextProps) => {
   return JSON.stringify(prevProps.product) === JSON.stringify(nextProps.product) &&
@@ -73,9 +77,11 @@ const SingleProductCardUI = React.memo((props) => {
   const [$element, isObserved] = useIntersectionObserver()
   const [stateConfig] = useConfig()
   const [{ parsePrice, optimizeImage, parseDate }] = useUtils()
+  const menuPrice = useMenuPrice(parsePrice, t)
   const [orderState] = useOrder()
   const [{ auth }, { login }] = useSession()
   const theme = useTheme()
+  const { openAuth } = useAuthEntry()
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [modalPageToShow, setModalPageToShow] = useState(null)
@@ -91,7 +97,7 @@ const SingleProductCardUI = React.memo((props) => {
 
   const totalBalance = (productBalance || 0) - removeToBalance
 
-  const maxCartProductConfig = (stateConfig.configs.max_product_amount ? parseInt(stateConfig.configs.max_product_amount) : 100) - totalBalance
+  const maxCartProductConfig = getMaxProductAmount(stateConfig.configs) - totalBalance
 
   // the card's "Add", off by default (visibility product.add_button): the
   // look of the card's action, as "Order" (the name opens the product)
@@ -165,6 +171,8 @@ const SingleProductCardUI = React.memo((props) => {
     if (auth) {
       handleFavoriteProduct && handleFavoriteProduct(!product?.favorite)
     } else {
+      // the access page when the theme uses it; else the window
+      if (openAuth('login')) return
       setModalPageToShow('login')
       setIsModalOpen(true)
     }
@@ -296,9 +304,9 @@ const SingleProductCardUI = React.memo((props) => {
                     ? (
                       <div className='product-card-info'>
                         <PriceWrapper isOffPrice={showOfferPrice} isFavorite={isFavorite} fromOrders={fromOrders}>
-                          <span className='current-price'>{product?.price ? parsePrice(product?.price) : ''}</span>
+                          <span className='current-price'>{product?.price ? menuPrice(product?.price) : ''}</span>
                           {!(isSoldOut || maxProductQuantity <= 0) && !hideOfferPrice && (
-                            <span className='off-price'>{showOfferPrice ? parsePrice(product?.offer_price) : ''}</span>
+                            <span className='off-price'>{showOfferPrice ? menuPrice(product?.offer_price) : ''}</span>
                           )}
                           {!isFeatured && !isPreviously && !fromOrders && !hideTags && product?.tags && product?.tags.length > 0 && (
                             <WrapTags>
@@ -399,10 +407,9 @@ const SingleProductCardUI = React.memo((props) => {
       </CardContainer>
       {isModalOpen && (
         <DialogOverlay
-          legacyMaxWidth
           open={isModalOpen}
           onClose={() => closeAuthModal()}
-          width='50%'
+          width={AUTH_WINDOW_WIDTH}
         >
           {modalPageToShow === 'login' && (
             <LoginForm

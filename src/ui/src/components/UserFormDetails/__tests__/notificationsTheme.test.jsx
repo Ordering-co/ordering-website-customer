@@ -65,6 +65,18 @@ const notificationsTheme = () => themeWithValues((values) => {
 })
 
 describe('notifications settings', () => {
+  it('a switch the customer changes stays a controlled one: Base UI has nothing to warn about', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { getByRole, handleChangeNotifications } = renderNotifications(notificationsTheme())
+    fireEvent.click(getByRole('switch', { name: 'Emails' }))
+    expect(getByRole('switch', { name: 'Emails' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(getByRole('switch', { name: 'Sms' }))
+    expect(getByRole('switch', { name: 'Sms' })).toHaveAttribute('aria-checked', 'false')
+    expect(handleChangeNotifications).toHaveBeenCalled()
+    expect(errors.mock.calls.map(([message]) => String(message))).toEqual([])
+    errors.mockRestore()
+  })
+
   it('the settings are a choice list named as a group, the choice gap apart, no card of their own', () => {
     const theme = notificationsTheme()
     const { getByRole, getAllByRole } = renderNotifications(theme)
@@ -110,7 +122,8 @@ describe('notifications settings', () => {
       { email: true, sms: true, notification: false },
       expect.any(Function)
     )
-    expect(handleButtonUpdateClick).toHaveBeenLastCalledWith({ email: true, sms: true, notification: false })
+    // (it saves the settings alone, and leaves the edit mode as it was)
+    expect(handleButtonUpdateClick).toHaveBeenLastCalledWith({ email: true, sms: true, notification: false }, false, undefined, { dontToggleEditMode: true })
     expect(row).toHaveAttribute('data-checked')
   })
 

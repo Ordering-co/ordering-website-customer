@@ -1,6 +1,7 @@
 import React from 'react'
 import { getTaxAmount, getTaxesByTarget, getTaxKey, shouldShowTaxBillRow, shouldShowTaxRate } from '../../../utils/taxBillUtils'
 import { verifyDecimals } from '../../../utils'
+import { labelFromApi } from '../../../utils/labelFromApi'
 
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { Button } from '~ui/src/design-system/components/Button'
@@ -35,7 +36,7 @@ export const TaxBillRows = (props) => {
     <tr key={getTaxKey(tax, index)} className={rowClassName}>
       <td className={iconVariant === 'icon' ? 'icon' : undefined}>
         {tax?.name
-          ? t(tax.name.toUpperCase().replace(/ /g, '_'), tax.name)
+          ? labelFromApi(t, tax.name)
           : t('INHERIT_FROM_BUSINESS', 'Inherit from business')}
         {shouldShowTaxRate(tax) && (
           <span>{`(${verifyDecimals(tax.rate, parseNumber)}%)`}</span>

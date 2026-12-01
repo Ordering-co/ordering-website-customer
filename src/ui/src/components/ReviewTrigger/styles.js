@@ -1,4 +1,5 @@
 import React from 'react'
+import { logoPlateBackdropCss } from '~ui/src/styles/Logo'
 import styled from 'styled-components'
 import { themeColor } from '~/utils/themeColors'
 import { themeMedia, themeRadius, themeShadow, themeSize, themeSpace, themeText } from '~/utils/themeTokens'
@@ -52,16 +53,18 @@ const BusinessLogoStyled = styled.div`
     height: 100%;
     min-height: ${props => themeMedia(props.theme, '3xs')};
   }
+  /* the store's logo without the file for this surface (entityLogo), on its plate */
+  ${props => logoPlateBackdropCss(props.theme)}
 `
 
-export const BusinessLogo = (props) => {
+export const BusinessLogo = ({ plate, ...props }) => {
   const style = {}
   if (props.bgimage) {
     style.backgroundImage = `url("${props.bgimage}")`
   }
 
   return (
-    <BusinessLogoStyled {...props} style={style}>
+    <BusinessLogoStyled {...props} data-logo-plate={plate || undefined} style={style}>
       {props.children}
     </BusinessLogoStyled>
   )

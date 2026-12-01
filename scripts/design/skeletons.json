@@ -1,0 +1,198 @@
+{
+  "pages": {
+    "components.store_page.base.template": {
+      "page": "Store page",
+      "skeleton": [
+        "src/ui/src/components/RenderProductsLayout/StoreMenuSkeleton.js",
+        "src/ui/src/components/BusinessBasicInformation/StoreIdentity.js"
+      ],
+      "spec": "e2e/design/store-skeleton.spec.js"
+    },
+    "components.business_listing_page.base.layout": {
+      "page": "Store list",
+      "skeleton": [
+        "src/ui/src/components/BusinessesListing/layouts/OriginalBusinessesListing/ListLayout/index.js",
+        "src/ui/src/components/BusinessesListing/layouts/OriginalBusinessesListing/GridLayout/index.js",
+        "src/ui/src/components/BusinessesListing/layouts/OriginalBusinessesListing/ShowcaseLayout/index.js"
+      ],
+      "spec": "e2e/design/listing-skeleton.spec.js"
+    },
+    "components.order_details.base.template": {
+      "page": "Order confirmation and detail",
+      "skeleton": "src/ui/src/components/OrderDetails/OrderDetailsSkeleton.js",
+      "spec": "e2e/design/order-skeleton.spec.js"
+    },
+    "components.checkout.base.template": {
+      "page": "Checkout",
+      "skeleton": [
+        "src/ui/src/components/Checkout/CheckoutSkeleton.js",
+        "src/ui/src/components/Checkout/index.js"
+      ],
+      "spec": "e2e/web/checkout-skeleton.spec.js"
+    },
+    "components.landing.base.template": {
+      "page": "Full Website home (A, B, C)",
+      "pending": {
+        "classic": "The home page has no single page-level skeleton: the Worker paints the real page first (render-and-swap, docs/FULL_WEBSITE.md, implementation notes) and, without that markup, each section of each design draws its own loading state (aria-busy). Matching every section's placeholder to its design at 390 and 1440 px needs a spec that stands in for the store's public reads (the existing landing-ssr-cls spec reads real stores); it is not done. The residual shift of the landing is implementation notes",
+        "menu": "The home page has no single page-level skeleton: the Worker paints the real page first (render-and-swap, docs/FULL_WEBSITE.md, implementation notes) and, without that markup, each section of each design draws its own loading state (aria-busy). Matching every section's placeholder to its design at 390 and 1440 px needs a spec that stands in for the store's public reads (the existing landing-ssr-cls spec reads real stores); it is not done. The residual shift of the landing is implementation notes",
+        "magazine": "The home page has no single page-level skeleton: the Worker paints the real page first (render-and-swap, docs/FULL_WEBSITE.md, implementation notes) and, without that markup, each section of each design draws its own loading state (aria-busy). Matching every section's placeholder to its design at 390 and 1440 px needs a spec that stands in for the store's public reads (the existing landing-ssr-cls spec reads real stores); it is not done. The residual shift of the landing is implementation notes"
+      }
+    },
+    "components.landing.base.franchise_home": {
+      "page": "Franchise home",
+      "skeleton": [
+        "src/pages/Landing/sections/FranchiseHome/loading.jsx",
+        "src/pages/Landing/sections/FranchiseHome/BrandStores.jsx"
+      ],
+      "spec": "e2e/design/landing-franchise-home.spec.js"
+    },
+    "components.store_selector.base.layout": {
+      "page": "Franchise store selector",
+      "skeleton": [
+        "src/ui/src/components/StoreSelector/Skeletons.jsx"
+      ],
+      "spec": "e2e/design/store-selector-skeleton.spec.js"
+    },
+    "components.home_hero.base.template": {
+      "page": "Home (ordering only)",
+      "skeleton": [
+        "src/ui/src/components/HomeNearby/index.js",
+        "src/ui/src/components/HomeNearby/NearbyTypes.js",
+        "src/ui/src/components/HomeExplore/index.js",
+        "src/ui/src/components/BusinessTypes/index.js"
+      ],
+      "spec": "e2e/design/home-skeleton.spec.js"
+    },
+    "components.profile.base.template": {
+      "page": "Profile",
+      "skeleton": [
+        "src/ui/src/components/UserFormDetails/ProfileFormSkeleton.js",
+        "src/ui/src/components/UserProfileForm/ProfileRecord.js"
+      ],
+      "spec": "e2e/design/profile-skeleton.spec.js"
+    },
+    "components.address_list.base.template": {
+      "page": "Saved addresses",
+      "skeleton": [
+        "src/ui/src/components/AddressList/layouts/ClassicAddresses.js",
+        "src/ui/src/components/AddressList/layouts/MapListAddresses.js"
+      ],
+      "spec": "e2e/design/address-list-skeleton.spec.js"
+    },
+    "components.account_invite.base.flow": {
+      "page": "Invite and earn",
+      "exempt": {
+        "signup_form": "It is a flow of dialogs that opens over a page that is already loaded (AccountInvite): the invitation is static copy, and the sign-up and login forms it opens are the pages' own forms; no step waits for data to draw itself, so there is no loading skeleton to design",
+        "in_window": "It is only chosen when the validation fields are already loaded (`canFinishInWindow` needs `validationFields.loading === false`; otherwise the flow starts with the invitation), so its password step never loads; its only busy state is the submit button's"
+      }
+    },
+    "components.product_modal.base.layout": {
+      "page": "Product window (a dialog over the store page)",
+      "skeleton": [
+        "src/ui/src/components/ProductForm/ProductSkeleton.js"
+      ],
+      "spec": "e2e/design/product-skeleton.spec.js"
+    },
+    "components.orders_page.base.template": {
+      "page": "Orders page",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "timeline": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.user_verification.base.template": {
+      "page": "User verification",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "checklist": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.wallets.base.template": {
+      "page": "Wallets",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "single_page": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.messages_page.base.template": {
+      "page": "Messages page",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "context": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.saved_cards.base.template": {
+      "page": "Saved cards",
+      "pending": {
+        "list": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "wallet": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.sessions.base.template": {
+      "page": "Active sessions",
+      "pending": {
+        "list": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "device": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.favorites.base.template": {
+      "page": "Favorites",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "sections": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.business_search.base.template": {
+      "page": "Store and dish search",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "dishes": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.help.base.template": {
+      "page": "Help center",
+      "pending": {
+        "topics": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "center": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.cms_page.base.template": {
+      "page": "CMS pages",
+      "pending": {
+        "reading": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "document": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.auth_page.base.template": {
+      "page": "Sign in and sign up page",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "page": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.reset_password.base.template": {
+      "page": "Reset password",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "link_check": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    },
+    "components.promotions.base.template": {
+      "page": "Offers page",
+      "pending": {
+        "classic": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs",
+        "coupon": "implementation notes delivered the store page and the store list first; this design arrived from main (its own page redesign) after the rule and its skeleton has not been checked against each of its designs"
+      }
+    }
+  },
+  "ignored": {
+    "tokens.layout.mode": "The site's mode (original or appointments), a product variant of the whole site and not a page's design: `original` is every page listed here; `appointments` (the services booking product, AppointmentsBusinessListing) keeps its generic skeleton and is not covered by this rule yet",
+    "site.mode": "Which pages the site has (marketplace, single store or franchise), not a page's design: each page of the mode is listed here",
+    "site.experience": "Ordering only or Full Website: whether the site has a landing page; the landing's own designs are listed here (components.landing.base.template)",
+    "site.franchise_store_choice": "comportamiento del sitio, no diseño de una página",
+    "tokens.shadow_style.style": "A token (how strong the shadows are), not the structure of a page",
+    "components.tabs.base.variant": "A component's look (pill, underline, plain); the skeletons draw the real Tabs, so they follow it",
+    "components.header.base.scroll_behavior": "How the header behaves on scroll (fixed or reveal); it does not change a page's structure",
+    "components.product_modal.base.missing_choices": "How the product window guides a missing choice (jump or guide); a behavior, not a structure"
+  }
+}

@@ -67,8 +67,9 @@ describe('schema', () => {
     expect(schemaKeys('components.signup_page')).not.toContain('variants')
   })
 
-  it('reset_password: the hero of /password/reset', () => {
+  it('reset_password: the design of /password/reset  and its hero', () => {
     expect(specs('components.reset_password.base')).toEqual({
+      template: { type: 'option', default: 'link_check', options: ['classic', 'link_check'] },
       background: { type: 'color', default: '{color.primary}' },
       color: { type: 'color', default: '{color.on_primary}' },
       text: { type: 'text', default: '{typography.h4}' }
@@ -172,7 +173,7 @@ describe('the parts of the forms', () => {
       const { container, unmount } = renderWith(theme, <SocialButtons><button type='button'>fb</button></SocialButtons>)
       const css = cssFor(container.firstChild)
       expect(css).toContain('margin-top:37px;')
-      // a grid of one column (the buttons are the base Button's: no rule of the block reaches them)
+      // a grid in one row (the buttons are the base Button's: no rule of the block reaches them)
       expect(css).toContain('display:grid;')
       expect(css).not.toMatch(/button\{/)
       expect(css).toContain('gap:21px;')
@@ -187,11 +188,12 @@ describe('the parts of the forms', () => {
     expect(getByText('Facebook').closest('button').style.getPropertyValue('--ui-auth-form-social-icon-size')).toBe('31px')
   })
 
-  it('the social block in a modal: one over the other on a phone, side by side in equal columns from 576px (login and sign up alike)', () => {
+  it('the social block: one row of equal columns at every width, in a modal or not (login and sign up alike)', () => {
     const theme = withAuthForm()
     ;[LoginStyles.SocialButtons, SignUpStyles.SocialButtons].forEach((SocialButtons) => {
       const { container, unmount } = renderWith(theme, <SocialButtons isPopup><button type='button'>fb</button></SocialButtons>)
-      expect(cssFor(container.firstChild)).toMatch(/@media \(min-width:576px\)\{\.[\w-]+\{grid-auto-flow:column;grid-auto-columns:minmax\(0,1fr\);/)
+      expect(cssFor(container.firstChild)).toContain('grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);')
+      expect(cssFor(container.firstChild)).not.toMatch(/@media \(min-width:576px\)/)
       unmount()
     })
   })

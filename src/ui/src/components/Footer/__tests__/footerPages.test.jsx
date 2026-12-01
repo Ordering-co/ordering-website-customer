@@ -14,7 +14,7 @@ vi.mock('~components/contexts/ApiContext', () => ({
 }))
 
 vi.mock('~components/contexts/LanguageContext', () => ({
-  useLanguage: () => [{ language: { code: 'en' } }]
+  useLanguage: () => [{ language: { code: 'en' } }, (key, fallback) => fallback ?? key]
 }))
 
 const withFooterHtml = (html) => themeWithValues((values) => {
@@ -157,10 +157,24 @@ describe('Footer pages (one list request only; body/enabled read straight from i
     expect(container.querySelector('footer')).toBeNull()
   })
 
-  it('bare without content: nothing', async () => {
+  it('bare without content, on a theme forced to one mode: nothing', async () => {
     pagesGet.mockImplementation(() => Promise.resolve({ content: { error: false, result: [] } }))
-    const { container } = renderWithProviders(<Footer bare />, { theme: withFooterHtml('') })
+    const theme = themeWithValues((values) => ({
+      ...values,
+      site: { ...values.site, footer_html: '' },
+      components: { ...values.components, theme: { base: { appearance: 'light' } } }
+    }))
+    const { container } = renderWithProviders(<Footer bare />, { theme })
     await waitFor(() => expect(pagesGet).toHaveBeenCalled())
     expect(container.innerHTML).toBe('')
+  })
+
+  // the toggle of the mode, under the content, with or without the box
+  it.each([[false], [true]])('with both modes (bare: %s) the footer has the toggle', async (bare) => {
+    pagesGet.mockImplementation(() => Promise.resolve({ content: { error: false, result: [] } }))
+    const { container, getByRole } = renderWithProviders(<Footer bare={bare} />, { theme: withFooterHtml('') })
+    await waitFor(() => expect(pagesGet).toHaveBeenCalled())
+    expect(getByRole('radiogroup', { name: 'Appearance' })).toBeInTheDocument()
+    expect(!!container.querySelector('footer [role="radiogroup"]')).toBe(!bare)
   })
 })

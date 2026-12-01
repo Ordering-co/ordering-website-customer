@@ -1,26 +1,34 @@
 import styled, { css } from 'styled-components'
 import { timerCss } from '~ui/src/styles/Timer'
-import { headingText, themeRadius, themeSpace, themeValue } from '~/utils/themeTokens'
+import { getThemeCss } from '~/utils/themeCss'
+import { themeColor } from '~/utils/themeColors'
+import { headingText, themeSpace, themeText, themeValue } from '~/utils/themeTokens'
 import { alertAttrs, alertRules } from '~ui/src/styles/Alert'
 import { fieldMessageCss, fieldGap } from '~ui/src/styles/Field'
 import { pageTitleGap } from '~ui/src/styles/Page'
 import { sectionTitleTextCss } from '~ui/src/styles/SectionHeader'
+import { srOnlyCss } from '~ui/src/styles/Rules'
 
-// the space under the title and its message, to the form: the
-// page title's space (components.section_header, page variant), less the
-// form's gap that already separates them (never negative)
-const titleBlockSpace = (theme) => {
-  return `margin-bottom: max(0px, calc(${pageTitleGap(theme)} - ${fieldGap(theme)}));`
-}
+/* What the two designs of /verify share: the page that fills the room under the header, the title block, the messages
+   (a warning, an error, a field's error), the countdowns and the line that holds a destination. */
 
-/* the code's boxes (InputCode: its code size, centered, its gap apart), xl above and below; at the sides
-   the row takes the whole width of the form, so six boxes keep their 44px on a 320px phone (implementation notes M5) */
-export const OtpWrapper = styled.div`
-  margin: ${({ theme }) => themeSpace(theme, 'xl')} 0;
+// the page: the room under the header (no scroll of an empty page), the page's side space (lg) and xxl above and below
+export const Container = styled.div`
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: row;
+  ${({ theme }) => css`
+    box-sizing: border-box;
+    min-height: calc(100vh - var(--header-height, ${themeValue(theme, 'header', 'base.height')}px));
+    min-height: calc(100dvh - var(--header-height, ${themeValue(theme, 'header', 'base.height')}px)); /* dvh = the visible viewport under mobile URL bars */
+    padding: ${themeSpace(theme, 'xxl')} ${themeSpace(theme, 'lg')};
+  `}
 `
 
-// The title (the page's h1) and the message: the title of the
-// theme's h1, sm over the message
+// The title (the page's h1) and the message under it: the title of the theme's h1 and the page title's space
+// (components.section_header, page variant) to the form, less the form's gap that already separates them (never negative)
 export const WrapperText = styled.div`
   display: flex;
   flex-direction: column;
@@ -32,23 +40,21 @@ export const WrapperText = styled.div`
   ${({ theme }) => css`
     && h1 {
       margin: 0 0 ${themeSpace(theme, 'sm')};
-      /* the page title of components.section_header (its text and color; sm
-         over the message, which belongs to it; centered with it) */
       ${sectionTitleTextCss(theme, { level: 'h1' })}
     }
-    && span {
+    && p {
       margin: 0;
     }
-    ${titleBlockSpace(theme)}
+    margin-bottom: max(0px, calc(${pageTitleGap(theme)} - ${fieldGap(theme)}));
   `}
 `
 
-/* a warning alert of the theme (the phone must be updated), a
-   status */
+/* a warning alert of the theme (the phone must be updated), a status */
 export const WarningText = styled.span.attrs(alertAttrs('warning'))`
   ${props => alertRules(props.theme, 'warning')}
 `
 
+/* what went wrong, in the page (never a window): the danger alert of the theme */
 export const ErrorText = styled.span.attrs(alertAttrs('danger'))`
   ${props => alertRules(props.theme, 'danger')}
 `
@@ -57,89 +63,70 @@ export const FieldError = styled.p`
   ${({ theme }) => fieldMessageCss(theme, { error: true })}
 `
 
-export const CountdownTimer = styled.div`
+// what the page offers next to an error or a countdown: one or two actions in a row
+export const Actions = styled.div`
   display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
+  flex-wrap: wrap;
   align-items: center;
-  margin: ${({ theme }) => themeSpace(theme, 'md')} auto 0;
-  border-radius: ${props => themeRadius(props.theme, 'sm')};
-  span:last-child {
-    cursor: pointer;
-  }
-  /* the countdown of components.timer (its expired color when
-     the time is up), with no box of its own */
-  ${({ theme, error }) => css`
-    && {
-      width: auto;
-      background-color: transparent;
-    }
-    && span {
-      ${timerCss(theme, { expired: !!error })}
-    }
-  `}
-`
-
-export const Container = styled.div`
-  width: 100%;
-  height: 100vh;
-  height: 100dvh; /* dvh = visible viewport under mobile URL bars (vh fallback above) */
-  display: flex;
   justify-content: center;
-  align-items: center;
-  flex-direction: row;
-  /* the room under the header (no scroll of an empty page), the
-     page's side space (lg) and xxl above and below */
-  ${({ theme }) => css`
-    box-sizing: border-box;
-    height: auto;
-    min-height: calc(100vh - var(--header-height, ${themeValue(theme, 'header', 'base.height')}px));
-    min-height: calc(100dvh - var(--header-height, ${themeValue(theme, 'header', 'base.height')}px));
-    padding: ${themeSpace(theme, 'xxl')} ${themeSpace(theme, 'lg')};
-  `}
+  gap: ${({ theme }) => themeSpace(theme, 'sm')} ${({ theme }) => themeSpace(theme, 'md')};
 `
 
-export const FormInput = styled.form`
-  width: 60%;
-  display: flex;
-  flex-direction: column;
-  /* the padding of components.input; the gap of components.field; the whole width on a phone
-     (the code boxes fit), 60% from 768px as before */
-  ${({ theme }) => css`
-      gap: ${fieldGap(theme)};
-      @media (max-width: 767px) {
-        width: 100%;
-      }
-    `}
-`
-
-/* the phone field (InputPhoneNumber, which draws its own box); the form's gap is the
-   only space */
-export const InputWrapper = styled.div`
-  width: 100%;
-
-  .phone_number {
-    display: flex;
-    justify-content: center;
-  }
-  && input, && .phone_number {
-    margin: 0;
-  }
-`
-
-export const ButtonsWrapper = styled.div`
-  display: flex;
-  justify-content: space-between;
-  flex-direction: row;
-  align-items: center;
-  width: 100%;
-  /* md between the buttons; each one takes its half, the button across it */
-  ${({ theme }) => css`
-    gap: ${themeSpace(theme, 'md')};
-    > div {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
+// the code's validity: a sentence of the page's body text (the time is the only thing in the theme's timer look, a heading
+// size; a whole sentence in it wrapped over two lines on a phone and outweighed the title); the expired color when time is up
+export const Expiry = styled.p`
+  margin: 0;
+  text-align: center;
+  ${({ theme, $expired }) => css`
+    && {
+      display: block;
+      width: auto;
+      color: ${$expired ? getThemeCss(theme, 'timer').base.expired_color : themeColor(theme, 'text_muted')};
+      ${themeText(theme, 'body')}
     }
   `}
+`
+
+// the time left of the code (components.timer: its text, color, background and rounding)
+export const ExpiryTime = styled.span`
+  ${({ theme }) => timerCss(theme)}
+`
+
+export const Muted = styled.p`
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: ${({ theme }) => themeColor(theme, 'text_muted')};
+  ${({ theme }) => themeText(theme, 'caption')}
+`
+
+// where the code goes: what it is (Email, Phone) and the value in full, with its action at the end
+export const Destination = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: ${({ theme }) => themeSpace(theme, 'sm')} ${({ theme }) => themeSpace(theme, 'md')};
+  min-width: 0;
+  > div {
+    display: grid;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  span {
+    color: ${({ theme }) => themeColor(theme, 'text_muted')};
+    ${({ theme }) => themeText(theme, 'caption')}
+  }
+  strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: ${({ theme }) => themeColor(theme, 'text')};
+    ${({ theme }) => themeText(theme, 'body')}
+    font-weight: bolder;
+  }
+`
+
+// What changes on the page and a screen reader must say once (the code expired, a new one can be asked), never the seconds
+export const Announce = styled.p`
+  ${srOnlyCss}
 `

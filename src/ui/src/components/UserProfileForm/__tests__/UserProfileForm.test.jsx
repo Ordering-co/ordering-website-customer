@@ -55,15 +55,15 @@ vi.mock('~ui/hooks/useCountdownTimer', () => ({
 
 describe('UserProfileForm', () => {
   it('renders my account heading', () => {
-    const { getByText } = renderWithProviders(<UserProfileForm />)
-    expect(getByText('My Account')).toBeInTheDocument()
+    const { getByRole } = renderWithProviders(<UserProfileForm />)
+    expect(getByRole('heading', { level: 1, name: 'My Account' })).toBeInTheDocument()
   })
   it('shows a safe photo upload error and lets the customer select another file', async () => {
     const pendingPhoto = { ...formStateFixture, changes: { photo: 'data:image/png;base64,fake' } }
     const savePhoto = vi.fn()
     const choosePhoto = vi.fn()
     const view = renderWithProviders(<UserProfileForm formState={pendingPhoto} handleButtonUpdateClick={savePhoto} />)
-    expect(savePhoto).toHaveBeenCalledWith(null, true)
+    expect(savePhoto).toHaveBeenCalledWith(null, true, undefined, { dontToggleEditMode: true })
     view.rerender(<UserProfileForm formState={{
       ...pendingPhoto,
       result: { error: true, result: ['Internal image storage diagnostic'] }
@@ -74,7 +74,7 @@ describe('UserProfileForm', () => {
     expect(view.queryByText('Internal image storage diagnostic')).toBeNull()
     fireEvent.click(view.getByText('Accept'))
     await waitFor(() => expect(view.queryByTestId('alert')).toBeNull())
-    expect(view.getByRole('button', { name: 'Change profile photo' })).toBeEnabled()
+    expect(view.getByRole('button', { name: 'Upload photo' })).toBeEnabled()
     const file = new File(['fake'], 'photo.png', { type: 'image/png' })
     fireEvent.change(view.container.querySelector('input[type=file]'), { target: { files: [file] } })
     expect(choosePhoto).toHaveBeenCalledWith(file)
@@ -88,7 +88,7 @@ describe('UserProfileForm', () => {
       result: { error: true, result: ['Internal photo diagnostic'], error_codes: ['photo.image'] }
     }}
     />)
-    await waitFor(() => expect(view.getByRole('button', { name: 'Change profile photo' })).toHaveAccessibleDescription('Check this field and try again.'))
+    await waitFor(() => expect(view.getByRole('button', { name: 'Upload photo' })).toHaveAccessibleDescription('Check this field and try again.'))
     expect(view.queryByTestId('alert')).toBeNull()
   })
 

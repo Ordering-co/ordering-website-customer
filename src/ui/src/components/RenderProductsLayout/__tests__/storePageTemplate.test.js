@@ -13,13 +13,13 @@ const withTemplate = (base) => ({
 })
 
 describe('storePageTemplate', () => {
-  it('a theme without the key is the direct menu', () => {
-    expect(storePageTemplate(withTemplate({}))).toBe('menu_index')
+  it('a theme without the key is the direct menu without the cart column', () => {
+    expect(storePageTemplate(withTemplate({}))).toBe('menu_index_no_cart')
   })
 
-  it('a value it does not know falls to the direct menu', () => {
-    expect(storePageTemplate(withTemplate({ template: 'grid' }))).toBe('menu_index')
-    expect(storePageTemplate(withTemplate({ template: null }))).toBe('menu_index')
+  it('a value it does not know falls to the direct menu without the cart column', () => {
+    expect(storePageTemplate(withTemplate({ template: 'grid' }))).toBe('menu_index_no_cart')
+    expect(storePageTemplate(withTemplate({ template: null }))).toBe('menu_index_no_cart')
   })
 
   it('reads each value the theme forces', () => {
@@ -35,9 +35,10 @@ describe('storePageTemplate', () => {
 describe('store_page.base.template, read from the engine\'s theme', () => {
   const built = (base) => buildAppTheme(null, { version: 2, values: { components: { store_page: { base } } } })
 
-  it('the schema default is menu_index and classic and showcase reach the helper', () => {
-    expect(schemaDefault('components.store_page.base.template')).toBe('menu_index')
-    expect(storePageTemplate(built({}))).toBe('menu_index')
+  it('the schema default is menu_index_no_cart and every explicit value reaches the helper', () => {
+    expect(schemaDefault('components.store_page.base.template')).toBe('menu_index_no_cart')
+    expect(storePageTemplate(built({}))).toBe('menu_index_no_cart')
+    expect(storePageTemplate(built({ template: 'menu_index' }))).toBe('menu_index')
     expect(storePageTemplate(built({ template: 'classic' }))).toBe('classic')
     expect(storePageTemplate(built({ template: 'showcase' }))).toBe('showcase')
   })
@@ -62,13 +63,17 @@ describe('storePageVariant', () => {
     expect(storePageVariant(withTemplate({ template: 'menu_index_no_cart' }), {})).toBe('menu')
   })
 
+  it('a theme without the key is the direct menu', () => {
+    expect(storePageVariant(withTemplate({}), {})).toBe('menu')
+  })
+
   it('the kiosk keeps its own layout with the fourth design too', () => {
     expect(storePageVariant(withTemplate({ template: 'menu_index_no_cart' }), { useKioskApp: true })).toBeNull()
   })
 
   it('only menu_index_no_cart has no cart column, unless the theme hides the header\'s cart', () => {
     for (const template of ['menu_index', 'classic', 'showcase']) expect(storeCartColumn(withTemplate({ template }))).toBe(true)
-    expect(storeCartColumn(withTemplate({}))).toBe(true)
+    expect(storeCartColumn(withTemplate({}))).toBe(false)
     const noColumn = withTemplate({ template: 'menu_index_no_cart' })
     expect(storeCartColumn(noColumn)).toBe(false)
     const hiddenCart = { ...noColumn, values: { ...noColumn.values, visibility: { ...noColumn.values.visibility, 'header.cart': false } } }

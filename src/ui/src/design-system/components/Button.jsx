@@ -138,7 +138,8 @@ export const buttonVariants = cva(BASE, {
     layout: {
       row: 'ui:flex',
       inline: 'ui:inline-block',
-      multiline: 'ui:h-auto ui:min-h-(--ui-button-height) ui:py-xs'
+      // the label may be several lines: the base's `nowrap` would keep an element label on one line and push the icon out of the box
+      multiline: 'ui:h-auto ui:min-h-(--ui-button-height) ui:py-xs ui:whitespace-normal'
     },
     loading: {
       true: 'ui:cursor-progress',
@@ -202,9 +203,9 @@ const hasTextLabel = (children) => React.Children.toArray(children).some(child =
   return hasTextLabel(child.props.children)
 })
 
-// A label that does not fit ends in … (the button keeps its height)
-const withEllipsis = (children) => React.Children.map(children, (child) => (
-  typeof child === 'string' || typeof child === 'number' ? <span className='ui:min-w-[0] ui:truncate'>{child}</span> : child
+// A label that does not fit ends in … (the button keeps its height); in a `multiline` button it wraps instead
+const withEllipsis = (children, multiline) => React.Children.map(children, (child) => (
+  typeof child === 'string' || typeof child === 'number' ? <span className={multiline ? 'ui:min-w-[0]' : 'ui:min-w-[0] ui:truncate'}>{child}</span> : child
 ))
 
 // Bare text needs an element to hide visually while leaving its accessible name.
@@ -257,10 +258,12 @@ const NativeButtonLink = React.forwardRef(({ render, nativeButton, disabled, foc
   props: {
     ...props,
     ...(disabled && { 'aria-disabled': true, 'data-disabled': '', tabIndex: focusableWhenDisabled ? 0 : -1 }),
-    onClickCapture: disabled ? (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-    } : onClickCapture
+    onClickCapture: disabled
+      ? (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      : onClickCapture
   }
 }))
 NativeButtonLink.displayName = 'NativeButtonLink'
@@ -353,7 +356,7 @@ NativeButtonLink.displayName = 'NativeButtonLink'
  *   label ending in … when it does not fit (`center` by default).
  * - `focusInset`: the keyboard ring is drawn inside the button's edge, for a button that fills a box which clips it (a card with
  *   `overflow: hidden`), where the ring outside would be cut.
- * - `layout='multiline'` lets rich children wrap while keeping the themed height as a minimum.
+ * - `layout='multiline'` lets rich children wrap (the label too: `white-space: normal`) while keeping the themed height as a minimum.
  * - `coarseTouch`: size the touch target only on coarse pointers when its parent reserves a lane on those pointers.
  * - `socialIcon`: a social login's brand icon, in a slot before the label of
  *   `components.auth_form.base.social_icon_size` (its phone value below the phone cut), the
@@ -538,7 +541,7 @@ export const Button = React.forwardRef(({
       {busy && !loading && !socialIcon && spinner}
       <span className={cn('ui:inline-flex ui:min-w-[0] ui:items-center ui:justify-center ui:gap-(--ui-button-icon-gap)', align === 'start' && 'ui:flex-1 ui:justify-start', loading && 'ui:opacity-0')}>
         {socialIcon && <span data-slot='button-social-icon' className={SOCIAL_SLOT}>{busy && !loading ? spinner : socialIcon}</span>}
-        {withEllipsis(children)}
+        {withEllipsis(children, layout === 'multiline')}
       </span>
       {/* (an icon button has no edge to put it at; a loading one hides it with its label) */}
       {iconEnd && shape !== 'icon' && <span data-slot='button-icon-end' className={cn(iconEndOffset ? OFFSET_END_SLOT : END_SLOT, loading && 'ui:opacity-0')}>{iconEnd}</span>}

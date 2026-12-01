@@ -3,6 +3,7 @@ import styled, { css, useTheme } from 'styled-components'
 import { themeColor, primaryText, legibleOver, isTransparent } from '~/utils/themeColors'
 import { themeBorderWidth, themeIconSize, themeMedia, themePart, themeRadius, themeShadow, themeSize, themeSpace, themeText, themeValue, blockStill, cardHoverCss } from '~/utils/themeTokens'
 import { cardDecorationCss, stretchedCardCss } from '~ui/src/styles/Card'
+import { logoPlateBackdropCss, logoPlateCss } from '~ui/src/styles/Logo'
 import { Badge, badgeCss } from '~ui/src/styles/Badge'
 import { ribbonCss } from '~ui/src/styles/Ribbon'
 import { themeSlot } from '~/utils/themeGroups'
@@ -286,16 +287,17 @@ export const PlaceholderLogo = styled.img`
   max-height: 60%;
   object-fit: contain;
   border-radius: ${props => themeRadius(props.theme, 'sm')};
+  ${({ theme }) => logoPlateCss(theme)}
 `
 
 export const PlaceholderInitial = styled.span`
   ${props => themeText(props.theme, 'display', { props: ['size', 'weight', 'line', 'family'], weight: 700 })}
   text-transform: uppercase;
-  color: ${props => themeColor(props.theme, 'text_muted')};
+  color: ${({ theme }) => onHeader(theme, themeColor(theme, 'text_muted'))};
 `
 
 export const BusinessHeader = (props) => {
-  const { bgimage, isShowMap, isClosed, logo, name, children, ...rest } = props
+  const { bgimage, isShowMap, isClosed, logo, logoPlate, name, children, ...rest } = props
   const theme = useTheme()
   const veil = themeValue(theme, 'business_card', 'base.header_overlay')
   const hasImage = !!bgimage
@@ -312,7 +314,7 @@ export const BusinessHeader = (props) => {
       {showPlaceholder && (
         <BusinessHeaderPlaceholder aria-hidden='true'>
           {logo
-            ? <PlaceholderLogo src={logo} alt='' loading='lazy' />
+            ? <PlaceholderLogo src={logo} data-logo-plate={logoPlate || undefined} alt='' loading='lazy' />
             : <PlaceholderInitial>{(name || '').trim().charAt(0).toUpperCase() || '?'}</PlaceholderInitial>}
         </BusinessHeaderPlaceholder>
       )}
@@ -457,6 +459,7 @@ const BusinessLogoStyled = styled.div`
       ${mobile && `${MOBILE_WEB} { && { ${box(mobile)} } }`}
     `
   }}
+  ${({ theme }) => logoPlateBackdropCss(theme)}
 `
 
 export const BusinessLogo = (props) => {

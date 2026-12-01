@@ -106,7 +106,7 @@ describe('statusLine', () => {
     })
     // a visitor in Chicago reading Tokyo's store: its zone is named
     withUserTimezone('America/Chicago', () => {
-      expect(line(tokyo)).toEqual({ open: false, text: 'Closed · opens 07:00 am GMT+9' })
+      expect(line(tokyo)).toEqual({ open: false, text: 'Closed · opens 07:00 am GMT+9', opensAt: '07:00 am GMT+9' })
     })
     // a visitor in Tokyo reads it without a zone
     withUserTimezone('Asia/Tokyo', () => {

@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, it, expect } from 'vitest'
-import { Header, HeaderStoreSlot, InnerHeader, LeftHeader, LeftSide, LogoHeader, LogoHeaderName, OrderContextChipBox } from '../styles'
+import { Header, HeaderStoreSlot, InnerHeader, LeftHeader, LeftSide, LogoHeader, LogoHeaderName, OrderContextChipBox, OrderContextChipText } from '../styles'
 import { injectedCss, renderWith, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 
 const theme = themeWithValues()
@@ -47,11 +47,11 @@ describe('the header up to 768px', () => {
 
 describe('the site name without a logo', () => {
   const nameCss = () => {
-    const { getByTestId } = renderWith(theme, <LogoHeaderName data-testid='name' title='Nabe & Don 日式简餐'>Nabe & Don 日式简餐</LogoHeaderName>)
+    const { getByTestId } = renderWith(theme, <LogoHeaderName data-testid='name' title='Demo Kitchen 日式简餐'>Demo Kitchen 日式简餐</LogoHeaderName>)
     return { css: injectedCss().replace(/\s+/g, ''), name: [...getByTestId('name').classList].pop() }
   }
 
-  // implementation notesat 360px, scrolled, beside the order context chip the name read "Cha / Sha"
+  // at 360px, scrolled, beside the order context chip the name read "Cha / Sha"
   it('is one line cut with "…", never two lines: the room the chip leaves is not enough for a wrap', () => {
     const { css, name } = nameCss()
     expect(css).toMatch(new RegExp(`\\.${name}\\{[^}]*white-space:nowrap`))
@@ -81,7 +81,7 @@ describe('the site name without a logo', () => {
   })
 })
 
-describe('the header from 769px: the order context centered', () => {
+describe('the header from 769px: the order context centered ', () => {
   it('logo on the left: three columns, the order context in the middle one of the whole row', () => {
     const { css, row, left } = narrowHeader(theme)
     expect(css).toMatch(new RegExp(`@media\\(min-width:769px\\)\\{\\.${row}\\{display:grid;grid-template-columns:minmax\\(min-content,1fr\\)minmax\\(0,auto\\)minmax\\(max-content,1fr\\);`))
@@ -96,7 +96,7 @@ describe('the header from 769px: the order context centered', () => {
     expect(css).not.toContain('#left-side:empty+#center-side')
   })
 
-  it('lets a long name shrink in the left column even without the order context chip', () => {
+  it('lets a long name shrink in the left column even without the order context chip ', () => {
     const { getByTestId } = renderWith(theme, (
       <InnerHeader data-testid='row'>
         <LeftSide>
@@ -116,8 +116,10 @@ describe('the header from 769px: the order context centered', () => {
     const css = injectedCss().replace(/\s+/g, '')
 
     expect(css).toContain(`.${row}:has(#left-side.${name})`)
-    expect(css).toMatch(/:has\(#left-side\.[^)]+\)[^{]*\{grid-template-columns:minmax\(0,1fr\)minmax\(0,auto\)minmax\(max-content,1fr\);\}/)
-    expect(css).toMatch(/:has\(#left-side\[data-header-store-slot\]:not\(:empty\)\)[^{]*\{grid-template-columns:minmax\(0,1fr\)/)
+    // the left track is freed from the text's width but keeps the room of the menu button (page gutter + its box): with
+    // bigger text the middle column never starts under it
+    expect(css).toMatch(/:has\(#left-side\.[^)]+\)[^{]*\{[^}]*grid-template-columns:minmax\(calc\([^)]*\+[0-9.]+px\),1fr\)minmax\(0,auto\)minmax\(max-content,1fr\);\}/)
+    expect(css).toMatch(/:has\(#left-side\[data-header-store-slot\]:not\(:empty\)\)[^{]*\{[^}]*grid-template-columns:minmax\(calc\(/)
   })
 
   it.each(['center', 'right'])('logo on the %s: the row as before, no columns', (position) => {
@@ -126,7 +128,7 @@ describe('the header from 769px: the order context centered', () => {
   })
 })
 
-// implementation notesscrolled, under 390px, the chip keeps its 16ch and the name left no room ("Cha …")
+// implementation notes (Marketplace): scrolled, under 390px, the chip keeps its 16ch and the name left no room ("Cha …")
 describe('the site name beside the order context chip under 390px', () => {
   const row = (chip = true) => {
     const { getByTestId } = renderWith(theme, (
@@ -135,18 +137,75 @@ describe('the site name beside the order context chip under 390px', () => {
         {chip && <OrderContextChipBox>Calle 1</OrderContextChipBox>}
       </LeftHeader>
     ))
-    return { css: injectedCss().replace(/\s+/g, ''), left: [...getByTestId('left').classList].pop(), logo: [...getByTestId('logo').parentElement.classList].pop() }
+    return { css: injectedCss().replace(/\s+/g, ''), left: [...getByTestId('left').classList].pop() }
   }
 
   it('with the chip in the row, the logo box holding only the name is display:none (no space, not read)', () => {
     const { css, left } = row()
-    expect(css).toMatch(new RegExp(`@media\\(width<390px\\)\\{\\.${left}:has\\(\\.[\\w-]+\\)\\.[\\w-]+:has\\(\\.[\\w-]+\\)\\{display:none;\\}`))
+    expect(css).toMatch(new RegExp(`@media\\(width<390px\\)\\{\\.${left}:not\\(\\[data-single-store\\]\\):has\\(\\.[\\w-]+\\)\\.[\\w-]+:has\\(\\.[\\w-]+\\)\\{display:none;\\}`))
   })
 
   it('only under 390px: the rule is inside that media query and nothing hides the name outside it', () => {
     const { css } = row()
-    const outside = css.replace(/@media\(width<390px\)\{(?:[^{}]|\{[^{}]*\})*\}/g, '')
+    // (a franchise's chip, [data-franchise], has its own rule, under 576px)
+    const outside = css.replace(/@media\(width<390px\)\{(?:[^{}]|\{[^{}]*\})*\}/g, '').replace(/@media\(width<576px\)\{(?:[^{}]|\{[^{}]*\})*\}/g, '')
     expect(outside).not.toMatch(/:has\([^)]*\)\.[\w-]+:has\([^)]*\)\{display:none/)
+  })
+
+  it('a franchise\'s chip ([data-franchise]): under 576px the logo box holding only the name goes, outside it nothing does', () => {
+    const { css } = row()
+    expect(css).toMatch(/@media\(width<576px\)\{\.[\w-]+:has\(\.[\w-]+\[data-franchise\]\)\.[\w-]+:has\(\.[\w-]+\)\{display:none;\}/)
+  })
+
+  it('not in Single Restaurant (its left side is marked): there the logo is always whole ', () => {
+    const { css } = row()
+    expect(css).toContain(':not([data-single-store]):has(')
+  })
+})
+
+// implementation notes (Sergio's choice, over implementation notes): in Single Restaurant, scrolled on a phone (under 576px) the logo is
+// always whole and the chip yields: its icon only (the label stays for assistive tech), no 16ch floor, and the store's
+// name (the slot's title) not repeated in the row; the back arrow stays
+describe('the logo beside the order context chip under 576px (Single Restaurant)', () => {
+  const row = () => {
+    const { getByTestId } = renderWith(theme, (
+      <LeftHeader data-testid='left' data-single-store=''>
+        <LogoHeader data-testid='logo'><LogoHeaderName>Cha Sha</LogoHeaderName></LogoHeader>
+        <HeaderStoreSlot data-header-store-slot=''><p data-store-title=''>Store</p></HeaderStoreSlot>
+        <OrderContextChipBox><OrderContextChipText>Calle 1</OrderContextChipText></OrderContextChipBox>
+      </LeftHeader>
+    ))
+    const css = injectedCss().replace(/\s+/g, '')
+    // the rules are the store page's (the page that has the store's bar), so they start with its mark and
+    // name the component by its own class, not the generated one
+    const left = [...getByTestId('left').classList].find((name) => name.includes('-sc-'))
+    const media = css.match(/@media\(width<576px\)\{(?:[^{}]|\{[^{}]*\})*\}/g) || []
+    const inside = media.filter((block) => block.includes(`.${left}[data-single-store]`)).join('')
+    return { css, left, inside }
+  }
+
+  it('hides only the title (not the arrow), drops the chip floor and keeps the label for assistive tech, under 576px', () => {
+    const { inside, left } = row()
+    expect(inside).toMatch(new RegExp(`html:has\\(#business_name_bar\\)\\.${left}\\[data-single-store\\]\\.[\\w-]+\\[data-store-title\\]\\{display:none;\\}`))
+    // a slot with nothing but the title has no box either (no margin left behind)
+    expect(inside).toContain(':not(:has(>:not([data-store-title]))){display:none;}')
+    expect(inside).toContain('min-width:0;')
+    expect(inside).toContain('clip:rect(0000);')
+    // the slot itself is not hidden for the arrow
+    expect(inside).not.toMatch(new RegExp(`\\.${left}\\[data-single-store\\]\\.[\\w-]+\\{display:none;\\}`))
+  })
+
+  it('applies on the store\'s own page only: every rule of it is under the page that has the store\'s bar', () => {
+    const { inside, left } = row()
+    const rules = inside.match(/[^{}]*\{/g).map((rule) => rule.replace(/^.*?(?=html:|\.)/, '')).filter((rule) => rule.includes(`.${left}[data-single-store]`))
+    expect(rules.length).toBeGreaterThan(0)
+    for (const rule of rules) expect(rule).toMatch(/^html:has\(#business_name_bar\)\./)
+  })
+
+  it('leaves the chip its start margin (the header gap) between it and the logo', () => {
+    const { inside } = row()
+    expect(inside).not.toContain('margin-left:0')
+    expect(inside).not.toContain('margin-right:0')
   })
 })
 
@@ -173,7 +232,7 @@ describe('the order context chip in the store\'s row (under 576px)', () => {
   })
 })
 
-// implementation notesthe installed web app on iOS draws under the status area; the header's row starts under it
+// the installed web app on iOS draws under the status area; the header's row starts under it
 describe('the header and the safe area', () => {
   it('pads its top with the safe area inset (0 where there is none)', () => {
     const { getByTestId } = renderWith(theme, <Header data-testid='root' />)

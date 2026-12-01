@@ -1,27 +1,42 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import loadable from '@loadable/component'
-import { Link } from 'react-router-dom'
+import { useHistory, useLocation } from 'react-router-dom'
 import { useTheme } from 'styled-components'
 import { useLanguage } from '~components/contexts/LanguageContext'
+import { useOrder } from '~components/contexts/OrderContext'
 import { useSession } from '~components/contexts/SessionContext'
 import { useSite } from '~components/contexts/SiteContext'
 import { Button } from '~ui/src/design-system/components/Button'
+import { LazyAddressSheet } from '~ui/src/components/AddressSheet/LazyAddressSheet'
+import { storesPath, useAddressGate } from '~ui/src/components/AddressSheet/useAddressGate'
+import { HeaderCartButton } from '~ui/src/components/HeaderOption/HeaderCartButton'
 import { LazyDialog } from '~ui/src/components/Overlay/lazyOverlay'
+import { MenuToggle } from '~ui/src/components/SidebarMenu/MenuToggle'
 import { ComponentScope } from '~ui/src/styles/ComponentScope'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { usePageSections } from '~ui/hooks/usePageSections'
-import { BUNDLED_IMAGES } from '~/utils/bundledImages'
-import { getSiteLogoUrl } from '~/utils/siteBranding'
+import { useFindBusiness } from '~ui/hooks/useFindBusiness'
+import { surfaceLogoPlateProps } from '~ui/src/styles/Logo'
+import { themeSurfaceLogo } from '~/utils/siteBranding'
 import { ownSiteName } from '~/utils/resolvePwaBranding'
+import { hasValidSearchLocation } from '~/utils/searchQueryLocation'
 import { slotButtonOptions } from '~/utils/themeGroups'
-import { themeImage } from '~/utils/themeTokens'
-import settings from '../../../../config'
-import { menuPath } from '../../../../utils/siteSettings'
-import { Bar, Inner, Brand, BrandName, Sections, Actions } from './styles'
+import { themeVisible } from '~/utils/themeVisibility'
+import { useHeaderNavigation } from '../../chrome/Header/useHeaderNavigation'
+import { isPlainClick } from '../../chrome/navigate'
+import { MarketplaceCart } from './MarketplaceCart'
+import { MarketplaceLanguageSelector } from './MarketplaceLanguageSelector'
+import { Bar, Inner, Lead, Brand, BrandName, Sections, Actions, Language } from './styles'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 // Interaction-gated, as in the app's header (the store cards still import the auth forms statically)
-const LoginForm = loadable(() => import('~ui/src/components/LoginForm').then((m) => m.LoginForm))
-const SignUpForm = loadable(() => import('~ui/src/components/SignUpForm').then((m) => m.SignUpForm))
-const ForgotPasswordForm = loadable(() => import('~ui/src/components/ForgotPasswordForm').then((m) => m.ForgotPasswordForm))
+const LoginForm = loadable(() => lazyRetry(() => import('~ui/src/components/LoginForm')).then((m) => m.LoginForm))
+const SignUpForm = loadable(() => lazyRetry(() => import('~ui/src/components/SignUpForm')).then((m) => m.SignUpForm))
+const ForgotPasswordForm = loadable(() => lazyRetry(() => import('~ui/src/components/ForgotPasswordForm')).then((m) => m.ForgotPasswordForm))
+const SidebarMenu = loadable(() => lazyRetry(() => import('~ui/src/components/SidebarMenu')).then((m) => m.SidebarMenu))
+
+const START_ORDER_PARAM = 'start_order'
 
 // The sections the bar links to: those that are always on the page when
 // visible (a section that hides itself for lack of data, as the popular
@@ -33,22 +48,57 @@ const ANCHORS = [
 
 /**
  * The marketing page's own header (a full website's `/` has no app header):
- * the site's logo (its name without one), links to the page's sections, the
- * login and the way to the menu.
+ * the site's brand, links to the page's sections, and the ordering controls
+ * shared with the rest of the storefront.
  */
-export const MarketplaceHeader = () => {
+export const MarketplaceHeader = ({ isServer, notificationState, enabledLanguages }) => {
   const theme = useTheme()
+  const { openAuth } = useAuthEntry()
   const [, t] = useLanguage()
-  const [{ auth }, { login }] = useSession()
+  const [orderState] = useOrder()
+  const [{ auth, user }, { login }] = useSession()
   const [{ site }] = useSite()
+  const history = useHistory()
+  const { pathname, search, hash } = useLocation()
   const { isVisible } = usePageSections('landing')
+  const { urlLocation } = useFindBusiness()
+  const { hasAddress, goToStores, sheetProps } = useAddressGate({ urlLocation, requireValidCoordinates: true })
   const [authPage, setAuthPage] = useState(null)
   const [authLoading, setAuthLoading] = useState(false)
 
-  const logo = getSiteLogoUrl(themeImage(theme, 'logotype'), BUNDLED_IMAGES.logos.logotype) ||
-    getSiteLogoUrl(themeImage(theme, 'isotype'), BUNDLED_IMAGES.logos.isotype)
+  const logotype = themeSurfaceLogo(theme, 'logotype')
+  const logo = logotype.src ? logotype : themeSurfaceLogo(theme, 'isotype')
   const name = ownSiteName({ theme, site })
   const anchors = ANCHORS.filter(({ key, guestOnly }) => isVisible(key) && !(guestOnly && auth))
+  const showMenu = themeVisible(theme, 'header.menu_toggle')
+  const showCart = themeVisible(theme, 'header.cart')
+  const showLanguage = themeVisible(theme, 'header.language_selector')
+  const orderParams = new URLSearchParams(search)
+  const orderLocation = orderState?.options?.address?.location
+  // When the link opens a new document, the app reads the requested type during startup.
+  const urlOrderType = urlLocation && !hasValidSearchLocation(orderLocation) && orderParams.get('order_type')
+  orderParams.set(START_ORDER_PARAM, '1')
+  const orderHref = hasAddress
+    ? `${storesPath({ orderLocation, urlLocation })}${urlOrderType ? `&order_type=${encodeURIComponent(urlOrderType)}` : ''}`
+    : `${pathname}?${orderParams}${hash}`
+  const builder = useHeaderNavigation({ appearance: 'link', orderAction: { href: orderHref, onSelect: goToStores } })
+
+  const startOrder = (event) => {
+    if (!isPlainClick(event)) return
+    event.preventDefault()
+    goToStores()
+  }
+
+  // A native click before the app boots can reload this page with the same intent.
+  useEffect(() => {
+    if (isServer || orderState.loading) return
+    const current = history.location
+    const params = new URLSearchParams(current.search)
+    if (current.pathname !== '/' || params.get(START_ORDER_PARAM) !== '1') return
+    params.delete(START_ORDER_PARAM)
+    history.replace({ ...current, search: params.toString() })
+    goToStores()
+  }, [goToStores, history, isServer, orderState.loading])
 
   const closeAuth = () => {
     setAuthLoading(false)
@@ -62,21 +112,30 @@ export const MarketplaceHeader = () => {
 
   return (
     <>
-      <Bar>
+      <Bar data-landing-chrome='header'>
         <Inner>
-          <Brand>
-            {logo
-              ? <img src={logo} alt={name || t('LOGO', 'Logo')} loading='eager' />
-              : name && <BrandName title={name}>{name}</BrandName>}
-          </Brand>
-          {anchors.length > 0 && (
+          <Lead>
+            {showMenu && (isServer
+              ? <MenuToggle disabled />
+              : <SidebarMenu auth={auth} userCustomer={user} notificationState={notificationState} withPageGutter={false} fallback={<MenuToggle disabled />} />)}
+            {(logo.src || name) && (
+              <Brand>
+                {logo.src
+                  ? <img src={logo.src} {...surfaceLogoPlateProps(logo.plate)} alt={name || t('LOGO', 'Logo')} loading='eager' />
+                  : <BrandName title={name}>{name}</BrandName>}
+              </Brand>
+            )}
+          </Lead>
+          {(builder.custom ? builder.links.length > 0 : anchors.length > 0) && (
             <Sections aria-label={t('LANDING_NAV_LABEL', 'Page sections')}>
               <ul>
-                {anchors.map(({ key, label }) => (
+                {builder.custom
+                  ? builder.links.map((item) => <li key={item.key}>{item}</li>)
+                  : anchors.map(({ key, label }) => (
                   <li key={key}>
                     <Button appearance='link' nativeButton={false} render={<a href={`#landing-${key}`} />}>{label(t)}</Button>
                   </li>
-                ))}
+                  ))}
               </ul>
             </Sections>
           )}
@@ -86,22 +145,38 @@ export const MarketplaceHeader = () => {
                 <Button
                   type='button'
                   {...slotButtonOptions(theme, 'header', 'login', { color: 'neutral', appearance: 'ghost', size: 'md' })}
-                  onClick={() => setAuthPage('login')}
+                  onClick={() => { if (!openAuth('login')) setAuthPage('login') }}
                 >
                   {t('SIGN_IN', 'Sign in')}
                 </Button>
               </ComponentScope>
             )}
-            <Button nativeButton={false} role='link' render={<Link to={menuPath(theme, settings)} />}>
-              {t('ORDER_NOW', 'Order now')}
-            </Button>
+            {showLanguage && (
+              <Language>
+                <MarketplaceLanguageSelector isServer={isServer} enabledLanguages={enabledLanguages} />
+              </Language>
+            )}
+            {isServer
+              ? showCart && <HeaderCartButton disabled />
+              : <MarketplaceCart auth={auth} visible={showCart} />}
+            {builder.custom
+              ? builder.order
+              : (
+                <Button nativeButton={false} render={<a href={orderHref} />} onClick={startOrder}>
+                  {t('ORDER_NOW', 'Order now')}
+                </Button>
+                )}
+            {builder.custom && builder.trigger}
           </Actions>
         </Inner>
       </Bar>
+      {builder.custom && builder.sheet}
+      <LazyAddressSheet {...sheetProps} />
       {authPage && !auth && (
-        <LazyDialog legacyMaxWidth open onClose={() => { if (!authLoading) closeAuth() }} width='50%' closeOnBackdrop={!authLoading}>
+        <LazyDialog open onClose={() => { if (!authLoading) closeAuth() }} width={AUTH_WINDOW_WIDTH} closeOnBackdrop={!authLoading}>
           {authPage === 'login' && (
             <LoginForm
+              notificationState={notificationState}
               handleSuccessLogin={(user) => user && closeAuth()}
               onAuthLoadingChange={setAuthLoading}
               elementLinkToSignup={link('signup', t('CREATE_ACCOUNT', 'Create account'))}
@@ -112,6 +187,7 @@ export const MarketplaceHeader = () => {
           )}
           {authPage === 'signup' && (
             <SignUpForm
+              notificationState={notificationState}
               elementLinkToLogin={link('login', t('LOGIN', 'Login'))}
               useLoginByCellphone
               useChekoutFileds

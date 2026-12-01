@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useTheme } from 'styled-components'
-import Skeleton from 'react-loading-skeleton'
-import 'react-loading-skeleton/dist/skeleton.css'
 
 import {
   CartAside,
   ChipsBar,
+  ChipsScroll,
+  ChipsStart,
   EmptyMenu,
   FeaturedStrip,
   MenuBar,
@@ -14,9 +14,6 @@ import {
   MenuRoot,
   MoreAction,
   Products,
-  ProductPhoto,
-  ProductRow,
-  ProductTile,
   SearchSlot,
   CoverBar,
   Section,
@@ -24,16 +21,21 @@ import {
   TabsFrame
 } from './storeMenuStyles'
 import { StoreProductCard, StoreProductRow, StoreProductTile } from './StoreProduct'
+import { SectionSkeleton } from './StoreMenuSkeleton'
 import { DESKTOP_MIN_WIDTH } from './storePageTemplate'
-import { useActiveCategory, useSearchStick, useStickyBars } from './useMenuBars'
+import { useActiveCategory, useStickyBars } from './useMenuBars'
+import { productSearchProps } from './productSearch'
 
 import { useConfig } from '~components/contexts/ConfigContext'
 import { useLanguage } from '~components/contexts/LanguageContext'
+import { useUtils } from '~components/contexts/UtilsContext'
 import { useWindowSize } from '~ui/hooks/useWindowSize'
 import { Button } from '~ui/src/design-system/components/Button'
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { Tabs, TabsIndicator, TabsList, TabsTrigger, slotTabsOptions } from '~ui/src/design-system/components/Tabs'
-import { SearchBar } from '~ui/src/components/SearchBar'
+import { LazySearchScreen, SearchField as SearchScreenField } from '~ui/src/components/SearchScreen'
+import { SEARCH_LAYOUT_DROPDOWN, searchLayout } from '~ui/src/components/SearchScreen/searchLayout'
+import { Chip } from '~ui/src/design-system/components/Chip'
 import { NotFoundSource } from '~ui/src/components/NotFoundSource'
 import { MENU_BAR_ID, scrollToCategory } from '~ui/src/components/BusinessProductsCategories/scrollToCategory'
 import { scrollBehavior } from '~/utils/themeMotion'
@@ -92,6 +94,7 @@ const CategoryTabs = ({ tabs, active, onPick, label }) => {
               value={String(tab.id)}
               data-doc-control='business-category-tab'
               data-doc-category-id={tab.id}
+              data-doc-active={String(String(tab.id) === value)}
               onClick={() => onPick(tab)}
             >
               {tab.name}
@@ -104,93 +107,119 @@ const CategoryTabs = ({ tabs, active, onPick, label }) => {
   )
 }
 
-// The existing product search (SearchBar over the store's `handleChangeSearch`, which narrows the menu below)
-const SearchField = ({ searchValue, onSearch, lazy, autoFocus }) => {
+// The product search : a field that opens the search screen; what it applies is the store's
+// `handleChangeSearch`, which narrows the menu below. `search` are the screen's suggestions and count (productSearch).
+const SearchField = ({ searchValue, onSearch, search }) => {
   const [, t] = useLanguage()
   return (
-    <SearchBar
-      baseInput
-      onSearch={onSearch}
+    <SearchScreenField
+      {...search}
       search={searchValue}
-      lazyLoad={lazy}
-      forceFocus={autoFocus}
+      onSearch={onSearch}
       placeholder={t('SEARCH_PRODUCTS', 'Search Products')}
+      dataDocControl='business-product-search-open'
     />
   )
 }
 
-// The showcase's chips: the search first (a button that opens into the field), then a chip per category
-const CategoryChips = React.forwardRef(({ tabs, active, onPick, searchValue, onSearch, lazy }, ref) => {
+// The showcase's chips: the search at the start of the bar, outside the row that scrolls (a button that opens the search
+// screen, with the applied search as a chip that takes it away, or the dropdown's field), then a chip per category
+const CategoryChips = React.forwardRef(({ tabs, active, onPick, searchValue, onSearch, search, withSearch = true }, ref) => {
   const [, t] = useLanguage()
   const theme = useTheme()
-  const [searching, setSearching] = useState(!!searchValue)
+  const [searching, setSearching] = useState(false)
+  const opener = useRef(null)
   const barRef = useRef(null)
+  const scrollRef = useRef(null)
+  const dropdown = searchLayout(theme) === SEARCH_LAYOUT_DROPDOWN
   const setRefs = (node) => {
     barRef.current = node
     if (typeof ref === 'function') ref(node)
     else if (ref) ref.current = node
   }
 
+  // the row moves beside the search, which never scrolls: the active category is brought into the row's own box
   useEffect(() => {
-    revealInRow(barRef.current, barRef.current?.querySelector('[data-doc-active=true]'), theme)
+    revealInRow(scrollRef.current, scrollRef.current?.querySelector('[data-doc-active=true]'), theme)
   }, [active])
-
-  const closeSearch = () => {
-    onSearch('')
-    setSearching(false)
-  }
 
   return (
     <ChipsBar ref={setRefs} id={MENU_BAR_ID} data-doc-section='business-menu-categories'>
-      {searching
-        ? (
-          <>
-            <div className='search-field' onKeyDown={(event) => event.key === 'Escape' && closeSearch()}>
-              <SearchField searchValue={searchValue} onSearch={onSearch} lazy={lazy} autoFocus />
-            </div>
-            <Button size='sm' shape='icon' appearance='ghost' color='neutral' aria-label={t('CANCEL', 'Cancel')} onClick={closeSearch}>
-              <Icon name='close' />
-            </Button>
-          </>
-          )
-        : (
-          <Button size='sm' shape='icon' appearance='outline' color='neutral' aria-label={t('SEARCH_PRODUCTS', 'Search Products')} data-doc-control='business-product-search-open' onClick={() => setSearching(true)}>
-            <Icon name='search' />
+      {/* the search stays outside the row that scrolls: always in view. The dropdown layout hangs from a field, so the
+          search is one here, where the other layouts have a button */}
+      {withSearch && (
+        <ChipsStart>
+          {dropdown
+            ? (
+              <div className='search-field'>
+                <SearchField searchValue={searchValue} onSearch={onSearch} search={search} />
+              </div>
+              )
+            : (
+              <>
+                <Button ref={opener} size='sm' shape='icon' appearance='outline' color='neutral' aria-label={t('SEARCH_PRODUCTS', 'Search Products')} aria-haspopup='dialog' data-doc-control='business-product-search-open' onClick={() => setSearching(true)}>
+                  <Icon name='search' />
+                </Button>
+                {searchValue && (
+                  <Chip size='sm' selected suffix={<Icon name='close' />} title={searchValue} aria-label={`${t('SEARCH_SCREEN_REMOVE', 'Remove search')}: ${searchValue}`} data-doc-control='business-product-search-applied' onClick={() => onSearch('')}>
+                    {searchValue}
+                  </Chip>
+                )}
+                {searching && (
+                  <LazySearchScreen
+                    {...search}
+                    placeholder={t('SEARCH_PRODUCTS', 'Search Products')}
+                    initialValue={searchValue || ''}
+                    onSubmit={onSearch}
+                    onClose={() => setSearching(false)}
+                    finalFocus={opener}
+                  />
+                )}
+              </>
+              )}
+        </ChipsStart>
+      )}
+      <ChipsScroll ref={scrollRef}>
+        {tabs.map(tab => (
+          <Button
+            key={tab.id}
+            size='sm'
+            appearance={tab.id === active ? 'solid' : 'outline'}
+            color={tab.id === active ? 'inverse' : 'neutral'}
+            aria-pressed={tab.id === active}
+            data-doc-control='business-category-tab'
+            data-doc-category-id={tab.id}
+            data-doc-active={String(tab.id === active)}
+            onClick={() => onPick(tab)}
+          >
+            {tab.name}
           </Button>
-          )}
-      {tabs.map(tab => (
-        <Button
-          key={tab.id}
-          size='sm'
-          appearance={tab.id === active ? 'solid' : 'outline'}
-          color={tab.id === active ? 'inverse' : 'neutral'}
-          aria-pressed={tab.id === active}
-          data-doc-control='business-category-tab'
-          data-doc-category-id={tab.id}
-          data-doc-active={String(tab.id === active)}
-          onClick={() => onPick(tab)}
-        >
-          {tab.name}
-        </Button>
-      ))}
+        ))}
+      </ChipsScroll>
     </ChipsBar>
   )
 })
 
-const SectionSkeleton = ({ tiles }) => (
-  <Section>
-    <div className='category-title'><h2><Skeleton width='8em' /></h2></div>
-    <Products $tiles={tiles}>
-      {[...Array(tiles ? 4 : 3).keys()].map(i => tiles
-        ? (
-          <ProductTile key={i}><ProductPhoto $tile /><Skeleton width='70%' /><Skeleton width='30%' /></ProductTile>
-          )
-        : (
-          <ProductRow key={i}><div className='info'><Skeleton width='60%' /><Skeleton count={2} /><Skeleton width='25%' /></div><ProductPhoto /></ProductRow>
-          ))}
-    </Products>
-  </Section>
-)
+/**
+ * The row of featured items: it scrolls sideways (a phone, and the direct menu's desktop) and fades out at its end while more wait
+ * there, so a tile cut by the edge reads as "there is more" (the showcase's desktop wraps and has nothing to scroll).
+ */
+const FeaturedRow = ({ showcase, children }) => {
+  const [row, setRow] = useState(null)
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    if (!row) return undefined
+    const measure = () => setMore(row.scrollWidth - row.clientWidth - Math.abs(row.scrollLeft) > 2)
+    measure()
+    row.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      row.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+    }
+  }, [row, children])
+  return <FeaturedStrip ref={setRow} $showcase={showcase} data-more={more ? '' : undefined}>{children}</FeaturedStrip>
+}
 
 /**
  * The store page's menu in the three designs of `components.store_page.base.template` (the header is
@@ -220,13 +249,13 @@ export const StoreMenu = ({
   categoryState,
   categorySelected,
   isLazy,
-  isSkeleton,
   isFiltered,
   searchValue,
   handleChangeSearch,
   onClickCategory,
   onProductClick,
   onProductAdd,
+  onViewCart,
   handleUpdateProducts,
   handleSearchRedirect,
   before,
@@ -240,7 +269,7 @@ export const StoreMenu = ({
   const showcase = variant === 'showcase'
   const cover = variant === 'cover'
   const desktop = width >= DESKTOP_MIN_WIDTH
-  const aside = !showcase && !cover && desktop && !isSkeleton
+  const aside = !showcase && !cover && desktop
   // the cart's column (a design without it, `menu_index_no_cart`, gets no `cart`): the grid is the list and the menu
   const cartColumn = aside && !!cart
   const rootRef = useRef(null)
@@ -271,8 +300,9 @@ export const StoreMenu = ({
   const read = useActiveCategory(tabs.map(tab => tab.id))
   // the first one until the page has reached a section
   const active = tabs.some(tab => tab.id === read) ? read : tabs[0]?.id
-  useStickyBars(rootRef, barRef, !isSkeleton)
-  const { room, handlers: searchHandlers } = useSearchStick(rootRef, barRef)
+  useStickyBars(rootRef, barRef)
+  const [{ parsePrice, optimizeImage }] = useUtils()
+  const productSearch = productSearchProps({ business, products, parsePrice, t, optimizeImage, onProductClick, onProductAdd, currentCart, onViewCart })
 
   const jump = (tab) => {
     if (business?.lazy_load_products_recommended) {
@@ -299,7 +329,7 @@ export const StoreMenu = ({
       <Section key={section.id} id={`category${section.id}`} data-doc-section={section.featured ? 'business-featured-products' : 'business-category-products'} data-doc-category-id={section.id}>
         <div className='category-title'><h2>{section.name}</h2></div>
         {section.featured && !cover
-          ? <FeaturedStrip $showcase={showcase}>{shown.map(product => renderProduct(product, section))}</FeaturedStrip>
+          ? <FeaturedRow showcase={showcase}>{shown.map(product => renderProduct(product, section))}</FeaturedRow>
           : <Products $tiles={showcase} $cards={cover}>{shown.map(product => renderProduct(product, section))}</Products>}
         {isLazy && section.category && section.products.length > LAZY_PRODUCTS && (
           <MoreAction><Button appearance='outline' color='neutral' onClick={() => onClickCategory(section.category)}>{t('MORE', 'More')}</Button></MoreAction>
@@ -308,12 +338,13 @@ export const StoreMenu = ({
     )
   }
 
-  const search = (
-    <SearchSlot>
-      <SearchField searchValue={searchValue} onSearch={handleChangeSearch} lazy={business?.lazy_load_products_recommended} />
+  // `before` (a business with professionals) brings its own product search over the same menu: one field, not two
+  const search = !before && (
+    <SearchSlot data-doc-control='business-product-search-term'>
+      <SearchField searchValue={searchValue} onSearch={handleChangeSearch} search={productSearch} />
     </SearchSlot>
   )
-  const empty = !isSkeleton && !categoryState?.loading && products.length === 0 && (
+  const empty = !categoryState?.loading && products.length === 0 && (
     <EmptyMenu>
       <NotFoundSource
         variant='empty'
@@ -341,6 +372,7 @@ export const StoreMenu = ({
               aria-current={tab.id === active ? 'location' : undefined}
               data-doc-control='business-category-tab'
               data-doc-category-id={tab.id}
+              data-doc-active={String(tab.id === active)}
               onClick={() => jump(tab)}
             >
               {tab.name}
@@ -350,28 +382,27 @@ export const StoreMenu = ({
       )}
       {/* with no side list (a filtered menu) the grid's first column is the menu's own */}
       {aside && (isFiltered || tabs.length === 0) && <div />}
-      <MenuMain id='businessProductList' {...searchHandlers}>
+      <MenuMain id='businessProductList'>
         {before}
         {isFiltered && back}
-        {cover && !isSkeleton && (
+        {cover && (search || tabs.length > 0) && (
           <CoverBar ref={barRef} id={MENU_BAR_ID} data-doc-section='business-menu-bar'>
             {search}
             {tabs.length > 0 && <CategoryTabs tabs={tabs} active={active} onPick={jump} label={t('CATEGORIES', 'Categories')} />}
           </CoverBar>
         )}
-        {!showcase && !cover && !isSkeleton && (
+        {!showcase && !cover && (search || (!desktop && tabs.length > 0)) && (
           <MenuBar ref={barRef} id={MENU_BAR_ID} data-doc-section='business-menu-bar'>
             {search}
             {!desktop && tabs.length > 0 && <CategoryTabs tabs={tabs} active={active} onPick={jump} label={t('CATEGORIES', 'Categories')} />}
           </MenuBar>
         )}
-        {showcase && !isSkeleton && (
-          <CategoryChips ref={barRef} tabs={tabs} active={active} onPick={jump} searchValue={searchValue} onSearch={handleChangeSearch} lazy={business?.lazy_load_products_recommended} />
+        {showcase && (
+          <CategoryChips ref={barRef} tabs={tabs} active={active} onPick={jump} withSearch={!before} searchValue={searchValue} onSearch={handleChangeSearch} search={productSearch} />
         )}
-        {isSkeleton && <><Skeleton height='2.5em' /><SectionSkeleton tiles={showcase} /></>}
-        <MenuResults $room={room}>
+        <MenuResults data-doc-section='business-menu-products' data-doc-product-count={products.length}>
           {sections.map(renderSection)}
-          {categoryState?.loading && !isSkeleton && <SectionSkeleton tiles={showcase} />}
+          {categoryState?.loading && <SectionSkeleton variant={variant} items={3} />}
           {empty}
         </MenuResults>
       </MenuMain>

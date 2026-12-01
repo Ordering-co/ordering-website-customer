@@ -1,5 +1,6 @@
 import { getThemeCss } from '~/utils/themeCss'
 import React, { useState } from 'react'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 import { useTheme } from 'styled-components'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
@@ -121,7 +122,7 @@ const MultiCartsPaymethodsAndWalletsUI = (props) => {
                     disabled={cartGroup?.result?.status === 'payment_incomplete'}
                     onClick={() => handleClickPaymethod(paymethod)}
                     icon={showPaymethodLogo ? <PayChoiceLogo>{getPayIcon(paymethod.id)}</PayChoiceLogo> : undefined}
-                    title={t(paymethod?.gateway.toUpperCase(), paymethod?.name)}
+                    title={labelFromApi(t, paymethod?.name, paymethod?.gateway)}
                   />
                 )}
               </React.Fragment>

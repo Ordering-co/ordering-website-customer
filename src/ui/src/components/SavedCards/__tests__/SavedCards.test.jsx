@@ -17,8 +17,10 @@ vi.mock('~ui/src/components/Confirm', () => ({
 vi.mock('~ui/src/components/StripeElementsForm', () => ({
   StripeElementsForm: () => <div data-testid='stripe-elements-form' />
 }))
-vi.mock('../useSavedCardsGateway', () => ({
+vi.mock('../useSavedCardsGateway', async (importOriginal) => ({
+  ...(await importOriginal()),
   useSavedCardsGateway: () => ({
+    status: 'unavailable',
     gateway: null,
     paymethodId: null,
     isAvailable: false,
@@ -29,7 +31,7 @@ vi.mock('../useSavedCardsGateway', () => ({
 describe('SavedCards', () => {
   it('renders unavailable saved cards state', () => {
     const { getByText } = renderWithProviders(<SavedCards />, { theme: themeWithValues() })
-    expect(getByText('Saved cards are not available for this store.')).toBeInTheDocument()
+    expect(getByText('This store does not save cards. You will enter your card each time you pay.')).toBeInTheDocument()
   })
 })
 
@@ -39,7 +41,7 @@ describe('SavedCards: its empty states with the theme', () => {
   it('the empty state of the app (NotFoundSource, empty.not_found), an h2 of the page', () => {
     const theme = themeWithValues((values) => ({ ...values, images: { ...values.images, 'empty.not_found': NF } }))
     const { container, getByRole } = renderWithProviders(<SavedCards />, { theme })
-    expect(getByRole('heading', { level: 2, name: 'Saved cards are not available for this store.' })).toBeInTheDocument()
+    expect(getByRole('heading', { level: 2, name: 'This store does not save cards. You will enter your card each time you pay.' })).toBeInTheDocument()
     expect(container.querySelector('#not-found-source img')).toHaveAttribute('src', NF)
   })
 })

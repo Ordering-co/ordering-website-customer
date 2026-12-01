@@ -92,7 +92,7 @@ const setup = async (page, capture) => {
     await expect(root.getByRole('button', { name: 'Order again' })).toBeVisible()
   } else {
     await expect(root.locator("[data-doc-section='order-details-active']")).toBeVisible()
-    await expect(root).toContainText('Accepted by business')
+    await expect(root).toContainText('Your order is being prepared')
     await expect(root).toContainText('Synthetic Bowl')
   }
   const baseline = await storageShape(page)

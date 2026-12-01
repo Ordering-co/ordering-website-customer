@@ -11,7 +11,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('business-driver-signup.manifest')
@@ -124,6 +125,7 @@ const setup = async (page, capture, { authenticated = false, configureFixture, e
   page.context().on('page', opened => { if (opened !== page) browserEvents.extraPages += 1 })
   page.on('pageerror', error => browserEvents.pageErrors.push(error.message))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const url = new URL(request.url())
     if (url.origin !== APP_ORIGIN) browserEvents.failed.push({ origin: url.origin, pathname: url.pathname })
   })
@@ -255,7 +257,8 @@ test.describe('Business and driver application documentation', () => {
   }
 
   for (const kind of ['business', 'driver']) {
-    test(`direct ${kind} route remains passive when discovery is disabled @desktop-chromium`, async ({ page }, testInfo) => {
+    // the route follows `business_signup_allow` / `driver_signup_allow`; a project that does not allow it sends the visitor home
+    test(`direct ${kind} route redirects home when the project does not allow it @desktop-chromium`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop-chromium', 'Private route assertion runs once on desktop.')
       test.setTimeout(60_000)
       const isBusiness = kind === 'business'
@@ -265,13 +268,14 @@ test.describe('Business and driver application documentation', () => {
         selector: `[data-doc-section='application-${kind}']`
       }
       const runtime = await setup(page, capture, {
+        expectedPath: '/',
+        waitForNative: false,
         configureFixture: fixture => {
           const key = isBusiness ? 'business_signup_allow' : 'driver_signup_allow'
           fixture.firstLoad.configs[key].value = '0'
         }
       })
-      await assertNativeBlankForm(runtime.root, kind)
-      await assertIsolation(page, capture, runtime)
+      await assertPassiveGate(page, runtime, { expectedPath: '/' })
     })
   }
 
@@ -363,6 +367,13 @@ test.describe('Business and driver application documentation', () => {
               pattern: '^/v400/en/docsmarket/users/9301(?:\\?.*)?$',
               assert: { minCount: 0, maxCount: 2 },
               response: { error: false, result: user }
+            },
+            {
+              // the home the visitor lands on reads the saved addresses for its address picker
+              method: 'GET',
+              pattern: '^/v400/en/docsmarket/users/9301/addresses$',
+              assert: { minCount: 0, maxCount: 2 },
+              response: { error: false, result: [] }
             },
             {
               method: 'GET',

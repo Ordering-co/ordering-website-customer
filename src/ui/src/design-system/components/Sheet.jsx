@@ -4,7 +4,7 @@
 // anchored to an edge, so it reuses the dialog's parts and only adds the anchoring.
 // Unlike shadcn's (a plain Dialog), it is Base UI's Drawer (a Dialog with swipe to
 // dismiss: same store, same Title / Description / Close / Trigger), chosen over
-// gestures of our own on the Dialog: it already arbitrates the swipe
+// gestures of our own on the Dialog : it already arbitrates the swipe
 // with a scrolling content, velocity, axis lock, touch and text selection.
 import React, { createContext, useContext, useLayoutEffect, useState } from 'react'
 import { Drawer as DrawerPrimitive } from '@base-ui/react/drawer'
@@ -28,7 +28,10 @@ const SHADOW_SIDE = { bottom: 'up', right: 'left', left: 'right' }
 
 // `right` and `left` are physical, also in a right-to-left language: the popup's own margin (`ml-auto`,
 // `mr-auto`) pushes it to the edge, where `justify-end` and `justify-start` would follow the direction.
-const viewport = cva('ui:fixed ui:inset-none ui:flex ui:overflow-hidden', {
+// `overflow-clip`, not `hidden`: a `hidden` box can still be scrolled by the page's code, and the popup waits translated
+// out of it while it enters. Whatever calls `scrollIntoView` or `focus()` inside it then (the cart's accordion on an
+// add, implementation notes) slid the viewport sideways, so the sheet jumped in and came back instead of its own transition.
+const viewport = cva('ui:fixed ui:inset-none ui:flex ui:overflow-clip', {
   variants: { side: { bottom: 'ui:items-end ui:justify-center ui:pt-xxxl', right: '', left: '' } }
 })
 
@@ -63,7 +66,7 @@ const OVERLAY_SWIPE = 'ui:opacity-[calc(1_-_var(--drawer-swipe-progress,0))] ui:
 
 // The grab bar of a bottom sheet, as the legacy BottomSheet's `Handle` (its colour is the strong border).
 // Decorative: dragging is a pointer gesture; the keyboard and reduced motion have the close button and Escape.
-// TOKEN-GAP(implementation notes): the bar is 36px wide in the legacy sheet, no token, uso `size-sm` (32px);
+// TOKEN-GAP: the bar is 36px wide in the legacy sheet, no token, uso `size-sm` (32px);
 // its padding is 10px above and 6px below, no level: uso `sm` (8px) above and `xs` (4px) below.
 // The grab zone is 44px high on a phone or with a touch screen (an accessibility floor, as the Button's):
 // it starts at the popup's top edge and goes down, because the popup clips what sticks out above it.
@@ -75,7 +78,7 @@ const HANDLE = [
   'ui:after:min-h-(--sheet-handle-target)'
 ].join(' ')
 const GRAB_BAR = 'ui:h-xs ui:w-size-sm ui:rounded-full ui:bg-border-strong'
-// `flush`: a content that opens with its own image reaches the popup's top edge, so the handle floats over
+// `flush` : a content that opens with its own image reaches the popup's top edge, so the handle floats over
 // it instead of keeping a blank strip above it, and a long content rises higher (`xl`, not `xxxl`, from the top; a short
 // one keeps its own height, its actions low). Over a photo the bar is a small hint: narrower (`icon-lg`), closer to the
 // edge, half see-through.
@@ -136,7 +139,7 @@ const SheetContent = ({ className, children, side = 'bottom', size = 'sm', width
           {side === 'bottom' && <div data-slot='sheet-handle' aria-hidden='true' className={cn(HANDLE, flushTop && FLUSH_HANDLE)}><span className={flushTop ? FLUSH_GRAB_BAR : GRAB_BAR} /></div>}
           {/* on a bottom sheet the close sits at the handle's height, on the right */}
           {showCloseButton && <DialogCloseButton group={closeGroup} className={side === 'bottom' ? 'ui:top-sm' : undefined} />}
-          {/* implementation notesthe first row starts below the handle's grab zone (not when `flush`: the image is under it); once scrolled, the band is clipped (SCROLL_BAND) */}
+          {/* the first row starts below the handle's grab zone (not when `flush`: the image is under it); once scrolled, the band is covered (BandEdge) */}
           <DrawerPrimitive.Content {...scrolled} className={cn(BODY, SCROLL_BAND, side === 'bottom' && !flush && 'ui:pt-[max(var(--ui-modal-padding-top),var(--sheet-handle-target,0px))]', side === 'bottom' && 'ui:[--layer-pad-bottom:max(var(--ui-modal-padding),env(safe-area-inset-bottom))] ui:pb-[calc(max(var(--ui-modal-padding),env(safe-area-inset-bottom))_+_var(--keyboard-inset,0px))]')}>
             <ModalHostContext.Provider value><DialogLayerContext.Provider value={effectiveLayer}>{children}</DialogLayerContext.Provider></ModalHostContext.Provider>
           </DrawerPrimitive.Content>

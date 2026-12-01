@@ -6,9 +6,9 @@ import { themeWithValues } from '../../../../ui/src/styles/__tests__/themeTestUt
 import { LandingPage } from '../../index'
 import { resetFranchiseStoresCache } from '../../useFranchiseStores'
 import { franchiseFetch, franchiseStores, urlsOf } from '../../__tests__/landingFixtures'
-import franchise from '../franchise'
+import classic from '../../templates/classic'
 
-// The network is fetch's (the site's footer pages, which are not under test, answer nothing); the theme,
+// The franchise map of the classic design (templates/classic) as the page paints it. The network is fetch's (the site's footer pages, which are not under test, answer nothing); the theme,
 // the page and every section are real.
 vi.mock('~components/contexts/ApiContext', async () => {
   const { api } = await import('../../__tests__/landingFixtures')
@@ -18,6 +18,7 @@ vi.mock('~components/contexts/ApiContext', async () => {
 
 const franchiseTheme = (mutate) => themeWithValues((values) => {
   values.site = { ...values.site, mode: 'franchise', experience: 'full_website', franchise_id: 7, name: 'Taco Group' }
+  values.components.landing.base.template = 'classic'
   mutate?.(values)
 })
 const draw = (theme = franchiseTheme()) => renderWithProviders(<LandingPage />, { theme })
@@ -31,27 +32,42 @@ describe('the franchise map', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
-  it('has the sections of one store\'s story, the locations and the app, its header and footer; not services or visit', () => {
-    expect(Object.keys(franchise).sort()).toEqual(['Footer', 'Header', 'about', 'app', 'featured', 'gallery', 'hero', 'locations', 'reviews'])
+  it('has the sections of one store\'s story, the locations and the app, its header, footer and order bar; not services or visit', () => {
+    expect(Object.keys(classic.franchise).sort()).toEqual(['Footer', 'Header', 'OrderBar', 'about', 'app', 'faq', 'featured', 'gallery', 'hero', 'locations', 'reviews'])
   })
 
   describe('locations', () => {
     const section = (container) => container.querySelector('#landing-locations')
 
-    it('lists every store of the franchise, between the dishes and the story, with the way to order from each', async () => {
+    it('lists every store of the franchise under the brand hero ("Pick your …", the cards layout), with the way to order from each', async () => {
       const { container } = draw()
       const locations = await waitFor(() => {
         const element = section(container)
         expect(within(element).getByRole('heading', { level: 3, name: 'Katy' })).toBeInTheDocument()
         return element
       })
-      expect(within(locations).getByRole('heading', { level: 2, name: 'Our locations' })).toBeInTheDocument()
+      expect(within(locations).getByRole('heading', { level: 2, name: 'Pick your Taco Group' })).toBeInTheDocument()
       expect(within(locations).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Downtown', 'Tomball', 'Katy'])
       expect(within(locations).getByRole('link', { name: 'Order here Tomball' })).toHaveAttribute('href', '/store/casa-lupita')
+      // the hero, then the locations right under it, then the dishes and the story: the section is once on the page
+      const order = [...container.querySelectorAll('[data-landing-section]')].map((element) => element.dataset.landingSection)
+      expect(order.indexOf('hero')).toBeLessThan(order.indexOf('locations'))
+      expect(order.indexOf('locations')).toBeLessThan(order.indexOf('featured'))
+      expect(order.filter((name) => name === 'locations')).toHaveLength(1)
+      expect(urlsOf(global.fetch, '/businesses')).toHaveLength(1) // the stores are read once for the whole page
+    })
+
+    it('keeps the design\'s own "Our locations" between the dishes and the story when the layout is not the cards', async () => {
+      const { container } = draw(franchiseTheme((values) => { values.components.store_selector.base.layout = 'nearest' }))
+      const locations = await waitFor(() => {
+        const element = section(container)
+        expect(within(element).getByRole('heading', { level: 3, name: 'Katy' })).toBeInTheDocument()
+        return element
+      })
+      expect(within(locations).getByRole('heading', { level: 2, name: 'Our locations' })).toBeInTheDocument()
       const order = [...container.querySelectorAll('[data-landing-section]')].map((element) => element.dataset.landingSection)
       expect(order.indexOf('featured')).toBeLessThan(order.indexOf('locations'))
       expect(order.indexOf('locations')).toBeLessThan(order.indexOf('about'))
-      expect(urlsOf(global.fetch, '/businesses')).toHaveLength(1) // the stores are read once for the whole page
     })
 
     it('is what the header\'s "Our locations" link goes to', async () => {
@@ -65,7 +81,6 @@ describe('the franchise map', () => {
       const { container } = draw(franchiseTheme((values) => {
         values.pages.landing = { footer: null, sections: [{ key: 'hero', visible: true }, { key: 'locations', visible: false }, { key: 'about', visible: true }] }
       }))
-      await screen.findByRole('heading', { level: 1, name: 'Downtown' })
       await waitFor(() => expect(container.querySelector('[aria-busy]')).toBeNull())
       expect(section(container)).toBeNull()
     })
@@ -73,7 +88,9 @@ describe('the franchise map', () => {
 
   it('the page shows the content of the main store the site names', async () => {
     const { container } = draw(franchiseTheme((values) => { values.site.main_store = 5 }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tomball' })).toBeInTheDocument()
+    // the brand headline is the site's name; the line under it is the main store's description
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Taco Group' })).toBeInTheDocument())
+    await waitFor(() => expect(within(container.querySelector('[data-landing-section=hero]')).getByText('Street tacos and bold Mexican plates, made daily')).toBeInTheDocument())
     expect(await screen.findByText('Birria Tacos')).toBeInTheDocument()
     expect(await screen.findByText(/Handmade corn tortillas/)).toBeInTheDocument()
     expect(await screen.findByText('Handmade tortillas and great salsa.')).toBeInTheDocument()
@@ -83,13 +100,14 @@ describe('the franchise map', () => {
   })
 
   it('without a main store, or one that is not the franchise\'s, it is the first store of the list', async () => {
-    draw()
-    expect(await screen.findByRole('heading', { level: 1, name: 'Downtown' })).toBeInTheDocument()
+    const first = draw()
+    await waitFor(() => expect(first.container.querySelector('[data-landing-section=hero]')).not.toHaveAttribute('aria-busy'))
     expect(businessReads().every((url) => url.includes('/business/2'))).toBe(true)
     expect(urlsOf(global.fetch, '/business/5')).toHaveLength(0)
 
     const gone = draw(franchiseTheme((values) => { values.site.main_store = 404 }))
-    expect(await within(gone.container).findByRole('heading', { level: 1, name: 'Downtown' })).toBeInTheDocument()
+    await waitFor(() => expect(gone.container.querySelector('[data-landing-section=hero]')).not.toHaveAttribute('aria-busy'))
+    expect(urlsOf(global.fetch, '/business/5')).toHaveLength(0)
   })
 
   it('never paints the sections of one store (services, visit), even when the theme shows them', async () => {
@@ -97,35 +115,38 @@ describe('the franchise map', () => {
     await screen.findByText('Handmade tortillas and great salsa.')
     await waitFor(() => expect(global.fetch.mock.calls.length).toBeGreaterThan(3))
     expect(container.querySelector('#landing-services, #landing-visit, [data-landing-section=services], [data-landing-section=visit]')).toBeNull()
-    expect(urlsOf(global.fetch, '/menus')).toHaveLength(0) // services is the only reader of the menus
+    expect(urlsOf(global.fetch, '/menus')).toHaveLength(1) // the main store's services, which the FAQ tells
   })
 
-  it('a franchise without stores paints no store section, with no error in the console', async () => {
+  it('a franchise without stores paints the brand and no store section, with no error in the console', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     global.fetch = franchiseFetch({ stores: [] })
     const { container } = draw()
     await waitFor(() => expect(urlsOf(global.fetch, '/businesses')).toHaveLength(1))
     await waitFor(() => expect(container.querySelector('[aria-busy]')).toBeNull())
-    expect(container.querySelector('main').children).toHaveLength(0)
-    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    // the brand continues (its name, its finder); no section of stores, no store's read
+    expect(screen.getByRole('heading', { level: 1, name: 'Taco Group' })).toBeInTheDocument()
+    expect(container.querySelector('[data-franchise-finder]')).not.toBeNull()
+    expect(container.querySelector('#landing-locations, [data-franchise-strip]')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(urlsOf(global.fetch, '/business/')).toHaveLength(0)
     expect(consoleError).not.toHaveBeenCalled()
   })
 
-  it('a failed read of the stores is the hero\'s error, and Retry asks again', async () => {
+  it('a failed read of the stores is the stores\' error with their Retry, and the brand goes on; Retry asks again', async () => {
     let attempts = 0
     global.fetch = franchiseFetch({ stores: () => (attempts++ === 0 ? new Error('boom') : franchiseStores) })
     const { container } = draw()
-    const hero = () => within(container.querySelector('[data-landing-section=hero]'))
-    expect(await hero().findByRole('alert')).toHaveTextContent('We could not load this restaurant.')
-    expect(screen.getByRole('heading', { level: 1, name: 'Taco Group' })).toBeInTheDocument()
-    // the locations show the same failure in their own place, with their own retry
-    expect(within(container.querySelector('#landing-locations')).getByRole('alert')).toHaveTextContent("We couldn't load the stores")
-    fireEvent.click(hero().getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Downtown' })).toBeInTheDocument()
+    const locations = () => within(container.querySelector('#landing-locations'))
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load the stores")
+    expect(locations().getByRole('alert')).toBeInTheDocument()
+    // the hero is the brand's, with its finder: nothing in it failed
+    const hero = within(container.querySelector('[data-landing-section=hero]'))
+    expect(hero.getByRole('heading', { level: 1, name: 'Taco Group' })).toBeInTheDocument()
+    expect(hero.queryByRole('alert')).toBeNull()
+    fireEvent.click(locations().getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(locations().getByRole('heading', { level: 3, name: 'Katy' })).toBeInTheDocument())
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(await within(container.querySelector('#landing-locations')).findByRole('heading', { level: 3, name: 'Katy' })).toBeInTheDocument()
   })
 
   it('while the stores load the hero is its skeleton, under the site\'s name', () => {
@@ -147,9 +168,9 @@ describe('the franchise map', () => {
       expect(await within(screen.getByRole('banner')).findByRole('img', { name: 'Downtown' })).toBeInTheDocument()
     })
 
-    it('links to the locations, the story, the gallery and the reviews, in the theme\'s order, never to visit or services', async () => {
+    it('links to the locations, the story and the gallery, in the theme\'s order, never to visit, services or reviews', async () => {
       draw(franchiseTheme((values) => { values.site.main_store = 5 }))
-      await waitFor(() => expect(nav().getAllByRole('link').map((link) => link.textContent)).toEqual(['Menu', 'Our locations', 'Our story', 'Gallery', 'Reviews']))
+      await waitFor(() => expect(nav().getAllByRole('link').map((link) => link.textContent)).toEqual(['Menu', 'Our locations', 'Our story', 'Gallery']))
       expect(nav().getByRole('link', { name: 'Our locations' })).toHaveAttribute('href', '#landing-locations')
       expect(nav().queryByRole('link', { name: 'Visit us' })).toBeNull()
       expect(nav().queryByRole('link', { name: 'Services' })).toBeNull()
@@ -167,9 +188,9 @@ describe('the franchise map', () => {
 
   describe('header, "Our locations" with no stores to show', () => {
     it('is offered while the stores load', async () => {
-      draw()
+      const { container } = draw()
       expect(nav().getByRole('link', { name: 'Our locations' })).toHaveAttribute('href', '#landing-locations')
-      await screen.findByRole('heading', { level: 1, name: 'Downtown' }) // let the read settle
+      await waitFor(() => expect(container.querySelector('[aria-busy]')).toBeNull()) // let the read settle
     })
 
     it.each([
@@ -202,10 +223,12 @@ describe('the franchise map', () => {
     it('a franchise of one store keeps that store\'s address and has no list', async () => {
       global.fetch = franchiseFetch({ stores: [franchiseStores[1]] })
       const { container } = draw()
-      await screen.findByRole('heading', { level: 1, name: 'Tomball' })
-      const footer = container.querySelector('[data-landing-chrome=footer]')
-      await waitFor(() => expect(within(footer).getByRole('heading', { name: 'Visit us' })).toBeInTheDocument())
+      const footer = await waitFor(() => container.querySelector('[data-landing-chrome=footer]'))
+      // classic's footer is a band: its one address sits under "Find us" (the list's "Our locations" is not there)
+      await waitFor(() => expect(within(footer).getByRole('heading', { name: 'Find us' })).toBeInTheDocument())
+      expect(within(footer).getByText('14277 Kuykendahl Rd, Tomball, TX 77375')).toBeInTheDocument()
       expect(within(footer).queryByRole('heading', { name: 'Our locations' })).toBeNull()
+      expect(within(footer).queryByRole('heading', { name: 'Visit us' })).toBeNull()
     })
   })
 })

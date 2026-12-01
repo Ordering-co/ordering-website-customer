@@ -16,9 +16,10 @@ const point = (store) => {
 /**
  * The still images of a map with every store that has a point, best first: Google Static Maps (several
  * `markers` and no `center`, so it frames all of them; one store gets a street-level zoom), then
- * Mapbox's equivalent. The keys are the site's configs, as in Visit: no Google key (or the project
- * uses an alternative to Google Maps) leaves Mapbox, and no Mapbox token leaves Google; none of
- * them, or no store with a point, gives [] and the section draws no map. Every marker is the same pin in
+ * Mapbox's equivalent. Only the store selector's map (`LocationsMap`, which `/locations` uses) reads it: no home
+ * paints a map, because a static map costs a request per visit. The keys are the site's configs: no Google key (or
+ * the project uses an alternative to Google Maps) leaves Mapbox, and no Mapbox token leaves Google; none of
+ * them, or no store with a point, gives [] and the map is not drawn. Every marker is the same pin in
  * the theme's primary color (src/utils/mapMarkers.js), never a store's logo: a 64×64 logo next to a big
  * pin made the stores look unlike each other. No letters either: the cards carry no matching badge, and
  * the Mapbox failover does not draw labels.

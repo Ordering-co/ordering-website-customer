@@ -1,6 +1,7 @@
 import { APP_ORIGIN } from './server.cjs'
 const DISABLED_THIRD_PARTY_HOSTS = new Set([
   'cdn.onesignal.com',
+  'ipapi.co',
   'www.google-analytics.com'
 ])
 
@@ -119,7 +120,7 @@ export const installNetworkGuard = async (page, fixture, requestLog) => {
     }
 
     const reason = fixtureRoute ? ' (shared fallback limit exceeded)' : ''
-    requestLog.unknown.push(`${request.method()} ${url.origin}${url.pathname}${reason}`)
+    requestLog.unknown.push(`${request.method()} ${url.origin}${url.pathname}${process.env.DOCS_SHOW_QUERY ? url.search : ''}${reason}`)
     await route.fulfill({
       status: 418,
       contentType: 'application/json',
@@ -128,7 +129,13 @@ export const installNetworkGuard = async (page, fixture, requestLog) => {
   })
 }
 
+// A GET the app itself cancelled (a component that unmounts or remounts while its read is on its way, as the language
+// selector does) is not a failed request: what a spec counts as failed is what the network refused
+export const isAppCancelled = (request) => request.method() === 'GET' && request.failure()?.errorText === 'net::ERR_ABORTED'
+
 export const assertNoUnknownRequests = (requestLog) => {
+  // DOCS_SHOW_REQUESTS=1 lists every request the app made, in order, to count a read that went over its limit
+  if (process.env.DOCS_SHOW_REQUESTS) console.log(`REQUESTS\n${requestLog.matched.map(({ method, url }) => `${method} ${url}`).join('\n')}\nUNKNOWN\n${requestLog.unknown.join('\n')}`)
   if (requestLog.unknown.length === 0) return
   const uniqueRequests = [...new Set(requestLog.unknown)]
   throw new Error(`Unknown requests were blocked during documentation capture:\n${uniqueRequests.join('\n')}`)

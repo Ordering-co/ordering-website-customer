@@ -5,9 +5,10 @@ import { useTheme } from 'styled-components'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { buildPwaPromptCopy, isIosPwaPromptDevice, shouldShowIosPwaPrompt } from '../../../../utils/pwaPromptCopy'
 import { themeVisible } from '~/utils/themeVisibility'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 // The library only shows on iOS / iPadOS: its chunk loads only there.
-const LibraryPWAPrompt = loadable(() => import('react-ios-pwa-prompt'))
+const LibraryPWAPrompt = loadable(() => lazyRetry(() => import('react-ios-pwa-prompt')))
 
 export const PWAPrompt = ({
   ready,

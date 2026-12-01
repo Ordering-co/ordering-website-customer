@@ -1,5 +1,3 @@
-import React from 'react'
-import { Button } from '~ui/src/design-system/components/Button'
 import styled, { css } from 'styled-components'
 import { themeColor, primaryText } from '~/utils/themeColors'
 import { themeBorderWidth, themeControlHeight, themePart, themeRadius, themeShadowDown, themeShadowParts, themeShadowUp, themeSize, themeSpace, themeText, themeValue, headingText, blockStill } from '~/utils/themeTokens'
@@ -292,6 +290,11 @@ export const SwiperWrapper = styled.div`
       height: auto;
       max-height: ${galleryMaxHeight(theme)}vh;
       max-height: ${galleryMaxHeight(theme)}dvh;
+      /* on a phone the photo leaves the options in view: about a third of the screen */
+      @media (max-width: 575px) {
+        max-height: calc(${galleryMaxHeight(theme)}vh * 0.7);
+        max-height: calc(${galleryMaxHeight(theme)}dvh * 0.7);
+      }
       aspect-ratio: ${galleryRatio(theme)};
       .swiper-slide img {
         object-fit: cover;
@@ -564,22 +567,6 @@ export const ProductActions = styled.div`
 
 `
 
-export const SkeletonBlock = styled.div`
-  width: ${({ width }) => width && `${width}%`};
-  border-radius: ${props => themeRadius(props.theme, 'lg')};
-  margin: auto;
-  /* beside the image: in the form's column */
-  ${({ $twoColumns }) => $twoColumns && css`
-    @media (min-width: ${TWO_COLUMNS_MIN_WIDTH}px) {
-      grid-column: 2;
-    }
-  `}
-
-  span {
-    margin-bottom: ${({ theme }) => themeSpace(theme, 'md')};
-  }
-`
-
 export const WrapperSubOption = styled.div`
   border-radius: ${props => themeRadius(props.theme, 'md')};
   /* the sub-options are the options of a choice list, apart */
@@ -641,7 +628,7 @@ export const ProductNavigation = styled.nav`
      they fit without it (the content only rises), and a resize that overflows them shows it again. */
   ${({ $concealed }) => $concealed && 'display: none;'}
 
-  /* Stuck, the chips sit below the band the close and the handle own (SCROLL_BAND clips it once the body
+  /* Stuck, the chips sit below the band the close and the handle own (BandEdge covers it once the body
      scrolls, so chips in it could neither be seen nor pressed): the handle's grab zone on the phone Sheet
      and the close's band on a dialog or tablet sheet. 0 outside a scrolling layer (, ). */
   /* scrollContainer reads the resolved top below (not this variable: its computed text stays unresolved) to stop a section's scroll below the stuck bar */
@@ -936,27 +923,17 @@ export const VideoGalleryWrapper = styled.div`
   justify-content: center;
   align-items: center;
   position: relative;
-
-  svg {
-    position: absolute;
-    /* the play icon of a video thumbnail (a stroke), on the image as the text on an
-       overlay (on_overlay) */
-    color: ${props => themeColor(props.theme, 'on_overlay')};
-  }
 `
 
-export const GuestUserLink = ({ $loading, ...props }) => (
-  <Button
-    {...props}
-    appearance='link'
-    style={{
-      margin: 'var(--ot-space-lg) var(--ot-space-md)',
-      whiteSpace: 'nowrap',
-      opacity: $loading ? 0.7 : undefined,
-      pointerEvents: $loading ? 'none' : undefined
-    }}
-  />
-)
+// A thumbnail can be as light as the play icon. Pair the icon with an opaque surface.
+export const VideoGalleryIcon = styled.span`
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: ${({ theme }) => themeColor(theme, 'on_inverse')};
+  background: ${({ theme }) => themeColor(theme, 'inverse_surface')};
+  border-radius: ${({ theme }) => themeRadius(theme, 'full')};
+`
 
 export const LoadingWrapper = styled.div`
   width: 100%;

@@ -1,6 +1,7 @@
 import { getThemeComponent, getThemeCss } from '~/utils/themeCss'
 import { slotButtonProps, themeSlot } from '~/utils/themeGroups'
 import { themeColor } from '~/utils/themeColors'
+import { logoPlateCss } from '~ui/src/styles/Logo'
 import { rgbOf } from '@orderingco/ordering-theme-engine/colors'
 
 /**
@@ -100,6 +101,7 @@ export const businessLogoCss = (theme, component, { size } = {}) => {
     .business-logo, img, .business-logo-placeholder { width: ${box}; height: ${box}; }
     img, .business-logo-placeholder { border-radius: ${radius}; }
     img { object-fit: contain; object-position: center; }
+    img { ${logoPlateCss(theme)} }
   `
 }
 

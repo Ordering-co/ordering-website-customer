@@ -9,8 +9,6 @@ import { ProfessionalBusinessFilter } from '../index'
 // implementation notesthe Min / Max price fields are the design system's Input and the sort, in the
 // same row, its Select.
 
-vi.mock('~ui/src/components/SearchBar', () => ({ SearchBar: () => <input data-testid='search' /> }))
-
 describe('ProfessionalBusinessFilter: Min and Max are the base Input', () => {
   it('each is named by its label, takes components.input and reports its digits', () => {
     const theme = themeWithValues()

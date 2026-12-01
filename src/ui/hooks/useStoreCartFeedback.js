@@ -66,8 +66,8 @@ export const useCartBarPulse = (enabled) => {
 
 /**
  * A counter that grows with every product add or update while the store page keeps the cart in the header's drawer
- * (`storeCartInPage() === 'header'`, the direct menu without the cart column): the header's cart icon restarts its
- * short count animation from it. Read when the event arrives, because the store page publishes the mode in another
+ * (`storeCartInPage() === 'header'`, the direct menu without the cart column, whose drawer an add also opens): the
+ * header's cart icon restarts its short count animation from it. Read when the event arrives, because the store page publishes the mode in another
  * tree.
  */
 export const useCartIconPulse = () => {

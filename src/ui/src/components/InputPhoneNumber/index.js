@@ -19,9 +19,13 @@ export const InputPhoneNumber = (props) => {
     isError,
     id,
     label,
+    // the checkout's guest form always shows it, whatever the theme's label position
+    forceLabel,
     errorText,
     align,
-    enterKeyHint
+    enterKeyHint,
+    // the browser's autofill: `tel` the full number (the country select follows it); a form that asks the national number says so
+    autoComplete = 'tel'
   } = props
 
   const theme = useTheme()
@@ -32,7 +36,7 @@ export const InputPhoneNumber = (props) => {
   // tied to its input (its `id`, or one of its own)
   const ownId = useId()
   const inputId = id || ownId
-  const showLabel = !!label && fieldLabelAbove(theme)
+  const showLabel = !!label && (forceLabel || fieldLabelAbove(theme))
   // the error under the field, tied to the number (aria-describedby)
   const errorId = `${ownId}-error`
 
@@ -73,7 +77,7 @@ export const InputPhoneNumber = (props) => {
         // the library's own defaults, stated: the phone pad and the "phone number" the keyboard offers to fill in
         // (the full number, so a number of another country switches the country select)
         type='tel'
-        autoComplete='tel'
+        autoComplete={autoComplete}
         inputMode='tel'
         enterKeyHint={enterKeyHint}
         aria-label={showLabel ? undefined : (label || t('PHONE_NUMBER', 'Phone number'))}

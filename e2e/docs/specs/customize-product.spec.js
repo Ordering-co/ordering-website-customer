@@ -276,7 +276,7 @@ test.describe('Customize a product documentation', () => {
     await page.locator("[data-doc-section='businesses-list']")
       .getByRole('link', { name: business.name, exact: true }).click()
     await expect(page).toHaveURL((url) => url.pathname === `/store/${business.slug}`)
-    const menu = page.locator("[data-doc-section='business-menu']")
+    const menu = page.locator("[data-doc-section='business-menu'][data-doc-state]")
     await menu.locator(`#category${category.id}`).scrollIntoViewIfNeeded({ timeout: 5000 })
     await menu.getByRole('button', { name: catalogProduct.name, exact: true }).click()
     await expect(page).toHaveURL((url) => url.pathname === manifest.route)
@@ -323,7 +323,6 @@ test.describe('Customize a product documentation', () => {
 
   test('editing a synthetic cart line sends one update and no add @desktop-chromium', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Edit contract runs once on desktop.')
-    test.skip(true, 'Blocked: opening the lazily mounted cart slide-over removes its portal before ProductForm edit can render.')
     test.setTimeout(60_000)
     const fixture = await loadFixture(manifest.fixture)
     fixtureRoute(fixture, 'GET', '^/v400/en/docsmarket/order_options(?:\\?.*)?$').response.result.carts = [editCart(fixture)]
@@ -347,6 +346,8 @@ test.describe('Customize a product documentation', () => {
     const product = dialog.locator("[data-doc-section='product-customization']")
     await expect(product).toHaveAttribute('data-doc-mode', 'edit')
     await expect(product.locator("[data-doc-control='add-product-to-cart']")).toContainText('Update')
+    // the instructions are behind their own disclosure
+    await product.getByRole('button', { name: /Additional instructions/ }).click()
     await product.locator("[data-doc-section='product-instructions'] textarea").fill('Updated synthetic instructions')
     await product.locator("[data-doc-control='add-product-to-cart']").click()
     await expect.poll(() => matchingRequests(requestLog, 'POST', updatePattern).length).toBe(1)

@@ -6,7 +6,7 @@ import { DeliveryOrderTabs } from '../DeliveryOrderTabs'
 import { defaultTheme, themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
 
 vi.mock('~components/contexts/LanguageContext', () => ({
-  useLanguage: () => [{}, (_key, fallback) => fallback]
+  useLanguage: () => [{}, (key, fallback) => (key === 'REFERRAL_DISCOUNT' ? 'Referral discount' : fallback)]
 }))
 vi.mock('~components/contexts/UtilsContext', () => ({
   useUtils: () => [{ parsePrice: (value) => `$${Number(value).toFixed(2)}` }]
@@ -82,6 +82,17 @@ describe('DeliveryOrderTabs', () => {
     expect(getByText('Subtotal with discount')).toBeInTheDocument()
     expect(getByText('Servicio ($1.00)')).toBeInTheDocument()
     expect(getByText('Pago Post')).toBeInTheDocument()
+  })
+
+  it('names the referral discount row on the order tab', () => {
+    const { getByText, queryByText } = renderTabs({
+      summary: { subtotal: 20, discount: 5, subtotal_with_discount: 15, total: 15, referral: { name: 'Referral', role: 'invitee', amount: 5, applied: true } },
+      taxes: [],
+      fees: []
+    })
+    fireEvent.click(getByText('Your order'))
+    expect(getByText('Referral discount')).toBeInTheDocument()
+    expect(queryByText('Discount')).toBeNull()
   })
 
   it('hides the order comment and number outside courier projects', () => {

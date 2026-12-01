@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useTheme } from 'styled-components'
 import { getThemeCss } from '~/utils/themeCss'
 import { themeVisible } from '~/utils/themeVisibility'
@@ -26,13 +26,17 @@ export const CartPopover = (props) => {
   // hideButton (the theme hides the header's cart): no button, only the cart
   // drawer, still opened by the header (header_cart_open) and on a product
   // added in a store
-  const { open, auth, location, isCustomerMode, setPreorderBusiness, hideButton } = props
+  const { open, auth, location, isCustomerMode, setPreorderBusiness, hideButton, triggerHidden, triggerRef } = props
   const [orderState] = useOrder()
   const theme = useTheme()
   const [events] = useEvent()
   const [, t] = useLanguage()
   const countPulse = useCartIconPulse()
   const referenceElement = useRef()
+  const setReferenceElement = useCallback((element) => {
+    referenceElement.current = element
+    triggerRef?.(element)
+  }, [triggerRef])
   const popperElement = useRef()
   const arrowElement = useRef()
 
@@ -53,14 +57,19 @@ export const CartPopover = (props) => {
 
   const isSlideBar = true
   const [activeCartUuid, setActiveCartUuid] = useState(null)
+  // the add's handler below lives as long as the location: what it reads of the drawer is the latest render's
+  const latest = useRef({})
+  latest.current = { open, onClick: props.onClick }
 
   useEffect(() => {
     const handleProductAdded = (product, cart) => {
       setActiveCartUuid(cart?.uuid)
-      // not where the store page already keeps the cart in sight (the direct menu's panel or bar, implementation notes; its
-      // header's drawer, implementation notes, answers on the icon's count): it shows what was added by itself
-      if (location?.pathname?.includes('/store/') && !storeCartInPage()) {
-        props.onClick && props.onClick()
+      // The drawer shows what was added by itself, except where the store page already keeps the cart in sight (the
+      // direct menu's panel or bar, implementation notes). The designs without a cart column  open it too
+      // . `onClick` toggles the drawer, so with it already open an add leaves it open.
+      const mode = storeCartInPage()
+      if (location?.pathname?.includes('/store/') && mode !== 'aside' && mode !== 'bar' && !latest.current.open) {
+        latest.current.onClick && latest.current.onClick()
       }
     }
     const handleProductUpdated = (product, cart) => {
@@ -79,10 +88,11 @@ export const CartPopover = (props) => {
     }
   }, [location])
 
-  const handleClose = () => {
+  const close = (onClose) => () => {
     setActiveCartUuid(null)
-    props.onClose && props.onClose()
+    onClose?.()
   }
+  const handleClose = close(props.onClose)
 
   const handleClickOutside = (e) => {
     if (!open) return
@@ -142,7 +152,8 @@ export const CartPopover = (props) => {
       <SheetOverlay
         data-doc-section='cart-popover'
         open={open}
-        onClose={handleClose}
+        onClose={close(props.onDismiss ?? props.onClose)}
+        finalFocus={props.finalFocus}
         title={t('YOUR_CART', 'Your cart')}
         side='right'
         width={getThemeCss(theme, 'cart').base.drawer_width}
@@ -167,18 +178,20 @@ export const CartPopover = (props) => {
   if (hideButton) return slideBarDrawer
 
   return (
-    <Wrapper open={open} isSlideBar={isSlideBar}>
-      <HeaderCartButton
-        data-doc-control='cart-open'
-        data-doc-state={open ? 'open' : 'closed'}
-        ref={referenceElement}
-        onClick={props.onClick}
-        name='cart-popover'
-        id='cart-header-item'
-        aria-expanded={!!open}
-        count={buttonCount}
-        pulse={countPulse}
-      />
+    <Wrapper open={open} isSlideBar={isSlideBar} style={triggerHidden ? { display: 'contents' } : undefined}>
+      {!triggerHidden && (
+        <HeaderCartButton
+          data-doc-control='cart-open'
+          data-doc-state={open ? 'open' : 'closed'}
+          ref={setReferenceElement}
+          onClick={props.onClick}
+          name='cart-popover'
+          id='cart-header-item'
+          aria-expanded={!!open}
+          count={buttonCount}
+          pulse={countPulse}
+        />
+      )}
       {isSlideBar
         ? slideBarDrawer
         : (

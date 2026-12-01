@@ -1,6 +1,4 @@
 import React from 'react'
-import { componentVars } from '~ui/src/design-system/lib/componentVars'
-import { getThemeCss } from '~/utils/themeCss'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { baseSignupUIProps } from '../../__tests__/helpers/authTestUtils'
@@ -8,9 +6,9 @@ import { themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 
 import { SignUpForm } from '../index'
 
-// The sign up with the theme: the method tabs and the business /
-// driver buttons take their slots of components.auth_form, and the theme may
-// hide the social logins, the link to log in and the promotions opt-in.
+// The sign up with the theme: the other ways of signing up and the business /
+// driver sign ups are links, and the theme may hide the social logins, the
+// link to log in, the partner sign ups and the promotions opt-in.
 
 const { signupUIPropsRef, optimizationTuple, configTuple } = vi.hoisted(() => {
   return {
@@ -64,35 +62,18 @@ const renderSignup = (theme, uiProps = {}) => {
 const withMethods = { useSignUpFullDetails: true, useSignUpOtpEmail: true }
 
 describe('SignUpForm — slots of components.auth_form', () => {
-  it('the method tabs take slots.method_tabs (md by default), as the login\'s', () => {
-    const theme = themeWithValues()
-    const { getByRole } = renderSignup(theme, withMethods)
-    const tabs = getByRole('radiogroup')
-    expect(tabs.style.getPropertyValue('--ui-tabs-height')).toBe(getThemeCss(theme, 'tabs').sizes.md.height)
-    expect(getByRole('radio', { name: 'Default' })).toHaveAttribute('data-slot', 'radio')
-    expect(getByRole('radio', { name: 'by Otp Email' })).toHaveAttribute('data-slot', 'radio')
+  it('the other ways of signing up are links, not method tabs', () => {
+    const { getByRole, queryByRole } = renderSignup(themeWithValues(), withMethods)
+    expect(queryByRole('radiogroup')).toBeNull()
+    expect(getByRole('button', { name: 'I’d rather get a code by email, no password' })).toHaveAttribute('data-slot', 'button')
   })
 
-  it('the method tabs follow the slot the theme chose', () => {
-    const theme = themeWithValues((values) => {
-      values.components.auth_form.slots.method_tabs = { component: 'tabs', size: 'sm', variant: 'underline' }
-      return values
-    })
-    const { getByRole } = renderSignup(theme, withMethods)
-    const tabs = getByRole('radiogroup')
-    expect(tabs.style.getPropertyValue('--ui-tabs-height')).toBe(getThemeCss(theme, 'tabs').sizes.sm.height)
-    expect(tabs).toHaveAttribute('data-variant', 'underline')
-  })
-
-  it('the business and driver buttons take slots.partner (primary tonal md by default)', () => {
-    const theme = themeWithValues()
-    const { getByRole } = renderSignup(theme)
-    const look = componentVars(theme, 'button', { color: 'primary', appearance: 'tonal', size: 'md' })
+  it('the business and driver sign ups are two discreet links at the end, not buttons of slots.partner', () => {
+    const { getByRole } = renderSignup(themeWithValues())
     ;['Sign up for business', 'Sign up for driver'].forEach((label) => {
-      const button = getByRole('button', { name: label })
-      expect(button).toHaveAttribute('data-slot', 'button')
-      expect(button.style.getPropertyValue('--ui-button-background')).toBe(look['--ui-button-background'])
-      expect(button.style.getPropertyValue('--ui-button-height')).toBe(look['--ui-button-height'])
+      const link = getByRole('button', { name: label })
+      expect(link).toHaveAttribute('data-slot', 'button')
+      expect(link.className).toContain('ui:button-link-style')
     })
   })
 })
@@ -149,10 +130,12 @@ describe('SignUpForm — labels above the fields (field.base.label_position)', (
     })
   })
 
-  it('by default (placeholder): no labels over the fields', () => {
+  it('the labels are over the fields whatever the theme says: with text in a field its name stays', () => {
     const { container } = renderSignup(themeWithValues())
-    textInputs(container).forEach((input) => {
-      expect(input.id ? container.querySelector(`label[for="${input.id}"]`) : null).toBeNull()
+    const inputs = textInputs(container)
+    expect(inputs.length).toBeGreaterThan(0)
+    inputs.forEach((input) => {
+      expect(container.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
     })
   })
 })

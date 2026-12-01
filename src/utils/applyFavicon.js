@@ -1,4 +1,4 @@
-import { faviconLinks } from './iconLinks'
+import { faviconHref, faviconLinks } from './iconLinks'
 
 const LINK_IDS = ['favicon-fallback', 'favicon']
 const ATTRIBUTES = ['type', 'sizes', 'href']
@@ -19,8 +19,11 @@ const trimmed = (value) => (typeof value === 'string' ? value.trim() : '')
  * injects that same href into index.html (`window.__CONFIG__.favicon_fallback`,
  * the caller reads it) and into its own `link#favicon`, so on the first
  * render this changes nothing.
+ *
+ * `darkUrl` (the favicon for dark browser tabs): `link#favicon-dark`, an icon link
+ * with `media="(prefers-color-scheme: dark)"`. Without it the worker's own stays as it is.
  */
-export const applyFavicon = (url, fallbackPng, fallbackHref, { document: doc = document } = {}) => {
+export const applyFavicon = (url, fallbackPng, fallbackHref, { document: doc = document, darkUrl } = {}) => {
   if (!doc?.head) return
   const fallback = trimmed(fallbackHref)
   const wanted = url ? faviconLinks(url, fallbackPng) : (fallback ? [{ rel: 'icon', href: fallback, id: 'favicon' }] : [])
@@ -32,6 +35,7 @@ export const applyFavicon = (url, fallbackPng, fallbackHref, { document: doc = d
   }
 
   const byId = Object.fromEntries(wanted.map(link => [link.id, link]))
+  const dark = trimmed(darkUrl) && faviconHref(darkUrl)
   let favicon = doc.getElementById('favicon')
   if (!favicon) {
     favicon = doc.createElement('link')
@@ -58,4 +62,16 @@ export const applyFavicon = (url, fallbackPng, fallbackHref, { document: doc = d
       else if (link.getAttribute(name) !== attrs[name]) link.setAttribute(name, attrs[name])
     })
   })
+
+  if (dark) {
+    let link = doc.getElementById('favicon-dark')
+    if (!link) {
+      link = doc.createElement('link')
+      link.id = 'favicon-dark'
+      link.rel = 'icon'
+      link.media = '(prefers-color-scheme: dark)'
+      doc.head.appendChild(link)
+    }
+    if (link.getAttribute('href') !== dark) link.setAttribute('href', dark)
+  }
 }

@@ -229,6 +229,8 @@ export const AddressWrap = styled.div`
   align-items: center;
   position: relative;
   margin-top: calc(-1 * ${({ theme }) => themeSpace(theme, 'xs')});
+  /* the rhythm's sm below, as the other fields (the map under it adds the rest of the gap): the field's focus ring does not touch what follows  */
+  margin-bottom: ${({ theme }) => themeSpace(theme, 'sm')};
 
   --gps-field-inset: ${({ theme }) => themeBorderWidth(theme, 'thin', { fixed: true })};
 
@@ -309,8 +311,8 @@ export const AddressTagSection = styled.div`
 export const AddressTagsDivider = styled.div`
   width: 100%;
   display: flex;
-  margin: ${props => themeSpace(props.theme, 'lg')} 0px 0px;
-  margin-top: ${({ theme }) => themeSpace(theme, 'lg')};
+  /* after the notes' sm: the gap between two fields  */
+  margin: calc(${({ theme }) => fieldGap(theme)} - ${({ theme }) => themeSpace(theme, 'sm')}) 0 0;
 
   p {
     margin-bottom: 0px;
@@ -329,6 +331,12 @@ export const WrapperMap = styled.div`
   max-height: 19dvh;
   /* a short window cannot squeeze the map below the media scale's 2xl (the form scrolls) */
   min-height: ${props => themeMedia(props.theme, '2xl')};
+  /* the form's rhythm, as a FieldCell : the address above it leaves its sm and this is the rest of the gap.
+     Inline-block so the two margins add up (a block's would collapse into the larger one) */
+  display: inline-block;
+  vertical-align: top;
+  box-sizing: border-box;
+  margin-top: calc(${({ theme }) => fieldGap(theme)} - ${({ theme }) => themeSpace(theme, 'sm')});
 
   > div {
     position: relative !important;

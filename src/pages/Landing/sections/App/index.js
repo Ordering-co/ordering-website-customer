@@ -1,14 +1,12 @@
 import React from 'react'
 import { useTheme } from 'styled-components'
 import settings from '~/config'
-import { smartBanner } from '~/utils/siteSettings'
+import { appStoreUrl, playStoreUrl, smartBanner } from '~/utils/siteSettings'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { Button } from '~ui/src/design-system/components/Button'
+import { OrderWithApp } from '~ui/src/components/OrderWithApp'
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { Band, Copy, Inner, Stores, Text, Title } from './styles'
-
-const appStoreUrl = (appleId) => `https://apps.apple.com/app/id${appleId}`
-const playStoreUrl = (androidId) => `https://play.google.com/store/apps/details?id=${androidId}`
 
 /**
  * Download of the app. It belongs to the site, not to a store, so the
@@ -30,6 +28,7 @@ export const AppSection = () => {
           <Text>{t('LANDING_GET_APP_TEXT', 'Order faster and follow your order from your phone.')}</Text>
         </Copy>
         <Stores>
+          <OrderWithApp />
           {appleId && (
             <Button appearance='outline' color='neutral' nativeButton={false} render={<a href={appStoreUrl(appleId)} rel='noopener' />} aria-label={t('LANDING_APP_STORE_LABEL', 'Download on the App Store')}>
               <Icon name='apple' />

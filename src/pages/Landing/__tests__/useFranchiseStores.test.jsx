@@ -54,7 +54,7 @@ describe('useFranchiseStores', () => {
     expect(result.current).toMatchObject({ data: null, loading: true, error: null })
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.data).toEqual(franchiseStores)
-    expect(storesUrls()).toEqual(['https://api.ordering.test/v400/en/demo/franchises/7/businesses?params=id,name,slug,address,location,schedule,timezone,logo,open&page=1&page_size=100'])
+    expect(storesUrls()).toEqual(['https://api.ordering.test/v400/en/demo/franchises/7/businesses?params=id,name,slug,address,location,schedule,timezone,logo,open,phone,online_ordering&page=1&page_size=100'])
     expect(global.fetch.mock.calls[0][1].headers['X-App-X']).toBe('marketplace-test')
   })
 
@@ -286,5 +286,47 @@ describe('seedLanding (what the Worker already read of a franchise)', () => {
     const { result } = draw(() => useStoreLanding('casa-lupita'), one)
     expect(result.current.business).toMatchObject({ data: business, loading: false })
     expect(result.current.featured.data).toEqual(seeded.featured)
+  })
+
+  describe('the menu and the deals', () => {
+    const menu = [{ id: 3, name: 'Tacos', count: 2, dishes: [{ id: 1, name: 'Birria Tacos', price: 14.99 }, { id: 2, name: 'Al Pastor', price: 12 }] }]
+    const deals = [{ id: 6, name: 'Meal Deals', count: 1, dishes: [{ id: 7, name: 'Taco Combo', price: 19 }] }]
+    // the hooks that read them only when asked, as the designs do
+    const menuView = (watched, store) => draw(() => useStoreLanding(store, ['menu', 'deals']), watched)
+
+    it('franchise: they seed the main store\'s resources with the rest, so the first render has them (no loading state)', () => {
+      seedLanding(api.root, theme, { ...seeded, menu, deals, franchiseStores })
+      const { result } = menuView(theme, 5)
+      expect(result.current.menu).toMatchObject({ data: menu, loading: false, error: null })
+      expect(result.current.deals).toMatchObject({ data: deals, loading: false, error: null })
+    })
+
+    it('franchise: a deals list that was not read (the design never paints them) stays to load, not seeded as empty', () => {
+      seedLanding(api.root, theme, { ...seeded, menu, franchiseStores })
+      const { result } = menuView(theme, 5)
+      expect(result.current.menu.data).toEqual(menu)
+      expect(result.current.deals).toMatchObject({ data: null, loading: true })
+    })
+
+    it('franchise: an empty menu ([]) is a seeded answer, not a loading state', () => {
+      seedLanding(api.root, theme, { ...seeded, menu: [], deals: [], franchiseStores })
+      const { result } = menuView(theme, 5)
+      expect(result.current.menu).toMatchObject({ data: [], loading: false })
+      expect(result.current.deals).toMatchObject({ data: [], loading: false })
+    })
+
+    it('franchise: the menu of a business that is not the main store the client resolves is not seeded', () => {
+      seedLanding(api.root, theme, { ...seeded, business: { ...business, id: 99 }, menu, deals, franchiseStores })
+      const { result } = menuView(theme, 5)
+      expect(result.current.menu.data).toBeNull()
+    })
+
+    it('one store: under the slug the theme names', () => {
+      const one = themeWithValues((values) => { values.site = { ...values.site, mode: 'single_store', experience: 'full_website', business_slug: 'casa-lupita' } })
+      seedLanding(api.root, one, { ...seeded, menu, deals })
+      const { result } = menuView(one, 'casa-lupita')
+      expect(result.current.menu).toMatchObject({ data: menu, loading: false })
+      expect(result.current.deals).toMatchObject({ data: deals, loading: false })
+    })
   })
 })

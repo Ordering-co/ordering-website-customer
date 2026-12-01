@@ -2,7 +2,8 @@ import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { activeOrder } from '../../__tests__/helpers/ordersTestMocks'
-import { cssFor, injectedCss, themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
+import { injectedCss } from '~ui/src/styles/__tests__/themeTestUtils'
+import { themeWithValues } from './helpers/orderTemplateTheme'
 import { OrderDetails } from '../index'
 
 const orderState = vi.hoisted(() => ({ status: 9 }))
@@ -101,23 +102,20 @@ vi.mock('~ui/utils', async (importOriginal) => ({
 const completeTheme = themeWithValues()
 const progress = completeTheme.values.components.progress
 
-// CSS rules of every class of the element (the bar and the screen's margin)
-const rulesOf = (el) => {
-  const classes = el.className.split(' ')
-  return injectedCss().split('}').filter((rule) => classes.some((cls) => rule.includes(`.${cls}{`))).join('}')
-}
-
 describe('OrderDetails status bar', () => {
-  it('components.progress lg, active while in progress', () => {
+  it('the four named steps, in components.progress lg, the one that goes marked', () => {
     orderState.status = 9
     const { getByRole } = renderWithProviders(<OrderDetails orderId={activeOrder.uuid} />, { theme: completeTheme })
-    const bar = getByRole('progressbar', { name: 'On the way' })
-    expect(bar).toHaveAttribute('aria-valuenow', '70')
-    expect(rulesOf(bar)).toContain(`height:${progress.sizes.lg.height}px`)
-    // the screen's margin: px-map lg / sm (was 18px / 8px)
-    expect(rulesOf(bar)).toContain(`margin:${completeTheme.css.tokens.space.lg} 0px ${completeTheme.css.tokens.space.sm}`)
-    expect(cssFor(bar.firstChild)).toContain(`background:${progress.base.fill}`)
-    expect(cssFor(bar.firstChild)).toMatch(/animation:\S+ 1600ms/)
+    const steps = getByRole('list', { name: 'Order steps' })
+    const items = Array.from(steps.children)
+    expect(items.map((item) => item.textContent)).toEqual(['Received', 'Preparing', 'On the way', 'Delivered'])
+    expect(items.map((item) => item.getAttribute('aria-current'))).toEqual([null, null, 'step', null])
+    // each step's segment is the li's ::before
+    const segment = (el) => injectedCss().split('}').filter((rule) => rule.includes(`.${el.className.split(' ').pop()}::before{`)).join('}')
+    expect(segment(items[2])).toContain(`height:${progress.sizes.lg.height}px`)
+    // the steps done are the bar's fill, the ones to come its track
+    expect(segment(items[0])).toContain(`background:${progress.base.fill}`)
+    expect(segment(items[3])).toContain(`background:${progress.base.track}`)
   })
 
   it('completed and rejected orders still draw no bar', () => {

@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('verification-profile-completion.manifest')
@@ -151,6 +152,7 @@ const setup = async (page, capture) => {
   })
   page.on('pageerror', error => browserEvents.pageErrors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browserEvents.failedRequests.push({ origin: target.origin, pathname: target.pathname })
   })
@@ -187,18 +189,14 @@ const setup = async (page, capture) => {
     await expect(page).toHaveURL(`${APP_ORIGIN}/verify`)
     await expect(target).toHaveAttribute('data-doc-state', 'email-pre-send')
     await expect(target.locator("[data-doc-control='verification-send-email']")).toContainText('Send code')
-    const reservedEmail = await target.locator("input[name='email']").evaluate(input => (
-      input.readOnly && input.placeholder === 'docs@e.invalid' && input.value === ''
-    ))
-    expect(reservedEmail).toBe(true)
+    // the page names where the code goes (the reserved address of the fixture)
+    await expect(target.locator("[data-doc-control='verification-destination']")).toContainText('docs@e.invalid')
   } else {
     await expect(page).toHaveURL(`${APP_ORIGIN}/verify`)
     await expect(target).toHaveAttribute('data-doc-state', 'phone-pre-send')
     await expect(target.locator("[data-doc-control='verification-send-phone']")).toContainText('Send code')
-    const reservedPhone = await target.locator("input[type='tel']").evaluate(input => (
-      input.value.replace(/\D/g, '') === '2025550199' && input.disabled
-    ))
-    expect(reservedPhone).toBe(true)
+    const destination = await target.locator("[data-doc-control='verification-destination']").textContent()
+    expect(destination.replace(/\D/g, '')).toMatch(/^1?2025550199$/)
   }
 
   await waitForDocumentationReady(page, manifest.readiness, capture.selector, {

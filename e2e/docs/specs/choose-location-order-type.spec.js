@@ -10,22 +10,23 @@ const matchingRequests = (requestLog, method, pattern) => requestLog.matched.fil
 
 const countRequests = (requestLog, method, pattern) => matchingRequests(requestLog, method, pattern).length
 
+// the address sheet : a suggestion is chosen and saved in one press, there is no Save button
+const addressSheet = page => page.locator("[data-doc-section='address-sheet']")
+
 const openAddressSuggestions = async (page) => {
   await page.locator("[data-doc-control='website-location-open']").click()
-  const addressForm = page.locator("[data-doc-section='address-form']")
-  await expect(addressForm).toHaveAttribute('data-doc-state', 'ready')
+  const sheet = addressSheet(page)
+  await expect(sheet).toBeVisible()
 
-  const addressSearch = addressForm.locator("[data-doc-control='address-search'] input")
+  const addressSearch = sheet.locator("[data-doc-control='address-sheet-search'] input")
   await addressSearch.fill('100 Synthetic Market Street')
-  await expect(addressForm.getByText('100 Synthetic Market Street, Test City, TX 78701')).toBeVisible()
+  await expect(sheet.getByText('100 Synthetic Market Street, Test City, TX 78701')).toBeVisible()
 }
 
 const chooseSyntheticAddress = async (page) => {
   await openAddressSuggestions(page)
-  await page.getByText('100 Synthetic Market Street, Test City, TX 78701').click()
-  await expect(page.locator("[data-doc-control='address-save']")).toBeEnabled()
-  await page.locator("[data-doc-control='address-save']").click()
-  await expect(page.locator("[data-doc-section='address-form']")).toBeHidden()
+  await addressSheet(page).getByText('100 Synthetic Market Street, Test City, TX 78701').click()
+  await expect(addressSheet(page)).toBeHidden()
 }
 
 const prepareOrderTypeCapture = async (page) => {
@@ -38,11 +39,13 @@ const prepareOrderTypeCapture = async (page) => {
   // the header's row on desktop, the order context capsule docked under it
   // on mobile — both marked data-doc-section='header-order-types'
   const orderTypes = page.locator("[data-doc-section='header-order-types']")
-  const delivery = orderTypes.getByRole('tab', { name: 'Delivery' })
-  const pickup = orderTypes.getByRole('tab', { name: 'Pickup' })
+  const delivery = orderTypes.getByRole('radio', { name: 'Delivery' })
+  const pickup = orderTypes.getByRole('radio', { name: 'Pickup' })
   await expect(delivery).toBeVisible()
   await expect(pickup).toBeVisible()
+  await expect(delivery).toBeChecked()
   await pickup.click()
+  await expect(pickup).toBeChecked()
 }
 
 test.describe('Choose location and order type documentation', () => {
@@ -57,13 +60,7 @@ test.describe('Choose location and order type documentation', () => {
         capture,
         beforeCapture: async () => {
           if (isOrderTypeCapture) await prepareOrderTypeCapture(page)
-          else {
-            await openAddressSuggestions(page)
-            if (capture.project === 'mobile-chromium') {
-              await page.getByText('100 Synthetic Market Street, Test City, TX 78701').click()
-              await expect(page.locator("[data-doc-control='address-save']")).toBeEnabled()
-            }
-          }
+          else await openAddressSuggestions(page)
         }
       })
 

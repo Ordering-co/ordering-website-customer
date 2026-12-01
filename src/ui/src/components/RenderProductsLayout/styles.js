@@ -150,6 +150,10 @@ export const BusinessCartContent = styled.div`
       background: transparent;
       margin-inline: -${focusRingReach(theme)}px;
       padding-inline: ${focusRingReach(theme)}px;
+      /* the modal's body is the one scroller: a second one here (the card's \`overflow: auto\`) drew its own scrollbar
+         next to the modal's and held the sticky Checkout against its own box instead of the modal's edge  */
+      overflow: visible;
+      max-height: none;
     }
   `}
 `
@@ -277,6 +281,8 @@ export const BusinessSections = styled.div`
   }
   /* in the store page's designs a section with nothing in it (an offers banner without banners) takes no space */
   ${({ $designs }) => $designs && css`
+    /* the first section (the reviews) starts a space below the identity above it, not against its line */
+    padding-top: ${props => themeSpace(props.theme, 'xl')};
     && > *:empty {
       display: none;
     }

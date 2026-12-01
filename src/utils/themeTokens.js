@@ -63,6 +63,12 @@ export const themeRadius = (theme, level, component) => {
 }
 
 /**
+ * A `border-radius` for a box too tall for a pill: the pill (`tokens.radius.full`) never rounds past `limit` (a CSS length),
+ * or the box would be an oval its own content sticks out of; any other radius, even a big one (`xxl`), is the theme's.
+ */
+export const radiusBelowPill = (theme, radius, limit) => radius === theme.css.tokens.radius.full ? `min(${radius}, ${limit})` : radius
+
+/**
  * `border-width` value: `tokens.border.thin` / `thick`. With the theme-wide
  * border width (`tokens.border_style.width`, chosen in Identity) the box of
  * an element takes it: `thin` / `thick` replace the level, `none` removes
@@ -464,6 +470,32 @@ export const themeMedia = (theme, level) => getThemeCss(theme, 'media').base[lev
  * the header's sides, the account pages, the side menu, the business list.
  */
 export const pageGutter = (theme) => theme.values.tokens.layout.page_gutter
+
+/**
+ * The inset from the inline edge of a box that is a size container (`container-type: inline-size`) to the page's column
+ * (`pageMaxWidth`), as CSS: for a band that bleeds to the edge on one side and whose text must still start on the column's
+ * edge. Never less than the page's gutter.
+ */
+export const pageInset = (theme) => {
+  const max = pageMaxWidth(theme)
+  const gutter = `${pageGutter(theme)}px`
+  return max === '100%' ? gutter : `max(${gutter}, calc((100cqi - ${max}) / 2))`
+}
+
+// a wide page grows to this many px, or to the contained maximum if that is larger
+const WIDE_PAGE_PX = 1600
+
+/**
+ * The widest the content of the home and the inner pages grows, as CSS: the one column that the header, the bands of the
+ * design, the footer and its legal row share (`components.theme.base.page_width`: `contained` stops at `page_max_width`,
+ * `wide` at 1600 px or `page_max_width` if larger, `full` is `100%`: edge to edge between the page's sides). It is the
+ * `max-width` of a column centered inside a band that has `pageGutter` as its side padding.
+ */
+export const pageMaxWidth = (theme) => {
+  const { page_width: width, page_max_width: max } = theme.values.components.theme.base
+  if (width === 'full') return '100%'
+  return `${width === 'wide' ? Math.max(max, WIDE_PAGE_PX) : max}px`
+}
 
 /**
  * The layout of the business listing and the account pages

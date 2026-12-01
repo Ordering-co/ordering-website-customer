@@ -1,6 +1,6 @@
 # Website documentation capture
 
-The 38 Playwright specs in this directory exercise the Ordering Website with synthetic data. The manifests identify captures for public documentation. The specs also check behavior, including which synthetic API requests a flow makes and which operations it blocks.
+The 39 Playwright specs in this directory exercise the Ordering Website with synthetic data. The manifests identify captures for public documentation. The specs also check behavior, including which synthetic API requests a flow makes and which operations it blocks.
 
 ## Run the suite
 
@@ -17,7 +17,7 @@ pnpm exec playwright install chromium
 # Validate fixtures, manifests, and privacy rules without opening a browser.
 pnpm docs:website:contract
 
-# Run the contract gate and all 38 specs.
+# Run the contract gate and all 39 specs.
 pnpm docs:website:capture
 
 # Run the gate and one article.
@@ -52,10 +52,9 @@ Capture images go to `static/img/docs/website/` inside the documentation checkou
 | `custom-orders.spec.js` | Custom-order entry, pickup and delivery, distance warning, product and payment form, and synthetic placement boundaries. |
 | `customize-product.spec.js` | Product details, options, ingredients, special instructions, quantity, sold-out states, and synthetic cart interactions. |
 | `favorites.spec.js` | Saved businesses, products, orders and professionals, empty state, and synthetic removal. |
-| `find-products.spec.js` | Menu categories and subcategories, category picker, product search results and empty state, and lazy menu behavior. |
+| `find-products.spec.js` | Menu categories (tabs or list), the in-page product search with its results and empty state, and lazy menu behavior. |
 | `global-states.spec.js` | Loading, offline, page not found, cookie consent, and site out of service. |
 | `help-content-pages.spec.js` | Help overview and topics, configured content list and details, missing page, and localized footer. |
-| `integration-login.spec.js` | Integration sign-in loading and callback/navigation boundaries with synthetic tokens and intercepted requests. |
 | `manage-cart.spec.js` | Cart list, item details, empty and invalid states, synthetic cart mutations, and checkout handoff. |
 | `messages.spec.js` | Inbox, empty and ended conversations, and business and driver chats from order details. |
 | `multi-cart.spec.js` | Grouped carts across businesses, refresh and grouping checks, and checkout handoff. |
@@ -64,7 +63,7 @@ Capture images go to `static/img/docs/website/` inside the documentation checkou
 | `order-history.spec.js` | Order history list, empty state, and status and order summaries. |
 | `payment-methods.spec.js` | Checkout payment methods, automatic Cash selection for an unconfigured cart, manual Cash and card-on-delivery transitions, and provider isolation. |
 | `profile.spec.js` | Account profile, synthetic identity and form fields, and profile update boundaries. |
-| `promotions.spec.js` | Promotion list and details, search, empty states, and request errors. |
+| `promotions.spec.js` | Promotion list and details in the default coupons design, search, empty states, and request errors. |
 | `reorder-reviews.spec.js` | Terminal order actions, reorder confirmation with an existing cart, and business, item and driver review forms. |
 | `reset-password.spec.js` | Password recovery request and reset form on desktop and mobile. |
 | `saved-cards.spec.js` | Masked cards, unavailable and empty states, deletion confirmation, and synthetic delete success and failure. |
@@ -75,7 +74,8 @@ Capture images go to `static/img/docs/website/` inside the documentation checkou
 | `sign-in-create-account.spec.js` | Email, phone password, SMS before sending, registration, and mobile sidebar sign-in entry. |
 | `tracking-only.spec.js` | Tracking-only landing and order routes, order tab, active and terminal orders, and missing-order state. |
 | `verification-profile-completion.spec.js` | Profile completion and email and phone verification surfaces with synthetic identity and intercepted requests. |
-| `wallets.spec.js` | Cash and points wallets, activity, and an empty activity state. |
+| `wallets.spec.js` | The wallet page in its default one-page design: cash and points balances, activity, gift cards beside them, and an empty activity state. |
+| `wallets-promotions-designs.spec.js` | Both designs of the wallet and promotions pages (balance, movements, gift cards, offers, cart actions) in three themes, right to left and text 40 % longer. |
 | `website-modes.spec.js` | Marketplace, single-store, franchise and kiosk presentation and routing. |
 | `website-overview.spec.js` | Public homepage hero and address/search entry on desktop and mobile. |
 
@@ -107,6 +107,8 @@ The fixture name in the example is an existing parent. The override inherits the
 - Child objects merge recursively. Scalars and arrays replace the parent value. A child `routes` array replaces the inherited scenario routes. Use `appendRoutes` to add routes without replacing them.
 - Routes match by API origin, uppercase method, and the regular expression against the pathname plus query string. The first matching route wins, so an appended duplicate cannot override an inherited route. Shared GET fallbacks in `fixtures/common/fixture.json` come last. They require the synthetic API origin, the declared query and a finite request budget. A scenario with an intentional second boot can raise the affected budget explicitly. The guard blocks unmatched and over-budget requests. Reapply the privacy and request checks to derived fixtures.
 - Keep the injected `firstLoad` data and the synthetic GET responses for `theme`, `configs`, and `pages` in agreement. The app can request missing config rows and the page index during boot. A scenario can supply those responses explicitly when it needs their contents.
+- The articles document the `classic` designs of the pages that have more than one (the store page, the order page, the access window, reset password, favorites, profile and verification): `installFixtureGlobals` pins them for this suite only (`E2E_DOCS_SUITE`), and a fixture that saves a template keeps it. The browser suites of `e2e/web` and `e2e/design` test each design, the default included.
+- `DOCS_SHOW_REQUESTS=1` lists every request the app made, in order, when a count goes over its limit.
 - Check the business listing regions whenever a fixture enables a discovery carousel or sponsored section. The primary list and those sections can render the same business even when the API fixture contains a single row. Assert one visible occurrence in scenarios that promise a single listing.
 
 ## Manifest, network and capture contract

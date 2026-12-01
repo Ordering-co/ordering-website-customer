@@ -1,7 +1,7 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route } from 'react-router-dom'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { cssFor, themeWithValues } from '../../../../../ui/src/styles/__tests__/themeTestUtils'
 import { useStoreLanding } from '../../../useStoreLanding'
@@ -114,6 +114,95 @@ describe('LandingHeader', () => {
         values.pages.landing = { footer: null, sections: [{ key: 'hero', visible: true }, { key: 'locations', visible: false }] }
       }))
       expect(navLinks()).not.toContain('Our locations')
+    })
+  })
+
+  describe('what a page that tells more adds: logoPlate with showName, status, orderLabel, orderOnPhone, menuLink, labels', () => {
+    const drawWith = (props, theme = fullWebsite()) => renderWithProviders(<LandingHeader store='casa-lupita' logoPlate {...props} />, { theme })
+
+    it('the plate holds the logo and, with showName, the name in text beside it; without a logo the plate holds the name once', () => {
+      const { container, unmount } = drawWith({ showName: true })
+      expect(screen.getByRole('img', { name: 'Casa Lupita' })).toHaveAttribute('src', BUSINESS.logo)
+      expect(container.querySelector('header')).toHaveTextContent('Casa Lupita')
+      unmount()
+      drawWith({})
+      expect(screen.getByRole('banner')).not.toHaveTextContent('Casa Lupita')
+      cleanup()
+      useStoreLanding.mockReturnValue(landing({ ...BUSINESS, logo: null }))
+      drawWith({ showName: true })
+      expect(screen.getAllByText('Casa Lupita')).toHaveLength(1)
+    })
+
+    it('hides the text beside the logo when the theme turns it off and keeps a named home link', () => {
+      const theme = fullWebsite((values) => { values.components.landing.base.show_name_with_logo = false })
+      drawWith({ showName: true, namePhone: true }, theme)
+
+      const home = screen.getByRole('link', { name: BUSINESS.name })
+      expect(home).toHaveAttribute('href', '/')
+      expect(within(home).getByRole('img', { name: BUSINESS.name })).toHaveAttribute('src', BUSINESS.logo)
+      expect(within(home).queryByText(BUSINESS.name)).not.toBeInTheDocument()
+    })
+
+    it('keeps the home link readable without a logo when the theme turns off the name beside it', () => {
+      useStoreLanding.mockReturnValue(landing({ ...BUSINESS, logo: null }))
+      const theme = fullWebsite((values) => { values.components.landing.base.show_name_with_logo = false })
+      drawWith({ showName: true }, theme)
+
+      const home = screen.getByRole('link', { name: BUSINESS.name })
+      expect(within(home).getByText(BUSINESS.name)).toBeVisible()
+    })
+
+    it('namePhone keeps the name beside the plate on a phone too; without it a phone keeps the plate alone', () => {
+      const name = () => screen.getByText('Casa Lupita', { selector: 'span' }).parentElement
+      const { unmount } = drawWith({ showName: true })
+      expect(cssFor(name()).replace(/\s+/g, '')).toContain('display:none')
+      unmount()
+      drawWith({ showName: true, namePhone: true })
+      expect(cssFor(name()).replace(/\s+/g, '')).not.toContain('display:none')
+    })
+
+    it('status tells whether the store is open before the order button; nothing without it', () => {
+      const { unmount } = drawWith({ status: { open: true, text: 'Open now', detail: 'until 21:00' } })
+      expect(screen.getByText('Open now until 21:00')).toBeInTheDocument()
+      unmount()
+      drawWith({ status: { open: false, text: 'Closed', detail: 'opens 07:00' } })
+      expect(screen.getByText('Closed, opens 07:00')).toBeInTheDocument()
+      cleanup()
+      drawWith({})
+      expect(screen.queryByText(/Open now|Closed/)).toBeNull()
+    })
+
+    it('orderLabel renames the order button, which still goes to the menu', () => {
+      drawWith({ orderLabel: 'Start your order' })
+      expect(screen.getByRole('link', { name: 'Start your order' })).toHaveAttribute('href', '/order')
+      expect(screen.queryByRole('link', { name: 'Order now' })).toBeNull()
+    })
+
+    it('orderOnPhone={false} keeps the button for the desktop only; it is on both by default', () => {
+      const { unmount } = drawWith({})
+      const button = () => screen.getByRole('link', { name: 'Order now' })
+      expect(cssFor(button().parentElement).replace(/\s+/g, '')).not.toContain('display:none')
+      unmount()
+      drawWith({ orderOnPhone: false })
+      expect(cssFor(button().parentElement).replace(/\s+/g, '')).toContain('display:none')
+    })
+
+    it('menuLink={false} leaves out the app\'s menu, in the bar and in the phone\'s sheet; the page\'s own section links stay', async () => {
+      drawWith({ menuLink: false, extraAnchors: { featured: 'Menu' } })
+      expect(navLinks()).toEqual(['Menu', 'Our story', 'Gallery', 'Visit us'])
+      expect(screen.getByRole('link', { name: 'Menu' })).toHaveAttribute('href', '#landing-featured')
+      fireEvent.click(screen.getByRole('button', { name: 'Menu', hidden: true }))
+      const sheet = await screen.findByRole('dialog')
+      expect(within(sheet).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#landing-featured', '#landing-about', '#landing-gallery', '#landing-visit'])
+    })
+
+    it('labels rename the links of the store\'s sections without taking the data check away', () => {
+      drawWith({ labels: { gallery: 'Photos', visit: 'Visit' }, sectionKeys: ['gallery', 'visit'] })
+      expect(navLinks()).toEqual(['Menu', 'Photos', 'Visit'])
+      cleanup()
+      useStoreLanding.mockReturnValue(landing({ ...BUSINESS, gallery: [] }))
+      drawWith({ labels: { gallery: 'Photos' }, sectionKeys: ['gallery', 'visit'] })
+      expect(navLinks()).toEqual(['Menu', 'Visit us'])
     })
   })
 

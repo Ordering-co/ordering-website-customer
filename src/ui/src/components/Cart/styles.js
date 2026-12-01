@@ -80,16 +80,23 @@ export const OrderBill = styled.div`
   table {
     font-family: ${props => themeFontFamily(props.theme, 'body')};
     width: 100%;
+    /* the bill's rows start and end on the cart's edges: no spacing between cells and none inside them (the browser's 2px and 1px) */
+    border-collapse: collapse;
     ${props => themeText(props.theme, 'body', { props: ['size'] })}
     /* the text of the bill (cart.base.bill_text; the bold rows keep theirs) */
     ${props => themeTextKeepWeight(props.theme, 'cart', 'bill_text')}
 
     td {
-      padding-bottom: ${props => themeSpace(props.theme, 'sm')};
+      padding: 0 0 ${props => themeSpace(props.theme, 'sm')};
     }
 
     td span {
       unicode-bidi: bidi-override;
+    }
+
+    /* the label's long word (a fee, an offer, a tax named without spaces) breaks where it must: the table's auto layout never makes a column narrower than its longest word, so it widened the bill past the cart  */
+    tr td:nth-child(1) {
+      overflow-wrap: anywhere;
     }
 
     tr td:nth-child(2) {

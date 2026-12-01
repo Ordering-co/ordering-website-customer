@@ -9,10 +9,12 @@ import {
 } from './styles'
 
 import { useLanguage } from '~components/contexts/LanguageContext'
+import { useUtils } from '~components/contexts/UtilsContext'
 import { Input } from '~ui/src/design-system/components/Input'
 import { Select } from '~ui/src/design-system/components/Select'
 import { useWindowSize } from '~ui/hooks/useWindowSize'
-import { SearchBar } from '~ui/src/components/SearchBar'
+import { SearchField } from '~ui/src/components/SearchScreen'
+import { productSearchProps } from '~ui/src/components/RenderProductsLayout/productSearch'
 
 export const ProfessionalBusinessFilter = (props) => {
   const {
@@ -28,15 +30,19 @@ export const ProfessionalBusinessFilter = (props) => {
 
   const [, t] = useLanguage()
   const { width } = useWindowSize()
+  const [{ parsePrice, optimizeImage }] = useUtils()
+  // the same suggestions and recents as the store's own product search
+  const productSearch = productSearchProps({ business, parsePrice, t, optimizeImage })
 
   return (
     <>
       <SearchWrapper>
-        <SearchBar
+        <SearchField
+          {...productSearch}
+          dataDocControl='professional-search'
           onSearch={handleChangeSearch}
           search={searchValue}
           placeholder={t('SEARCH_PRODUCTS', 'Search Products')}
-          lazyLoad={business?.lazy_load_products_recommended}
         />
       </SearchWrapper>
       <Container>

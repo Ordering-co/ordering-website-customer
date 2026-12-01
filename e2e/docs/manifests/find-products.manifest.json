@@ -7,7 +7,10 @@
     "allowBrokenImages": false,
     "imageTimeout": 2000,
     "settleMs": 250,
-    "network": { "quietMs": 300, "timeout": 5000 }
+    "network": {
+      "quietMs": 300,
+      "timeout": 5000
+    }
   },
   "captures": [
     {
@@ -25,48 +28,25 @@
       "alt": "Mobile business menu with scrollable category navigation and grouped products"
     },
     {
-      "id": "find-products-subcategory-desktop",
-      "project": "desktop-chromium",
-      "selector": "[data-doc-section='business-category-products'][data-doc-category-id='8311']",
-      "file": "website-find-products-subcategory.png",
-      "alt": "Bowls menu filtered to products in the Warm Bowls subcategory"
-    },
-    {
-      "id": "find-products-category-popover-desktop",
-      "project": "desktop-chromium",
-      "capture_mode": "viewport",
-      "selector": "[data-doc-section='business-category-popover'][data-doc-variant='popover']",
-      "file": "website-find-products-category-popover-desktop.png",
-      "alt": "Desktop category popover with Bowls and Drinks navigation choices"
-    },
-    {
-      "id": "find-products-category-slide-bar-mobile",
-      "project": "mobile-chromium",
-      "capture_mode": "viewport",
-      "selector": "[data-doc-section='business-category-popover'][data-doc-variant='bottom-sheet']",
-      "file": "website-find-products-category-slide-bar-mobile.png",
-      "alt": "Mobile category bottom sheet with a close action and menu category choices"
-    },
-    {
       "id": "find-products-search-results-desktop",
       "project": "desktop-chromium",
-      "selector": "[data-doc-section='business-product-search']",
+      "selector": "[data-doc-section='business-menu-capture-frame']",
       "file": "website-find-products-search-results-desktop.png",
-      "alt": "Desktop product search showing menu items that match a search term"
+      "alt": "Desktop store page with the search field filtering the menu to the items that match a search term"
     },
     {
       "id": "find-products-search-results-mobile",
       "project": "mobile-chromium",
-      "selector": "[data-doc-section='business-product-search']",
+      "selector": "[data-doc-section='business-menu-capture-frame']",
       "file": "website-find-products-search-results-mobile.png",
-      "alt": "Mobile product search showing matching menu items in a focused overlay"
+      "alt": "Mobile store page with the search field filtering the menu to the matching items"
     },
     {
       "id": "find-products-search-empty-desktop",
       "project": "desktop-chromium",
-      "selector": "[data-doc-section='business-product-search']",
+      "selector": "[data-doc-section='business-menu-capture-frame']",
       "file": "website-find-products-search-empty.png",
-      "alt": "Product search with no matching menu items and a Clear filters action"
+      "alt": "Store page with a search that matches no menu item and the Clear filters action"
     }
   ]
 }

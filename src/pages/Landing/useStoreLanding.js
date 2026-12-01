@@ -1,6 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useApi } from '~components/contexts/ApiContext'
-import { fetchBusiness, fetchFeatured, fetchServices, fetchReviews } from './landingReads'
+import { fetchBusiness, fetchDeals, fetchFeaturedState, fetchMenu, fetchServices, fetchReviews } from './landingReads'
 
 // the reads live in landingReads (shared with the Worker's SSR); useFranchiseStores reads its pages through here
 export { readPage } from './landingReads'
@@ -14,9 +14,9 @@ export { readPage } from './landingReads'
  * useStoreLanding(store, resources?)
  *   store: the store's id (number) or slug (string); null / '' → everything idle, nothing is requested
  *   resources: optional list of the resources the caller reads ('business', 'featured', 'services',
- *     'reviews'; business is always loaded). The others stay idle and are not requested, so a hidden
- *     section does not cost a request. Without it, all four.
- *   → { business, featured, services, reviews }, each one { data, loading, error, retry }
+ *     'reviews', 'menu', 'deals'; business is always loaded). The others stay idle and are not requested,
+ *     so a hidden section does not cost a request. Without it, the first four (menu and deals only when asked).
+ *   → { business, featured, services, reviews, menu, deals }, each one { data, loading, error, retry }
  *
  * Every resource: data (null until it arrives), loading (true from the first render of a
  * store until it settles; a store that does not exist yet reads loading, not empty), error
@@ -24,18 +24,24 @@ export { readPage } from './landingReads'
  * reviews wait for business.data.id: while the business loads they read loading, and when
  * it fails they stay idle (the hero shows the error and the retry).
  *
- * business.data: the store as GET business/{id|slug}?params=id,name,slug,logo,header,
+ * business.data: the store as GET business/{id|slug}?params=id,name,slug,logo,logo_dark,header,
  *   description,about,address,address_notes,location,phone,cellphone,schedule,timezone,open,
  *   today,gallery,reviews,delivery_time,pickup_time,facebook_profile,instagram_profile,
  *   tiktok_profile,whatsapp_number returns it (galleryPhotos(business) → the images only)
- * featured.data: [{ id, name, price, image, slug, category_id }]  (featured products of
- *   the menus open now, at most 8; image is a URL or null)
+ * featured.data: [{ id, name, description, price, image, slug, category_id }]  (the products the store
+ *   flagged featured in the menus open now, at most 8; when it flagged none, the dishes autoFeatured
+ *   picks (landingReads.js); image is a URL or null, description a text or null)
+ * featured.auto: false when the store flagged those dishes itself (its order is the store's), true when the page picked
+ *   them, undefined when unknown (a seed that did not say; the sections then order them as for an automatic pick)
  * services.data: { delivery: { enabled, time }, pickup: { enabled, time }, eatin: { enabled } }
  *   (enabled: some enabled menu serves it; time: the store's delivery_time / pickup_time in
  *   minutes, or null)
+ * menu.data: [{ id, name, count, dishes }]  (fetchMenu: the food categories with their dishes, in the menu's
+ *   order; homeMenu / orderMenuCategories in landingReads.js give the home page's order and cut)
+ * deals.data: [{ id, name, count, dishes }]  (fetchDeals: the store's meal deal categories; [] without any)
  * reviews.data: { average, count, recent: [{ id, author, comment, rating, createdAt }] }
  *   (average and count: the store's reviews; recent: at most 3 of 4-5 stars with a comment,
- *   newest first. Privacy: author is the name and the initial of the last name ("Laura S."),
+ *   the best first: most stars, then newest. Privacy: author is the name and the initial of the last name ("Laura S."),
  *   '' when the reviewer has no name; nothing else of the reviewer is kept)
  * ```
  *
@@ -46,6 +52,8 @@ export { readPage } from './landingReads'
  */
 
 const CACHE_TTL = 5 * 60 * 1000
+// resources read only by a caller that names them (the home page designs that list the menu): not part of "all"
+const ON_REQUEST = ['menu', 'deals']
 
 // ---- cache ---------------------------------------------------------------
 
@@ -95,10 +103,13 @@ export const seedResource = (key, data) => {
 
 /**
  * Seeds a store's resources (seedResource). `root`: the API's ordering root (`useApi()[0].root`);
- * `store`: as the sections ask for it (id or slug); `resources`: `{ business, featured, services, reviews }`.
+ * `store`: as the sections ask for it (id or slug); `resources`: `{ business, featured, featuredAuto?, services, reviews, menu, deals }`.
  */
 export const seedStoreLanding = (root, store, resources) => {
-  ['business', 'featured', 'services', 'reviews'].forEach((resource) => seedResource(`${root}|${store}|${resource}`, resources?.[resource]))
+  ['business', 'services', 'reviews', 'menu', 'deals'].forEach((resource) => seedResource(`${root}|${store}|${resource}`, resources?.[resource]))
+  // the featured dishes are kept with `auto` (the Worker's `featuredAuto`; absent: unknown), see the hook
+  const { featured, featuredAuto } = resources || {}
+  if (Array.isArray(featured)) seedResource(`${root}|${store}|featured`, { dishes: featured, auto: typeof featuredAuto === 'boolean' ? featuredAuto : undefined })
 }
 
 /** Empties the cache (tests). */
@@ -138,24 +149,40 @@ export const useStoreLanding = (store, resources) => {
 
   const business = useResource(hasStore ? keyOf('business') : null, () => fetchBusiness(ordering, store))
   const loaded = business.data
-  // featured, services and reviews wait for the business id
-  const keyIfLoaded = (resource) => (loaded && (!resources || resources.includes(resource)) ? keyOf(resource) : null)
-  const featured = useResource(keyIfLoaded('featured'), () => fetchFeatured(ordering, loaded))
+  // featured, services, reviews, menu and deals wait for the business id; menu and deals only when asked for
+  const asked = (resource) => (resources ? resources.includes(resource) : !ON_REQUEST.includes(resource))
+  const keyIfLoaded = (resource) => (loaded && asked(resource) ? keyOf(resource) : null)
+  // the cache keeps the featured dishes with `auto` (fetchFeaturedState's answer); the hook gives them apart
+  const featuredState = useResource(keyIfLoaded('featured'), () => fetchFeaturedState(ordering, loaded))
+  const featured = { ...featuredState, data: featuredState.data?.dishes ?? null, auto: featuredState.data?.auto }
   const services = useResource(keyIfLoaded('services'), () => fetchServices(ordering, loaded))
   const reviews = useResource(keyIfLoaded('reviews'), () => fetchReviews(ordering, loaded))
+  const menu = useResource(keyIfLoaded('menu'), () => fetchMenu(ordering, loaded))
+  const deals = useResource(keyIfLoaded('deals'), () => fetchDeals(ordering, loaded))
   // while the business loads they read loading; when it failed they stay idle
   const waiting = (resource, result) => {
-    if (resources && !resources.includes(resource)) return { ...IDLE, retry: () => {} }
+    if (!asked(resource)) return { ...IDLE, retry: () => {} }
     return loaded ? result : { ...IDLE, loading: hasStore && business.loading, retry: business.retry }
   }
 
-  return { business, featured: waiting('featured', featured), services: waiting('services', services), reviews: waiting('reviews', reviews) }
+  return {
+    business,
+    featured: { ...waiting('featured', featured), auto: loaded ? featured.auto : undefined },
+    services: waiting('services', services),
+    reviews: waiting('reviews', reviews),
+    menu: waiting('menu', menu),
+    deals: waiting('deals', deals)
+  }
 }
 
 // ---- what each section needs ---------------------------------------------
 
-/** The images of the store's gallery (its videos are left out). */
-export const galleryPhotos = (business) => (business?.gallery || []).filter((item) => item?.file)
+/**
+ * The images of the store's gallery that the page shows: its videos are left out, and so is every photo the API marks
+ * `site_hidden` (the owner hid it, or the model found it is neither food nor the venue). Every design, header and
+ * footer count photos here, so a hidden one leaves no gap anywhere. An API without the field hides nothing.
+ */
+export const galleryPhotos = (business) => (business?.gallery || []).filter((item) => item?.file && item.site_hidden !== true)
 
 /** The text of the about section: `about`, else `description`, else ''. */
 export const aboutText = (business) => String(business?.about || business?.description || '').trim()

@@ -1,3 +1,4 @@
+import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '../../../__tests__/helpers/testUtils'
@@ -21,9 +22,15 @@ vi.mock('~ui/src/components/Cms', () => ({
       <button type='button' onClick={handleCmsRedirect}>back-to-pages</button>
       <button
         type='button'
-        onClick={() => onChangeMetaTag('CMS title', 'CMS description')}
+        onClick={() => onChangeMetaTag('CMS title', 'CMS description', { name: 'Page name' })}
       >
         load-seo
+      </button>
+      <button
+        type='button'
+        onClick={() => onChangeMetaTag(null, null, { name: 'Page name' })}
+      >
+        load-no-seo
       </button>
     </div>
   )
@@ -57,6 +64,18 @@ describe('Cms page', () => {
 
     expect(getByTestId('helmet-tags')).toHaveAttribute('data-title', 'CMS title')
     expect(getByTestId('helmet-tags')).toHaveAttribute('data-description', 'CMS description')
+  })
+
+  it('the tab says the page\'s name when it has no SEO title, and has no description then', () => {
+    const { getByTestId, getByText } = renderWithProviders(<Cms />, {
+      initialEntries: ['/page/about-us'],
+      routePath: '/page/:pageSlug'
+    })
+
+    fireEvent.click(getByText('load-no-seo'))
+
+    expect(getByTestId('helmet-tags')).toHaveAttribute('data-title', 'Page name')
+    expect(getByTestId('helmet-tags')).not.toHaveAttribute('data-description')
   })
 
   it('redirects to pages list from cms callback', () => {

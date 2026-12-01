@@ -134,6 +134,15 @@ export const UserImage = styled.div`
     justify-content: space-between;
     align-items: flex-start;
   }
+  /* $aside (the classic profile): the photo's card is the column beside the form, over its own width */
+  ${props => props.$aside && css`
+    && {
+      width: 100%;
+      flex-direction: column;
+      justify-content: flex-start;
+      align-items: center;
+    }
+  `}
   /* a content container of the theme (components.card), still;
      its message (Update information) the profile_photo's text */
   ${({ theme }) => css`
@@ -148,9 +157,8 @@ export const UserImage = styled.div`
       ${themePartText(theme, 'profile_photo', 'base.text')}
       ${themePart(theme, 'profile_photo', { color: 'base.text_color' })}
     }
-    /* the theme's spaces: lg inside (its message and photo; the edit button
-       sits lg in), xl to the form under it (the gap between the page's
-       sections) */
+    /* the theme's spaces: lg inside (its message and photo), xl to the form
+       under it (the gap between the page's sections) */
     margin-bottom: ${themeSpace(theme, 'xl')};
     && > p { margin: ${themeSpace(theme, 'lg')}; }
   `}
@@ -213,14 +221,6 @@ export const SideForm = styled.div`
       width: 100%;
     }
   `}
-`
-
-/* the pencil over the photo's card, a button that opens the
-   file picker (profile_photo.slots.edit), at its end corner lg in */
-export const EditPhotoAction = styled.div`
-  position: absolute;
-  bottom: ${props => themeSpace(props.theme, 'lg')};
-  inset-inline-end: ${props => themeSpace(props.theme, 'lg')};
 `
 
 export const UserData = styled.div`

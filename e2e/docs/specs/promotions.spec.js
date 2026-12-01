@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { captureSection, disableMotion, waitForDocumentationReady } from '../lib/capture.js'
-import { installFixtureGlobals, loadFixture } from '../lib/fixtures.js'
+import { installFixtureGlobals, loadFixture, setSharedReadLimit } from '../lib/fixtures.js'
 import { loadManifest } from '../lib/manifest.js'
 import {
   assertFixtureRequests,
@@ -76,16 +76,21 @@ const preparePromotionsState = async (page, capture) => {
     return
   }
 
+  // the default design is the coupons: each offer is a coupon, and on a computer the chosen one has its panel beside the list
   await expect(promotions).toHaveAttribute('data-doc-state', 'results')
-  await expect(promotions.getByText('Synthetic Summer Savings')).toBeVisible()
-  await expect(promotions.getByText('Fixture Delivery Credit')).toBeVisible()
+  await expect(promotions).toHaveAttribute('data-doc-template', 'coupon')
+  const coupons = promotions.locator("[data-doc-section='promotion-card']")
+  await expect(coupons).toHaveCount(2)
+  await expect(coupons.filter({ hasText: 'Synthetic Summer Savings' })).toBeVisible()
+  await expect(coupons.filter({ hasText: 'Fixture Delivery Credit' })).toBeVisible()
 
   if (capture.id === 'promotions-details-desktop') {
-    await promotions.locator("[data-doc-control='promotion-open']").first().click()
-    const details = page.locator("[data-doc-section='promotion-details']")
+    await coupons.filter({ hasText: 'Synthetic Summer Savings' }).locator("[data-doc-control='promotion-open']").click()
+    const details = page.locator('#promotion-panel')
     await expect(details).toBeVisible()
+    await expect(details.getByRole('heading', { name: 'Synthetic Summer Savings', level: 2 })).toBeVisible()
     await expect(details.getByText('SYNTHETIC20')).toBeVisible()
-    await expect(details.getByText('Available businesses for this offer')).toBeVisible()
+    await expect(details.getByText('Where to use it')).toBeVisible()
   }
 
   if (capture.id === 'promotions-search-empty-desktop') {
@@ -94,7 +99,7 @@ const preparePromotionsState = async (page, capture) => {
     await search.pressSequentially('No matching synthetic offer')
     await expect(promotions).toHaveAttribute('data-doc-state', 'search-empty')
     await expect(promotions.getByText('No promotions match your search')).toBeVisible()
-    await expect(promotions.getByText('Try a different search term.')).toBeVisible()
+    await expect(promotions.getByText('Try another offer or store name.')).toBeVisible()
   }
 }
 
@@ -105,6 +110,8 @@ const runPromotionsCapture = async ({ page, capture, scenario = 'success', captu
     offersRoute.response = fixture.scenarioResponses[scenario]
   }
 
+  // the app asks for the languages twice (the shared fallback allows one)
+  setSharedReadLimit(fixture, 'languages', 2)
   const requestLog = createRequestLog()
   await installFixtureGlobals(page, fixture)
   await installNetworkGuard(page, fixture, requestLog)
@@ -154,7 +161,7 @@ test.describe('Promotions documentation', () => {
             window.__docsNavigationAttempts.push(String(url))
           }
         })
-        await page.locator("[data-doc-section='promotion-details'] [data-doc-control='promotion-open-business']").first().click()
+        await page.locator("#promotion-panel [data-doc-control='promotion-open-business']").first().click()
         await expect.poll(() => page.evaluate(() => window.__docsNavigationAttempts)).toContain('/store/synthetic-kitchen')
         expect(matchingRequests(requestLog, 'GET', offersPattern)).toHaveLength(1)
         expect(matchingRequests(requestLog, 'POST', trackingPattern)).toHaveLength(0)

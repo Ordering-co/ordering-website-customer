@@ -5,7 +5,8 @@ import 'react-loading-skeleton/dist/skeleton.css'
 import { ButtonWrapper, CityChoices, CityChoiceRow, CityHeader, CityTitle, Container, SearchBarContainer } from './styles'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { useOrder } from '~components/contexts/OrderContext'
-import { SearchBar } from '~ui/src/components/SearchBar'
+import { SearchField } from '~ui/src/components/SearchScreen'
+import { matchesTerm } from '~ui/src/components/SearchScreen/match'
 import { RadioGroup } from '~ui/src/design-system/components/Checkbox'
 import { Choice } from '~ui/src/design-system/components/Choice'
 import { getThemeCss } from '~/utils/themeCss'
@@ -63,11 +64,17 @@ export const CitiesControl = (props) => {
             : (
             <>
               <SearchBarContainer>
-                <SearchBar
-                  name='city-filter'
+                <SearchField
+                  scope='cities'
+                  dataDocControl='city-filter'
                   placeholder={t('SEARCH_CITIES', 'Search Cities')}
                   onSearch={(val) => setCityFilter(val)}
                   search={cityFilter}
+                  suggest={(term) => [{
+                    title: t('SEARCH_GROUP_CITIES', 'Cities'),
+                    items: (cities || []).filter((city) => city?.enabled && matchesTerm(city.name, term)).map((city) => ({ key: city.id, label: city.name, icon: 'building', term: city.name }))
+                  }]}
+                  count={(term) => (cities || []).filter((city) => city?.enabled && matchesTerm(city.name, term)).length}
                 />
               </SearchBarContainer>
               {/* a single choice list of components.choice */}
@@ -77,7 +84,7 @@ export const CitiesControl = (props) => {
                 value={cityState ?? null}
                 onValueChange={setCityState}
               >
-                {cities?.filter(city => city?.name?.toLowerCase?.()?.includes(cityFilter?.toLowerCase?.()))?.map(city => city?.enabled && (
+                {cities?.filter(city => matchesTerm(city?.name, cityFilter))?.map(city => city?.enabled && (
                   <CityChoiceRow key={city?.id}>
                     {/* a radio cannot be unpicked by itself: picking the chosen city again clears it, as it always did */}
                     <Choice

@@ -3,17 +3,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../__tests__/helpers/testUtils'
 import { themeWithValues } from '../../../ui/src/styles/__tests__/themeTestUtils'
 import { LandingPage } from '../index'
+// the designs below are registered up front, as the server's render has them: the page paints in its first render
+import '../templates/eager'
 import { removeLandingSsr, takeLandingSeed } from '../ssrSwap'
 import { seedLanding } from '../useFranchiseStores'
 
 const seenWhileRendering = []
-vi.mock('../sections/oneStore', () => ({
-  default: { hero: () => { seenWhileRendering.push(!!document.getElementById('landing-ssr')); return <div>hero</div> } }
+// the design a site that never chose paints (menu) is the one under test; the page's own sections have their tests
+vi.mock('../templates/menu', () => ({
+  default: {
+    single_store: { hero: () => { seenWhileRendering.push(!!document.getElementById('landing-ssr')); return <div>hero</div> } },
+    franchise: {}
+  }
 }))
+vi.mock('../templates/classic', () => ({ default: { single_store: {}, franchise: {} } }))
+vi.mock('../templates/magazine', () => ({ default: { single_store: {}, franchise: {} } }))
 vi.mock('../sections/marketplace', () => ({ default: {} }))
-vi.mock('../sections/franchise', () => ({ default: {} }))
 vi.mock('~components/contexts/ApiContext', () => ({ useApi: () => [{ root: 'https://api.ordering.test/v400/en/demo' }] }))
-vi.mock('../useFranchiseStores', () => ({ seedLanding: vi.fn() }))
+vi.mock('../useFranchiseStores', () => ({ seedLanding: vi.fn(), useFranchiseStores: () => ({ data: null }), useMainStore: () => ({ store: null }) }))
+// the page's own tags have their tests (LandingHead.test.jsx)
+vi.mock('../LandingHead', () => ({ LandingHead: () => null }))
 
 const theme = () => themeWithValues((values) => {
   values.site.mode = 'single_store'

@@ -24,13 +24,22 @@ describe.each(THEMES)('%s', (id, theme) => {
     const star = renderWith(theme, <BusinessStarInfo data-testid='s'><div className='reviews'><span>4.8</span></div></BusinessStarInfo>).getByTestId('s')
     const css = cssFor(star)
     expect(contrast(colorOf(css, '\\.reviewsspan'), card.background)).toBeGreaterThanOrEqual(AA)
-    expect(tight(css)).toContain(`svg{margin-right:`)
+    expect(tight(css)).toContain('svg{margin-right:')
     expect(tight(css)).toContain(`color:${theme.values.components.rating.base.color};`)
   })
 
   it('"Closed" reads on the header without a photo', () => {
     const header = renderWith(theme, <BusinessHeader name='x' data-testid='h'><p className='closed'>Closed</p></BusinessHeader>).getByTestId('h')
     expect(contrast(colorOf(cssFor(header), '\\.closed,\\.[\\w-]+\\.disabled'), card.header_background)).toBeGreaterThanOrEqual(AA)
+  })
+
+  it('the placeholder initial reads on the header without a photo in both modes', () => {
+    for (const active of [theme, theme.dark]) {
+      const { getByText, unmount } = renderWith(active, <BusinessHeader name='Example' />)
+      const color = colorOf(cssFor(getByText('E')), '')
+      expect(contrast(color, active.css.components.business_card.base.header_background)).toBeGreaterThanOrEqual(AA)
+      unmount()
+    }
   })
 
   it('the ribbon text reads on the color of the data', () => {

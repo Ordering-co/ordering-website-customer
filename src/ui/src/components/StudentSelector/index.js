@@ -10,6 +10,8 @@ import { Select } from '~ui/src/design-system/components/Select'
 import { Button } from '~ui/src/design-system/components/Button'
 import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { LoginForm } from '~ui/src/components/LoginForm'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 import { SignUpForm } from '~ui/src/components/SignUpForm'
 import { ForgotPasswordForm } from '~ui/src/components/ForgotPasswordForm'
 import { StudentFormModal } from '../StudentFormModal'
@@ -20,6 +22,7 @@ export const StudentSelector = (props) => {
   const { business } = props
   const [, t] = useLanguage()
   const [{ auth }, { login }] = useSession()
+  const { openAuth } = useAuthEntry()
   const { students, loading, loaded, refresh } = useSchoolStudents()
   const [orderState] = useOrder()
   const { assignStudent } = useCartStudent()
@@ -86,7 +89,7 @@ export const StudentSelector = (props) => {
   }
 
   const handleAddStudent = () => {
-    if (!auth) { setAuthModalOpen(true); return }
+    if (!auth) { if (!openAuth('login')) setAuthModalOpen(true); return }
     setFormOpen(true)
   }
 
@@ -162,10 +165,9 @@ export const StudentSelector = (props) => {
       )}
       {authModalOpen && !auth && (
         <DialogOverlay
-          legacyMaxWidth
           open={authModalOpen}
           onClose={closeAuthModal}
-          width='50%'
+          width={AUTH_WINDOW_WIDTH}
         >
           {authPage === 'login' && (
             <LoginForm

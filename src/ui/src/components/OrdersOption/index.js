@@ -34,6 +34,7 @@ import { SingleProductCard } from '~ui/src/components/SingleProductCard'
 import { VerticalOrdersLayout } from '~ui/src/components/VerticalOrdersLayout'
 import { NotFoundSource } from '~ui/src/components/NotFoundSource'
 import { isInsideOverlay } from '~/utils/overlay'
+import { mergeGroupOrders } from '~ui/src/components/MyOrders/ordersModel'
 
 const OrdersOptionUI = (props) => {
   const {
@@ -78,7 +79,9 @@ const OrdersOptionUI = (props) => {
     disableSkeletons,
     businessUrlTemplate,
     titleLevel,
-    emptyState
+    emptyState,
+    refined,
+    onTotal
   } = props
 
   // the group's title: an h4 by default; the orders page makes
@@ -95,36 +98,8 @@ const OrdersOptionUI = (props) => {
   const { loading, error, orders: values } = orderList
   const [refreshOrders, setRefreshOrders] = useState(false)
 
-  const orders = useMemo(() => {
-    const _orders = customArray || values || []
-    const uniqueOrders = []
-    const ordersReduced = _orders.map(order => order?.cart_group_id
-      ? _orders
-        .filter(_order => _order?.cart_group_id === order?.cart_group_id)
-        .map((_o, _, _ordersList) => {
-          const obj = {
-            ..._o,
-            id: _ordersList.map(o => o.id),
-            review: _o.review,
-            user_review: _o.user_review,
-            total: _ordersList.reduce((acc, o) => acc + o.summary.total, 0),
-            business: _ordersList.map(o => o.business),
-            business_id: _ordersList.map(o => o.business_id),
-            products: _ordersList.map(o => o.products)
-          }
-          return obj
-        }).find(o => o)
-      : order)
-    return ordersReduced?.filter(order => {
-      if (!order?.cart_group_id) return true
-      const isDuplicate = uniqueOrders.includes(order?.cart_group_id)
-      if (!isDuplicate) {
-        uniqueOrders.push(order?.cart_group_id)
-        return true
-      }
-      return false
-    })
-  }, [customArray, values])
+  // the orders of one cart group are one order
+  const orders = useMemo(() => mergeGroupOrders(customArray || values || []), [customArray, values])
 
   const isShowTitles = businessesIds
     ? orders && orders.length > 0 && !orders.map(order => businessesIds && businessesIds.includes(order.business_id)).every(i => !i)
@@ -210,6 +185,11 @@ const OrdersOptionUI = (props) => {
   useEffect(() => {
     updateEmptyStates()
   }, [updateEmptyStates])
+
+  // the page counts its orders (the count of its tabs)
+  useEffect(() => {
+    if (onTotal && pagination?.total != null) onTotal(pagination.total)
+  }, [pagination?.total])
 
   useEffect(() => {
     if (reorderState?.error) {
@@ -410,7 +390,7 @@ const OrdersOptionUI = (props) => {
           : (
               <VerticalOrdersLayout
                 reorderLoading={reorderState?.loading}
-                orders={orders.filter(order => orderStatus.includes(order.status)).sort((a, b) => moment(a?.delivery_datetime_utc).valueOf() - moment(b?.delivery_datetime_utc).valueOf())}
+                orders={orders.filter(order => orderStatus.includes(order.status)).sort((a, b) => (refined && pastOrders ? -1 : 1) * (moment(a?.delivery_datetime_utc).valueOf() - moment(b?.delivery_datetime_utc).valueOf()))}
                 pagination={pagination}
                 customArray={customArray}
                 loadMoreOrders={loadMoreOrders}
@@ -421,6 +401,7 @@ const OrdersOptionUI = (props) => {
                 handleUpdateOrderList={handleUpdateOrderList}
                 setRefreshOrders={setRefreshOrders}
                 pastOrders={pastOrders}
+                refined={refined}
               />
             )
       )}

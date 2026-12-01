@@ -1,9 +1,8 @@
 /**
  * The style of the order's map (`components.order_details.base.map_style`,
- * `light` | `dark`): the Google static map of the
- * order details / tracking and the live map of the driver. `light` is
- * Google's own look (nothing is sent); `dark` is Google's standard night
- * style.
+ * `auto` | `light` | `dark`): the static map of order details / tracking
+ * and the driver's live map. `auto` follows the website appearance.
+ * `light` uses Google's default and `dark` uses its night style.
  */
 
 // Google's standard night style (Maps JavaScript API, "Styled maps: night mode").
@@ -31,13 +30,13 @@ export const DARK_MAP_STYLES = [
 const MAP_STYLES = { dark: DARK_MAP_STYLES }
 
 /** The order map's style name when it is not Google's own (`dark`); null otherwise. */
-export const orderMapStyle = (theme) => {
+export const orderMapStyle = (theme, appearance) => {
   const style = theme.values.components.order_details.base.map_style
-  return MAP_STYLES[style] ? style : null
+  return style === 'dark' || (style === 'auto' && appearance === 'dark') ? 'dark' : null
 }
 
 /** The `styles` of a Maps JavaScript map for the order's map, or null (Google's look). */
-export const orderMapStyles = (theme) => MAP_STYLES[orderMapStyle(theme)] || null
+export const orderMapStyles = (theme, appearance) => MAP_STYLES[orderMapStyle(theme, appearance)] || null
 
 /**
  * A Maps JavaScript style list as the `style=` parameters of Google Static
@@ -56,16 +55,16 @@ export const staticMapStyleParams = (styles) => {
 }
 
 /** The `style=` parameters of the order's static map ('' for Google's look). */
-export const orderStaticMapStyle = (theme) => staticMapStyleParams(orderMapStyles(theme))
+export const orderStaticMapStyle = (theme, appearance) => staticMapStyleParams(orderMapStyles(theme, appearance))
 
 /**
  * Applies the order map's styles to a live map once the controller hands its
  * markers (`onDriverMarkerReady`: the controller takes no `styles`, so the
- * map is reached through its center marker). No-op without styles.
+ * map is reached through its center marker). An empty array restores the
+ * default look when the website switches back to light.
  */
-export const applyOrderMapStyles = (theme, markers) => {
-  const styles = orderMapStyles(theme)
-  if (!styles) return
+export const applyOrderMapStyles = (theme, markers, appearance) => {
+  const styles = orderMapStyles(theme, appearance) || []
   const map = markers?.centerMarker?.getMap?.() || markers?.driverMarker?.getMap?.()
   map?.setOptions?.({ styles })
 }

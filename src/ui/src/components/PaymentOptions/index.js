@@ -42,6 +42,7 @@ import { themeControlHeight } from '~/utils/themeTokens'
 import { Icon } from '~ui/src/design-system/components/Icon'
 import { themeVisible } from '~/utils/themeVisibility'
 import { BUNDLED_IMAGES } from '~/utils/bundledImages'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 
 const stripeOptions = ['stripe_direct', 'stripe', 'stripe_connect']
 const stripeCardsMethods = ['stripe', 'stripe_connect_v2']
@@ -78,9 +79,6 @@ const PaymentOptionsUI = (props) => {
     handleOrderRedirect,
     handlePaymethodClick,
     handlePaymethodDataChange,
-    handleOpenGuestSignup,
-    signupPaymethodId,
-    onSignupPaymethodResumed,
     isCustomerMode,
     isOpenMethod,
     onPaymentChange,
@@ -166,8 +164,6 @@ const PaymentOptionsUI = (props) => {
 
   const modalMethods = popupMethods.filter(gateway => !stripeCardsMethods.includes(gateway))
 
-  const guestNotSupportedMethods = ['stripe', 'stripe_connect', 'stripe_connect_v2', 'stripe_redirect']
-
   const supportedMethods = list
     .filter(p => !multiCheckoutMethods.includes(p.gateway))
     .filter(p => isApplePaySupported || !applePayMethods.includes(p.gateway))
@@ -208,7 +204,11 @@ const PaymentOptionsUI = (props) => {
     focusTarget?.focus()
   }, [retrying, methodsError, paymentDisclosureRef])
 
-  const paymethodsFieldRequired = ['paypal', 'apple_pay', 'global_apple_pay', 'google_pay']
+  // The methods whose window places the cart by itself (PaypalPayment and Square send it from the submodule, the wallets
+  // from their own sheet): the customer's details must be there before they open, as a click on the order button would
+  // ask. The one page checkout never locks its payment behind the details, so this is what keeps a guest from
+  // paying without them
+  const paymethodsFieldRequired = ['paypal', 'square', 'apple_pay', 'global_apple_pay', 'google_pay']
 
   const stripeCardsPaymethod = [isOpenMethod?.paymethod, paymethodSelected]
     .find(paymethod => stripeCardsMethods.includes(paymethod?.gateway))
@@ -234,11 +234,16 @@ const PaymentOptionsUI = (props) => {
       return
     }
 
-    if (handleOpenGuestSignup && guestNotSupportedMethods.includes(paymethod?.gateway) && user?.guest_id) {
-      handleOpenGuestSignup(paymethod.id)
-      return
-    }
-
+    // a guest pays with the four Stripe methods (stripe,
+    // stripe_connect, stripe_connect_v2, stripe_redirect) without signing up.
+    // The API (api-core) treats a guest as a real `users` row with a
+    // `guest_id`. stripe, stripe_connect and stripe_connect_v2 charge a card
+    // kept in the user's Stripe Customer (`paymethod_customers`; without it
+    // `confirm` fails with PAYMETHOD_CUSTOMER_NOT_FOUND), and that Customer is
+    // created when the card is added (`requirements` with type=add_card, then
+    // addCard), so the guest's card does live in a Customer of their own. The
+    // UI does not present it as saved (see PaymentOptionStripe). stripe_redirect
+    // charges with a `source`, with no Customer.
     if (cart?.balance > 0 || user?.guest_id) {
       const isPopupMethod = popupMethods.includes(paymethod?.gateway)
       handlePaymethodClick(paymethod, isPopupMethod)
@@ -259,7 +264,7 @@ const PaymentOptionsUI = (props) => {
   }
 
   const getNamePaymethod = (paymethod) => {
-    return t(paymethod.gateway.toUpperCase(), paymethod.name)
+    return labelFromApi(t, paymethod.name, paymethod.gateway)
   }
 
   const isPaymethodActive = (paymethod) => (paymethodSelected?.id || isOpenMethod?.paymethod?.id) === paymethod.id
@@ -305,7 +310,7 @@ const PaymentOptionsUI = (props) => {
   const preselectedOnMount = useRef(false)
 
   useEffect(() => {
-    if (preselectedOnMount.current || signupPaymethodId) return
+    if (preselectedOnMount.current) return
     if (supportedMethods?.length === 1 && !paymethodSelected && !popupMethods.includes(supportedMethods[0]?.gateway)) {
       preselectedOnMount.current = true
       handlePaymethodClick && handlePaymethodClick(supportedMethods[0])
@@ -346,14 +351,6 @@ const PaymentOptionsUI = (props) => {
       }
     }
   }, [props.paySelected])
-
-  useEffect(() => {
-    if (!signupPaymethodId || !user || user.guest_id || !canShowMethods) return
-    const method = supportedMethods.find(paymethod => paymethod.id === signupPaymethodId)
-    onSignupPaymethodResumed()
-    if (method && handlePaymentMethodClick(method)) setListOpen(false)
-    else if (!method) handlePaymethodClick(null)
-  }, [signupPaymethodId, user, canShowMethods, supportedMethods])
 
   useEffect(() => {
     if (methodsPay.includes(paymethodSelected?.gateway) && paymethodData?.id && paymethodSelected?.data?.card) {
@@ -561,7 +558,7 @@ const PaymentOptionsUI = (props) => {
       {/* Stripe Connect */}
       {isOpenMethod?.paymethod?.gateway === 'stripe_connect' && !paymethodData.id && (
         <DialogOverlay
-          title={t('SELECT_A_CARD', 'Select a card')}
+          title={user?.guest_id ? t('ADD_NEW_CARD', 'Add new card') : t('SELECT_A_CARD', 'Select a card')}
           open={isOpenMethod?.paymethod?.gateway === 'stripe_connect' && !paymethodData.id}
           onClose={() => handlePaymethodClick(null)}
         >
@@ -641,6 +638,7 @@ const PaymentOptionsUI = (props) => {
             setCreateOrder={setCreateOrder}
             reconcileOrder={props.reconcileOrder}
             onPlaceSent={props.onPlaceSent}
+            checkBeforePlace={props.checkBeforePlace}
           />
         </DialogOverlay>
       )}

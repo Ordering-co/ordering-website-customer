@@ -208,4 +208,18 @@ describe('worker: og:image / twitter:image are always present', () => {
     expect(metas.ogImageWidth).toBeUndefined()
     expect(metas.ogImageHeight).toBeUndefined()
   })
+
+  it('store route: a dark-only logo (logo_dark equal to logo) is flattened onto a black backdrop; with both, the light one is shared', async () => {
+    const CDN = 'https://cloud-assets.orderingplus.com/demo/image/upload'
+    workerMockState.firstLoad = { site: { name: 'Synthetic Tenant', code: 'synthetic-app' }, theme: { version: 2, values: { site: { name: 'Synthetic Tenant', mode: 'marketplace' } } } }
+    workerMockState.seoData = { metas: [] }
+
+    workerMockState.businessShareImages = { seo_image: null, header: null, logo: `${CDN}/v1/logo.png`, logo_dark: `${CDN}/v1/logo.png` }
+    const only = metasOf(new JSDOM(await callWorker('/store/cha_sha')).window.document)
+    expect(only.ogImage).toBe(`${CDN}/w_1200,h_630,c_limit,b_black,f_jpg/v1/logo.png`)
+
+    workerMockState.businessShareImages = { seo_image: null, header: null, logo: `${CDN}/v1/logo.png`, logo_dark: `${CDN}/v1/logo-dark.png` }
+    const both = metasOf(new JSDOM(await callWorker('/store/cha_sha')).window.document)
+    expect(both.ogImage).toBe(`${CDN}/w_1200,h_630,c_limit,f_jpg/v1/logo.png`)
+  })
 })

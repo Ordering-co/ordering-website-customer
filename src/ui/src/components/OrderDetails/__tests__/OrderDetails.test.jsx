@@ -2,7 +2,8 @@ import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { activeOrder } from '../../__tests__/helpers/ordersTestMocks'
-import { cssFor, themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
+import { cssFor } from '~ui/src/styles/__tests__/themeTestUtils'
+import { classicOrderTheme, themeWithValues } from './helpers/orderTemplateTheme'
 import { OrderDetails } from '../index'
 
 const orderFixture = {
@@ -99,7 +100,7 @@ const renderOrderDetails = (overrides = {}, options) => {
       orderId={activeOrder.uuid}
       order={{ loading: false, error: null, order, businessData: order.business }}
     />,
-    options
+    { theme: classicOrderTheme(), ...options }
   )
 }
 
@@ -111,9 +112,10 @@ describe('OrderDetails', () => {
   })
 
   it('renders in-progress order header', () => {
-    const { getByText } = renderWithProviders(<OrderDetails orderId={activeOrder.uuid} />)
+    const { getByText } = renderWithProviders(<OrderDetails orderId={activeOrder.uuid} />, { theme: classicOrderTheme() })
     expect(getByText(/Order:/)).toBeInTheDocument()
-    expect(getByText('Your order is in progress')).toBeInTheDocument()
+    // the status in the customer's words
+    expect(getByText('Your order is on the way')).toBeInTheDocument()
   })
 
   it('shows the delivery PIN with its leading zero while it is requested', () => {

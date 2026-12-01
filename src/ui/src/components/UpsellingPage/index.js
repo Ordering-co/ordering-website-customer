@@ -29,6 +29,7 @@ import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { AutoScroll } from '~ui/src/components/AutoScroll'
 import { ProductForm } from '~ui/src/components/ProductForm'
 import { ProductModal } from '~ui/src/components/ProductForm/ProductModal'
+import { useMenuPrice } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
 import { themeHidden } from '~/utils/themeVisibility'
 import { themeImage } from '~/utils/themeTokens'
@@ -47,6 +48,7 @@ const UpsellingPageUI = (props) => {
 
   const [, t] = useLanguage()
   const [{ parsePrice }] = useUtils()
+  const menuPrice = useMenuPrice(parsePrice, t)
   const theme = useTheme()
 
   const [actualProduct, setActualProduct] = useState(null)
@@ -101,7 +103,7 @@ const UpsellingPageUI = (props) => {
                         <div>
                           <div className='name' title={product.name}>{product.name}</div>
                         </div>
-                        <p>{parsePrice(product.price)}</p>
+                        <p>{menuPrice(product.price)}</p>
                         <Button color='primary' appearance='solid' size='md' onClick={() => handleFormProduct(product)}>{t('ADD', 'Add')}</Button>
                       </Details>
                     </Item>
@@ -164,7 +166,7 @@ const UpsellingPageUI = (props) => {
                                 <div className='name' title={product.name}>{product.name}</div>
                               </div>
                               <div className='price-container'>
-                                <span>{parsePrice(product.price)}</span>
+                                <span>{menuPrice(product.price)}</span>
                                 {fromCartPopover && (
                                   <Button color='primary' appearance='ghost' size='sm' shape='icon' aria-label={t('ADD', 'Add')} onClick={() => handleFormProduct(product)}>
                                     <Icon name="plusSquareFill" />

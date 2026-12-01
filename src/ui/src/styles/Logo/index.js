@@ -1,5 +1,8 @@
 import { css } from 'styled-components'
 import { getThemeCss } from '~/utils/themeCss'
+import { logoPlateColor } from '~/utils/siteBranding'
+import { themeRadius, themeSpace } from '~/utils/themeTokens'
+import { logoPlate } from '~/utils/darkPalette.mjs'
 
 /**
  * The boxes of the site logo (decision T6 of docs/theme-v2/imagenes-tamanos.md
@@ -41,5 +44,57 @@ export const logoBoxCss = ({ height, maxHeight, maxWidth } = {}) => css`
   object-fit: contain;
 `
 
-// The CSS of a logo box of the theme (see logoBox; its view)
-export const themeLogoBoxCss = (theme, kind) => logoBoxCss(logoSizes(getThemeCss(theme, 'header').base, kind))
+// A light surface under art without a dark version, inside the art's own box
+const plateCss = (theme, background) => `
+  box-sizing: border-box;
+  padding: ${themeSpace(theme, 'xs')};
+  border-radius: ${themeRadius(theme, 'sm')};
+  background-color: ${background};
+`
+
+/** Paint a selected theme surface inside the existing logo box. */
+export const surfaceLogoPlateProps = (plate) => plate
+  ? { 'data-logo-plate': 'surface', style: { '--site-logo-plate': plate } }
+  : {}
+
+/** The plate of an `entityLogo` ('light' | 'dark') on a logo `<img>`; logoPlateCss paints it. */
+export const entityLogoPlateProps = (plate) => plate ? { 'data-logo-plate': plate } : {}
+
+/**
+ * Paint the surface selected for a header or footer logo. Other screens keep
+ * the light header plate when their mode-based logo asks for one in dark mode;
+ * `data-logo-plate='dark'` is the inverse surface under a dark-background logo.
+ */
+export const logoPlateCss = (theme) => `
+  ${theme.light ? `&[data-logo-plate] { ${plateCss(theme, logoPlate(theme.light.values))} }` : ''}
+  ${theme.light ? '' : `&[data-logo-plate='light'] { ${plateCss(theme, logoPlateColor(theme, 'light'))} }`}
+  &[data-logo-plate='surface'] { ${plateCss(theme, 'var(--site-logo-plate)')} }
+  /* art drawn for a dark background (entityLogo) on a light surface */
+  &[data-logo-plate='dark'] { ${plateCss(theme, logoPlateColor(theme, 'dark'))} }
+`
+
+/**
+ * The plate of a logo painted as a `background-image` (a store's tile): the
+ * plate's color behind it and the image inside its padding, so the tile keeps
+ * its own size and radius. The attribute is entityLogo's `plate`.
+ */
+export const logoPlateBackdropCss = (theme) => `
+  &[data-logo-plate] { box-sizing: border-box; padding: ${themeSpace(theme, 'xs')}; background-origin: content-box; }
+  &[data-logo-plate='light'] { background-color: ${logoPlateColor(theme, 'light')}; }
+  &[data-logo-plate='dark'] { background-color: ${logoPlateColor(theme, 'dark')}; }
+`
+
+/**
+ * Dark mode: an illustration of the theme with transparency (`images.empty.*`,
+ * `placeholder.loyalty_level`), which has no dark version, on the light
+ * theme's surface. '' in light.
+ */
+export const artPlateCss = (theme) => theme.light
+  ? plateCss(theme, theme.light.values.tokens.color.surface)
+  : ''
+
+// The CSS of a logo box of the theme (see logoBox; its view), with its dark plate
+export const themeLogoBoxCss = (theme, kind) => css`
+  ${logoBoxCss(logoSizes(getThemeCss(theme, 'header').base, kind))}
+  ${logoPlateCss(theme)}
+`

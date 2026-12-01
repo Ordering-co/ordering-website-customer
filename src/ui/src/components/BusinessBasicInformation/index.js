@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 
 import {
   BusinessContainer,
@@ -18,14 +19,13 @@ import { useEvent } from '~components/contexts/EventContext'
 import { useWindowSize } from '~ui/hooks/useWindowSize'
 import { usePageSections } from '~ui/hooks/usePageSections'
 import { useTheme } from 'styled-components'
-import { themeImage } from '~/utils/themeTokens'
-import { getSiteLogoUrl, headerBrand } from '~/utils/siteBranding'
+import { themeSurfaceLogo, surfaceEntityLogo, headerBrand } from '~/utils/siteBranding'
 import { singleStoreSlug, isSingleStoreBusiness } from '~/utils/singleStore'
-import { BUNDLED_IMAGES } from '~/utils/bundledImages'
 import settings from '../../../../config'
 import { DialogOverlay } from '~ui/src/components/Overlay/overlays'
 import { BusinessInformation } from '~ui/src/components/BusinessInformation'
 import { BusinessReviews } from '~ui/src/components/BusinessReviews'
+import { useBrandMenu } from '~ui/src/components/BusinessProductsListing/brandMenu'
 
 const types = ['food', 'laundry', 'alcohol', 'groceries']
 
@@ -60,6 +60,7 @@ export const BusinessBasicInformation = (props) => {
 
   const [, t] = useLanguage()
   const theme = useTheme()
+  const brandMenu = useBrandMenu()
   const [{ optimizeImage }] = useUtils()
   const windowSize = useWindowSize()
   const [isBusinessReviews, setIsBusinessReviews] = useState(false)
@@ -69,63 +70,32 @@ export const BusinessBasicInformation = (props) => {
   // Single Restaurant: the store block, communicating with the
   // header (a different tree) over the event bus. Only here, never in
   // Marketplace: this component also renders a store's page there, but
-  // `singleStoreSlug` is null, so neither event has any effect on it.
+  // `singleStoreSlug` is null, so the event has no effect on it.
   const singleStoreBusinessSlug = singleStoreSlug(theme, settings)
   const isSingleStore = !!singleStoreBusinessSlug
   // the business this page has loaded, live — only when it really is the
   // single store (never a stale logo from a business prop mid-navigation)
   const isOwnStore = isSingleStore && isSingleStoreBusiness(business, singleStoreBusinessSlug)
-  const liveStoreLogo = (isOwnStore && business?.logo) || null
-  // its name, for the header to tell whether its brand repeats this block's
-  const liveStoreName = (isOwnStore && business?.name) || null
+  // `{ logo, logo_dark }`: the header and the bar each pick the file for their own surface
+  const liveStoreLogo = (isOwnStore && (business?.logo || business?.logo_dark) && { logo: business.logo, logo_dark: business.logo_dark }) || null
+  const liveStoreLogoKey = liveStoreLogo ? `${liveStoreLogo.logo}|${liveStoreLogo.logo_dark}` : ''
 
   useEffect(() => {
     if (!isSingleStore) return
     events.emit('single_store_logo', liveStoreLogo)
-  }, [isSingleStore, liveStoreLogo])
-
-  useEffect(() => {
-    if (!isSingleStore || !liveStoreName) return
-    events.emit('single_store_name', liveStoreName)
-  }, [isSingleStore, liveStoreName])
+  }, [isSingleStore, liveStoreLogoKey])
 
   // The brand BusinessStickyHeader shows once fixed (same rule as the
   // header's, implementation notes): its own logo image, else this store's; "name as
   // today" (null) with neither, or off Single Restaurant (Marketplace keeps
   // its sticky header exactly as before — no logo, ever).
-  const brand = isSingleStore
-    ? headerBrand({
-      logotypeSrc: getSiteLogoUrl(themeImage(theme, 'logotype'), BUNDLED_IMAGES.logos.logotype),
-      storeLogo: liveStoreLogo,
-      singleStore: isSingleStore
-    })
+  const siteLogo = isSingleStore ? themeSurfaceLogo(theme, 'logotype') : null
+  const storeBarLogo = siteLogo && !siteLogo.configured ? surfaceEntityLogo(theme, liveStoreLogo, siteLogo.surface) : null
+  const ownBrand = isSingleStore
+    ? headerBrand({ logotypeSrc: siteLogo.src, storeLogo: storeBarLogo?.src, storePlate: storeBarLogo?.plate, singleStore: isSingleStore })
     : null
-
-  // Whether the store block is in view: hides the header's own (bigger)
-  // brand while it is, shown small in BusinessStickyHeader once scrolled
-  // past (handleScroll below). `false` on unmount restores the header's
-  // brand when leaving the store's page.
-  const blockRef = useRef(null)
-  useEffect(() => {
-    if (!isSingleStore) return
-    const node = blockRef.current
-    // unsupported (or this component failed before the ref ever attached):
-    // the header's own fallback would show the brand anyway after ~1500ms,
-    // but there is no reason to wait when we already know there is no
-    // observer to report back
-    if (!node || typeof window === 'undefined' || !window.IntersectionObserver) {
-      events.emit('single_store_in_view', false)
-      return
-    }
-    const observer = new window.IntersectionObserver((entries) => {
-      entries.forEach(entry => events.emit('single_store_in_view', entry.isIntersecting))
-    })
-    observer.observe(node)
-    return () => {
-      observer.disconnect()
-      events.emit('single_store_in_view', false)
-    }
-  }, [isSingleStore])
+  // a site logo's plate is a surface color; a store's keeps its entityLogo name (`plate` of headerBrand)
+  const brand = ownBrand && (ownBrand.kind === 'site' ? { ...ownBrand, plate: siteLogo.plate } : ownBrand)
 
   const isInfoShrunken = false
   // the store's cover: the page's section business_header (pages.business)
@@ -166,13 +136,13 @@ export const BusinessBasicInformation = (props) => {
     if (Object.keys(business).length <= 0) return t('GENERAL', 'General')
     const _types = []
     types.forEach(type => business[type] && _types.push(
-      t(`BUSINESS_TYPE_${type?.replace(/\s/g, '_')?.toUpperCase()}`, type)
+      labelFromApi(t, type, `BUSINESS_TYPE_${type}`)
     ))
     return _types.join(', ')
   }
 
   useEffect(() => {
-    if (businessState?.loading) return
+    if (brandMenu || businessState?.loading) return
     let timeout = null
     const timezone = businessState?.business?.timezone
     const now = Date.now()
@@ -191,7 +161,7 @@ export const BusinessBasicInformation = (props) => {
     return () => {
       timeout && clearTimeout(timeout)
     }
-  }, [businessState?.business])
+  }, [brandMenu, businessState?.business])
 
   const handleScroll = () => {
     const searchElement = document.getElementById('search-component-disabled')
@@ -247,11 +217,11 @@ export const BusinessBasicInformation = (props) => {
   // it too from the desktop cut and under it before.
   const cover = showHeaderBanner && (!!business?.header || isSkeleton)
   const desktop = windowSize.width >= DESKTOP_MIN_WIDTH
-  const closedCard = variant && <StoreClosedCard business={business} loading={loading} onSchedule={setIsPreOrder && (() => setIsPreOrder(true))} />
+  const closedCard = variant && !brandMenu && <StoreClosedCard business={business} loading={loading} onSchedule={setIsPreOrder && (() => setIsPreOrder(true))} />
   const designHeader = variant && (
-    <StoreHeader ref={blockRef} data-doc-section='business-menu-header' data-doc-variant={variant}>
+    <StoreHeader data-doc-section='business-menu-header' data-doc-variant={variant}>
       {(variant === 'menu' || variant === 'cover') && cover && (
-        <StoreCover $variant={variant} $image={business?.header} $closed={!loading && !business?.open} />
+        <StoreCover $variant={variant} $image={business?.header} $closed={!brandMenu && !loading && !business?.open} />
       )}
       {(variant === 'menu' || variant === 'cover') && (
         <BusinessInfoComponent {...businessInfoComponentProps} variant={variant} closedCard={closedCard} />
@@ -262,7 +232,7 @@ export const BusinessBasicInformation = (props) => {
             <StoreCover $variant='showcase' $image={business?.header}>
               <BusinessInfoComponent {...businessInfoComponentProps} variant='showcase' onCover closedCard={desktop ? closedCard : null} />
             </StoreCover>
-            {!desktop && <ClosedBelow>{closedCard}</ClosedBelow>}
+            {!desktop && closedCard && <ClosedBelow>{closedCard}</ClosedBelow>}
           </>
           )
         : <BusinessInfoComponent {...businessInfoComponentProps} variant='showcase' closedCard={closedCard} />)}
@@ -272,9 +242,9 @@ export const BusinessBasicInformation = (props) => {
   return (
     <>
       {designHeader}
-      {!variant && <BusinessInfoWrapper ref={blockRef} data-doc-section='business-menu-header'>
+      {!variant && <BusinessInfoWrapper data-doc-section='business-menu-header'>
         {showHeaderBanner && (
-          <BusinessContainer bgimage={business?.header} isSkeleton={isSkeleton} id='container' isClosed={!business?.open}>
+          <BusinessContainer bgimage={business?.header} isSkeleton={isSkeleton} id='container' isClosed={!brandMenu && !business?.open}>
             {(isInfoShrunken) && (
               <BusinessInfoComponent {...businessInfoComponentProps} />
             )}
@@ -298,7 +268,7 @@ export const BusinessBasicInformation = (props) => {
           <BusinessInfoComponent {...businessInfoComponentProps} />
         )}
       </BusinessInfoWrapper>}
-      {openBusinessInformation && (
+      {!brandMenu && openBusinessInformation && (
         <DialogOverlay
           legacyMaxWidth
           width='70%'
@@ -313,7 +283,7 @@ export const BusinessBasicInformation = (props) => {
           />
         </DialogOverlay>
       )}
-      {isBusinessReviews && (
+      {!brandMenu && isBusinessReviews && (
         <DialogOverlay
           size='sm'
           open={isBusinessReviews}

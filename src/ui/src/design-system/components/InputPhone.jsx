@@ -17,6 +17,10 @@ const Glyph = createIcon({ globe: Globe })
 // The library's default flag set (the same URL it uses itself), as an image: decoration, the select says the country
 const FLAG_URL = 'https://purecatamphetamine.github.io/country-flag-icons/3x2/{XX}.svg'
 
+// The select is the country control's touch area: on touch it is 44 px tall around the painted box (centered, invisible),
+// so a theme that paints the field lower (38 or 40) keeps the floor without painting the box taller than the number
+const TOUCH_SELECT = /* touch-target */ 'ui:max-mobile:min-h-[44px] ui:pointer-coarse:min-h-[44px]'
+
 // The country control: a box of `components.input` beside the number (its hover, focus border and disabled look),
 // as tall as the number is painted: the number's own touch box (44px on a phone) is taller when the theme paints it lower
 const COUNTRY = 'ui:relative ui:flex ui:h-(--ui-input-height) ui:shrink-0 ui:items-center ui:px-lg'
@@ -39,7 +43,7 @@ const CountrySelect = ({ value, options, onChange, disabled, readOnly, iconCompo
         value={value || 'ZZ'}
         disabled={off}
         onChange={(event) => onChange(event.target.value === 'ZZ' ? undefined : event.target.value)}
-        className='ui:absolute ui:inset-none ui:z-1 ui:size-full ui:cursor-pointer ui:opacity-0 ui:data-disabled:cursor-not-allowed'
+        className={cn('ui:absolute ui:inset-x-none ui:top-1/2 ui:-translate-y-1/2 ui:z-1 ui:w-full ui:h-full ui:cursor-pointer ui:opacity-0 ui:data-disabled:cursor-not-allowed', TOUCH_SELECT)}
       >
         {options.map(({ value: code, label, divider }) => (
           <option key={divider ? '|' : code || 'ZZ'} value={divider ? '|' : code || 'ZZ'} disabled={divider}>{label}</option>

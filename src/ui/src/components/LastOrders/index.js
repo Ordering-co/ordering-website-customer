@@ -18,6 +18,7 @@ import { OrderList as OrderListController } from '~components/components/OrderLi
 
 import { generalUtilities } from '~ui/utils'
 import { businessLogoPlaceholder } from '~/utils/themeTokens'
+import { entityLogoOr } from '~/utils/siteBranding'
 import { themeVisible } from '~/utils/themeVisibility'
 
 export const LastOrdersUI = (props) => {
@@ -27,6 +28,7 @@ export const LastOrdersUI = (props) => {
 
   const [, t] = useLanguage()
   const theme = useTheme()
+  const logoOf = (order) => entityLogoOr(theme, order.business, businessLogoPlaceholder(theme))
   const [events] = useEvent()
   const [{ optimizeImage, parseDate, parsePrice }] = useUtils()
   const { getOrderStatus, getOrderType } = generalUtilities()
@@ -61,10 +63,10 @@ export const LastOrdersUI = (props) => {
                 onClick={() => handleClickOrder(order.uuid)}
               >
                 <span className='order-container'>
-                  {show.logo && (order.business?.logo || businessLogoPlaceholder(theme)) && (
+                  {show.logo && logoOf(order).src && (
                     <span className='order-header-left'>
                       <WrapperImage hideContent>
-                        <Image bgimage={optimizeImage(order.business?.logo || businessLogoPlaceholder(theme), 'h_50,c_limit')} />
+                        <Image plate={logoOf(order).plate} bgimage={optimizeImage(logoOf(order).src, 'h_50,c_limit')} />
                       </WrapperImage>
                     </span>
                   )}

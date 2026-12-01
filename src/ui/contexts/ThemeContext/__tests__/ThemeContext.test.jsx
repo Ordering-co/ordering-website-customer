@@ -162,7 +162,7 @@ describe('ThemeProvider: the global rules and the design system\'s pieces', () =
       }
     }
     const animated = css(themeWithValues((values) => { values.tokens.motion_style.enabled = true; values.components.modal.base.animated = true }))
-    expect(animated).toMatch(/\.popup-component::before\{[^}]*z-index:-1;[^}]*background-color:rgba\(0,0,0,0\.4\);/)
+    expect(animated).toMatch(/\.popup-component::before\{[^}]*z-index:-1;[^}]*background-color:rgba\(0,0,0,0\.54\);/)
     expect(animated).toMatch(/prefers-reduced-motion:no-preference\)\{[^{]*\.popup-component::before\{animation:theme-fade-in200ms/)
     // no color of its own and no animation on the .popup-component (it would multiply the box's fade)
     expect(animated).toMatch(/\.popup-component\{[^}]*display:flex/)

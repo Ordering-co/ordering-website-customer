@@ -18,12 +18,9 @@ vi.mock('~ui/utils', () => ({
 vi.mock('../OrdersSection', () => ({
   OrdersSection: () => <div data-testid='orders-section' />
 }))
-vi.mock('~ui/src/components/SearchBar', () => ({
-  SearchBar: ({ placeholder, onSearch, handleCustomEnter }) => (
-    <div>
-      <input data-testid='search' placeholder={placeholder} onChange={(e) => onSearch?.(e.target.value)} />
-      <button type='button' data-testid='search-enter' onClick={() => handleCustomEnter?.()}>enter</button>
-    </div>
+vi.mock('~ui/src/components/SearchScreen', () => ({
+  SearchField: ({ placeholder, onSearch }) => (
+    <input data-testid='search' placeholder={placeholder} onChange={(e) => onSearch?.(e.target.value)} />
   )
 }))
 vi.mock('~ui/src/components/BusinessTypes', () => ({
@@ -45,6 +42,14 @@ vi.mock('~ui/src/components/BusinessController', () => ({
           {business?.name}
         </button>
         )
+  )
+}))
+// The card of the grid design (the call center's grid keeps the BusinessController above)
+vi.mock('../GridLayout/StoreCard', () => ({
+  StoreCard: ({ business, onSchedule, nameAs }) => (
+    <button type='button' data-testid='business-card' data-name-as={nameAs} onClick={() => onSchedule?.(business)}>
+      {business?.name}
+    </button>
   )
 }))
 vi.mock('~ui/src/components/BusinessesMap', () => ({
@@ -146,7 +151,7 @@ const changeCityFilter = vi.hoisted(() => vi.fn())
 const listingFixture = vi.hoisted(() => ({
   current: {
     businessesList: { loading: false, error: null, businesses: [{ id: 1, name: 'Demo Cafe', open: true, slug: 'demo', featured: false }], fetched: true },
-    paginationProps: { currentPage: 1, totalPages: 2, pageSize: 25 },
+    paginationProps: { currentPage: 1, totalPages: 2, pageSize: 25, totalItems: 40 },
     searchValue: '',
     getBusinesses: vi.fn(),
     handleChangeSearch: vi.fn(),
@@ -178,14 +183,18 @@ vi.mock('~components/contexts/OrderContext', () => ({
 
 // A complete theme with the listing's sections (`[key, visible]`, in that
 // order)
+// These tests are about the grid (the cards): the schema's default is the list, so the theme says it
 const listingTheme = (sections, mutate = (values) => values) => themeWithValues((values) => {
+  values.components.business_listing_page.base.layout = 'grid'
   if (sections) values.pages.business_listing = { footer: null, sections: sections.map(([key, visible]) => ({ key, visible })) }
   return mutate(values)
 })
 const DEFAULT_ORDER = ['order_context', 'order_progress', 'custom_order_banner', 'categories', 'search', 'filters', 'promo_banners', 'highest_rated', 'featured', 'all_businesses']
 const withAll = (overrides = {}) => DEFAULT_ORDER.map((key) => [key, overrides[key] ?? true])
 
-const renderListing = (theme) => renderWithProviders(<OriginalBusinessesListing onRedirectPage={vi.fn()} />, { theme })
+const renderListing = (theme, props = {}) => renderWithProviders(<OriginalBusinessesListing onRedirectPage={vi.fn()} {...props} />, { theme })
+// The featured carousel is drawn only by the call center: the designs of the customer's page list the featured stores
+const CALL_CENTER = { isCustomerMode: true }
 // the test ids in the order of the page
 const order = (container, ids) => Array.from(container.querySelectorAll(ids.map((id) => `[data-testid="${id}"]`).join(',')))
   .map((el) => el.getAttribute('data-testid'))
@@ -211,8 +220,14 @@ describe('business listing sections (pages.business_listing)', () => {
       ['order_progress', true], ['highest_rated', true], ['custom_order_banner', true], ['search', true], ['filters', true], ['all_businesses', true]
     ]
     const view = renderListing(listingTheme(sections))
+    // (the customer's designs have the types as chips of their own: the page's section of types is not drawn)
     expect(order(view.container, ['featured', 'page-banner', 'business-types', 'order-progress', 'highest-rated', 'custom-order', 'business-card']))
-      .toEqual(['featured', 'page-banner', 'business-types', 'order-progress', 'highest-rated', 'custom-order', 'business-card'])
+      .toEqual(['page-banner', 'order-progress', 'highest-rated', 'custom-order', 'business-card'])
+    // the call center keeps the featured carousel where the theme puts it
+    view.unmount()
+    const center = renderListing(listingTheme(sections), CALL_CENTER)
+    expect(order(center.container, ['featured', 'page-banner', 'business-types', 'highest-rated', 'business-card']))
+      .toEqual(['featured', 'page-banner', 'business-types', 'highest-rated', 'business-card'])
   })
 
   it('complete theme: each main section can be hidden; the others stay', () => {
@@ -222,34 +237,35 @@ describe('business listing sections (pages.business_listing)', () => {
     expect(view.queryByTestId('business-types')).toBeNull()
     expect(view.queryByTestId('page-banner')).toBeNull()
     expect(view.getByTestId('highest-rated')).toBeInTheDocument()
-    expect(view.getByTestId('featured')).toBeInTheDocument()
+    // the featured stores are in the list: no carousel of them on the customer's page
+    expect(view.queryByTestId('featured')).toBeNull()
     // all businesses cannot be hidden
     expect(view.getByTestId('business-card')).toBeInTheDocument()
   })
 
   it('complete theme: featured and highest rated are independent sections', () => {
-    const noHighest = renderListing(listingTheme(withAll({ highest_rated: false })))
+    const noHighest = renderListing(listingTheme(withAll({ highest_rated: false })), CALL_CENTER)
     expect(noHighest.queryByTestId('highest-rated')).toBeNull()
     expect(noHighest.getByTestId('featured')).toBeInTheDocument()
     noHighest.unmount()
-    const noFeatured = renderListing(listingTheme(withAll({ featured: false })))
+    const noFeatured = renderListing(listingTheme(withAll({ featured: false })), CALL_CENTER)
     expect(noFeatured.getByTestId('highest-rated')).toBeInTheDocument()
     expect(noFeatured.queryByTestId('featured')).toBeNull()
   })
 
   it('complete theme: one h1, the first carousel painted with businesses, else All Businesses', () => {
-    const v = renderListing(listingTheme(withAll()))
+    const v = renderListing(listingTheme(withAll()), CALL_CENTER)
     expect(v.getByTestId('highest-rated')).toHaveAttribute('data-level', 'h1')
     expect(v.getByTestId('featured')).toHaveAttribute('data-level', 'h2')
     expect(allBusinessesTitle(v).tagName).toBe('H2')
     v.unmount()
     const featuredFirst = withAll()
     featuredFirst.splice(featuredFirst.findIndex(([key]) => key === 'highest_rated'), 2, ['featured', true], ['highest_rated', true])
-    const f = renderListing(listingTheme(featuredFirst))
+    const f = renderListing(listingTheme(featuredFirst), CALL_CENTER)
     expect(f.getByTestId('featured')).toHaveAttribute('data-level', 'h1')
     expect(f.getByTestId('highest-rated')).toHaveAttribute('data-level', 'h2')
     f.unmount()
-    const none = renderListing(listingTheme(withAll({ highest_rated: false, featured: false })))
+    const none = renderListing(listingTheme(withAll({ highest_rated: false, featured: false })), CALL_CENTER)
     expect(allBusinessesTitle(none).tagName).toBe('H1')
     expect(none.container.querySelectorAll('h1')).toHaveLength(1)
   })
@@ -283,16 +299,44 @@ describe('business listing sections (pages.business_listing)', () => {
     expect(view.getAllByTestId('search')).toHaveLength(1)
   })
 
-  it('complete theme, narrow: search and filters each in their own place', () => {
+  it('complete theme, narrow: the search, and the page\'s filters as the last chips of the design\'s own row (the page draws no row of them)', () => {
     windowWidth.current = 800
     const sections = withAll()
     const keys = sections.map(([key]) => key)
     const reordered = [...sections]
     reordered.splice(keys.indexOf('search'), 2, ['filters', true], ['search', true])
     const view = renderListing(listingTheme(reordered))
-    const row = chips()
-    expect(within(row).queryByTestId('search')).toBeNull()
-    expect(row.compareDocumentPosition(view.getByTestId('search')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(chips()).toBeNull()
+    const row = view.getByRole('group', { name: 'Filters' })
+    expect(within(row).getByRole('button', { name: 'Price' })).toBeInTheDocument()
+    // after the shortcuts, so the row of chips is one
+    expect(within(row).getByRole('button', { name: 'Open now' }).compareDocumentPosition(within(row).getByRole('button', { name: 'Price' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(view.getAllByTestId('search')).toHaveLength(1)
+  })
+
+  it('complete theme, narrow, filters in a sheet: the Filters button is beside the search, with no row of its own', () => {
+    windowWidth.current = 800
+    const view = renderListing(listingTheme(withAll(), (values) => {
+      values.components.business_listing_page.base.filters = 'sheet'
+      return values
+    }))
+    expect(chips()).toBeNull()
+    const searchRow = view.getByTestId('search').closest('[data-doc-control="business-list-search"]')
+    expect(within(searchRow).getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+    // the design's chips are its own: no Price chip (it is in the sheet)
+    expect(view.queryByRole('button', { name: 'Price' })).toBeNull()
+  })
+
+  it('complete theme, wide: the page keeps its row (the filters beside the search) and the design adds no chips of them', () => {
+    const view = renderListing(listingTheme(withAll()))
+    expect(within(chips()).getByText('Price')).toBeInTheDocument()
+    expect(view.getAllByRole('button', { name: 'Price' })).toHaveLength(1)
+  })
+
+  it('complete theme, narrow: a theme that hides the filters has no Price chip in the design either', () => {
+    windowWidth.current = 800
+    const view = renderListing(listingTheme(withAll({ filters: false })))
+    expect(view.queryByRole('button', { name: 'Price' })).toBeNull()
   })
 
   it('complete theme: All Businesses is a section header of the theme (section_header)', () => {
@@ -302,7 +346,7 @@ describe('business listing sections (pages.business_listing)', () => {
       // as the page's h1: the page variant's own space under it
       values.components.section_header.variants.page.margin_bottom = 14
       return values
-    }))
+    }), CALL_CENTER)
     const title = allBusinessesTitle(view)
     expect(title).toHaveStyle({ color: '#123456', fontSize: '33px', lineHeight: '1.24', marginBottom: '14px' })
   })
@@ -317,7 +361,7 @@ describe('business listing sections (pages.business_listing)', () => {
 
   it('complete theme: the sections one rhythm apart (space.xl gap), whatever their order; no block adds its own space over or under it', () => {
     const theme = listingTheme(withAll())
-    const view = renderListing(theme)
+    const view = renderListing(theme, CALL_CENTER)
     const page = view.container.querySelector('[data-doc-section="businesses-list"]')
     const css = cssFor(page).replace(/\s+/g, '')
     expect(css).toContain(`gap:${theme.values.tokens.space.xl}px`)
@@ -350,7 +394,7 @@ describe('the city choice (visibility business_listing.cities)', () => {
     [1300, 800].forEach((width) => {
       windowWidth.current = width
       window.innerWidth = width
-      const view = renderListing(themeWithValues())
+      const view = renderListing(listingTheme(null))
       expect(view.queryByText('Select a city')).toBeNull()
       view.unmount()
     })

@@ -5,8 +5,10 @@ import { expect, test } from '../lib/fixtures.js'
 // "Go to all categories" button. Both must go to the section and leave the whole menu in place.
 const STORE = '/store/synthetic-market?lat=30.2672&lng=-97.7431&order_type=2'
 // The fixture's menu is two short sections, a page that cannot scroll the second one under the bar: four sections of
-// six products each, so every category but the first starts out of view and the page can bring it under the bar.
+// twelve products each, so every category but the first starts out of view and the page can bring it under the bar.
 const withLongMenu = (fixture) => {
+  // the Categories menu (the ☰ popover) is the legacy store layout's, which only the kiosk keeps (storePageVariant is null)
+  fixture.runtimeConfig.use_kiosk = true
   const route = fixture.routes.find(({ method, pattern }) => method === 'GET' && pattern.includes('/business/synthetic-market'))
   const product = (id, category) => ({ id, slug: `synthetic-item-${id}`, name: `Synthetic Item ${id}`, description: 'Synthetic fixture item.', price: 5, category_id: category, category: { id: category }, extras: [], inventoried: false, quantity: 100, featured: false, rank: 1, enabled: true })
   route.response.result.categories = ['Bowls', 'Soups', 'Salads', 'Drinks'].map((name, i) => ({
@@ -16,7 +18,7 @@ const withLongMenu = (fixture) => {
     description: `Synthetic ${name}`,
     rank: i + 1,
     subcategories: [],
-    products: Array.from({ length: 6 }, (_, n) => product(9000 + i * 10 + n, 8311 + i * 10))
+    products: Array.from({ length: 12 }, (_, n) => product(9000 + i * 100 + n, 8311 + i * 10))
   }))
 }
 const sections = (page) => page.locator("[id^='category']:not([id^='category-'])")

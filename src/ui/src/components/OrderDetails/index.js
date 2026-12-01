@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import Skeleton from 'react-loading-skeleton'
-import 'react-loading-skeleton/dist/skeleton.css'
 import { useTheme } from 'styled-components'
 import { OrderStudentInfo } from '../OrderStudentInfo'
 import {
@@ -13,11 +11,8 @@ import {
   OrderDriver,
   WrapperDriver,
   OrderProducts,
-  SkeletonBlockWrapp,
-  SkeletonBlock,
   WrapperLeftContainer,
   WrapperRightContainer,
-  SkeletonWrapper,
   ReviewWrapper,
   TitleContainer,
   OrderPreferences,
@@ -48,6 +43,7 @@ import { OrderEta } from './OrderEta'
 import { DeliveryPin } from './DeliveryPin'
 import { OrderTrackingLayout } from './layouts/Tracking'
 import { OrderBillSection } from './OrderBillSection'
+import { OrderInviteBanner } from './OrderInviteBanner'
 import { OrderRewardsBanner } from './OrderRewardsBanner'
 import { ActionsSection } from './ActionsSection'
 import { OrderPreferencesSection } from './OrderPreferencesSections'
@@ -60,6 +56,7 @@ import { Icon } from '~ui/src/design-system/components/Icon'
 /* import { ReviewOrderSimple as ReviewOrder } from '../ReviewOrderSimple' */
 
 import { getGoogleMapImage, generalUtilities } from '~ui/utils'
+import { labelFromApi } from '~ui/utils/labelFromApi'
 import { Button } from '~ui/src/design-system/components/Button'
 import { Avatar } from '~ui/src/design-system/components/Avatar'
 import { Rating } from '~ui/src/design-system/components/Rating'
@@ -78,8 +75,10 @@ import { StaticMap } from '~ui/src/components/StaticMap'
 import { useGoogleMapsFailed } from '~ui/hooks/useGoogleMapsFailed'
 import { themeColor } from '~/utils/themeColors'
 import { businessLogoPlaceholder, themeSpace, themeTextStyle, themeValue } from '~/utils/themeTokens'
+import { entityLogoOr } from '~/utils/siteBranding'
 import { orderMapMarker, staticMarkerStyle } from '~/utils/mapMarkers'
 import { mapboxStaticUrl } from '~/utils/mapboxStaticMap'
+import { useDocumentAppearance } from '~ui/hooks/useDocumentAppearance'
 import { applyOrderMapStyles, orderStaticMapStyle } from '~/utils/mapStyle'
 import { ORDER_DETAILS } from '~/utils/orderTheme'
 import { slotButtonOptions } from '~/utils/themeGroups'
@@ -87,7 +86,18 @@ import { usePageSections } from '~ui/hooks/usePageSections'
 import { FallbackImage } from '~ui/src/styles/FallbackImage'
 import { themeHidden, themeVisible } from '~/utils/themeVisibility'
 import { isInsideOverlay } from '~/utils/overlay'
-import { AccountInviteOnEnter } from '~ui/src/components/AccountInvite'
+import { AccountInvite } from '~ui/src/components/AccountInvite'
+import { orderDetailsTemplate, ORDER_TEMPLATE_CLASSIC, ORDER_TEMPLATE_LIVE } from './orderDetailsTemplate'
+import { orderCustomerInfo, orderPayment } from './customerInfo'
+import { buildOrderView } from './orderView'
+import { useNow } from './useNow'
+import { OrderAccountInvite } from './OrderAccountInvite'
+import { OrderCustomerCard, customerHasContent, orderForText } from './OrderCustomerCard'
+import { EstimateText, StepSegments } from './designParts'
+import { OrderReceiptDesign } from './OrderReceiptDesign'
+import { OrderLiveDesign } from './OrderLiveDesign'
+import { OrderDetailsSkeleton } from './OrderDetailsSkeleton'
+import { NextBox } from './designStyles'
 
 // The parts of an active order's summary that are sections of
 // pages.order_details, in today's order
@@ -113,6 +123,7 @@ const OrderDetailsUI = (props) => {
   const [, t] = useLanguage()
   const [{ configs }] = useConfig()
   const theme = useTheme()
+  const appearance = useDocumentAppearance()
   // pages.order_details: the sections of the three layouts of the order
   const { sections, isVisible } = usePageSections('order_details')
   const [events] = useEvent()
@@ -135,12 +146,13 @@ const OrderDetailsUI = (props) => {
   const [isService, setIsService] = useState(false)
   const [isOrderHistory, setIsOrderHistory] = useState(false)
   const [confirm, setConfirm] = useState({ open: false, content: null, handleOnAccept: null })
+  // The invitation to create an account is a card in the page; its button opens the invitation, which sits
+  // outside the order's blocks (the account made in it changes the session and the order loads again)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteCreated, setInviteCreated] = useState(false)
+  const now = useNow()
 
   const { order, loading, businessData, error } = props.order
-  // The invitation to create an account (a guest's) waits for the order, and stays once it is there: the
-  // account made in it changes the session and the order loads again, which must not take it away.
-  const inviteReady = useRef(false)
-  if (order?.id && !error) inviteReady.current = true
   const acceptedStatus = [1, 2, 5, 6, 10, 11, 12, 15]
   const completedStatus = [1, 2, 5, 6, 10, 11, 12, 15, 16, 17]
   // a finished order that was rejected or canceled (its status badge and
@@ -170,6 +182,8 @@ const OrderDetailsUI = (props) => {
   const hideDeliveryProgress = themeHidden(theme, 'confirmation.order.progress')
   const hideOrderEta = themeHidden(theme, 'confirmation.order.eta')
   const hideCustomerAddress = themeHidden(theme, 'confirmation.customer.address')
+  const hideCustomerEmail = themeHidden(theme, 'confirmation.customer.email')
+  const hideCustomerPhone = themeHidden(theme, 'confirmation.customer.phone')
   const hideDriverName = themeHidden(theme, 'confirmation.driver.name')
   const hideReviewOrderButton = themeHidden(theme, 'orders.review_order_button')
   // "Order again" (visibility.orders.reorder_button, as on the orders' cards)
@@ -198,7 +212,7 @@ const OrderDetailsUI = (props) => {
   // the static map marks the business with map.store (T8), in the
   // order_details map_style, requested at the size of its box (map_height)
   const mapHeight = themeValue(theme, ORDER_DETAILS, 'base.map_height')
-  const mapConfigs = { zoom: 15, height: mapHeight, marker: staticMarkerStyle(theme, orderMapMarker(theme, 'store', order?.business?.logo)), style: orderStaticMapStyle(theme) }
+  const mapConfigs = { zoom: 15, height: mapHeight, marker: staticMarkerStyle(theme, orderMapMarker(theme, 'store', order?.business?.logo)), style: orderStaticMapStyle(theme, appearance) }
   // Mapbox static maps are the failover (StaticMap) when Google's fails:
   // 403 by referrer, quota, network. use_alternative_to_google_maps sends
   // it there first; the customer's pin (delivery only) is added only on
@@ -254,6 +268,12 @@ const OrderDetailsUI = (props) => {
       }
     }
   }, [])
+
+  // (stable: the page renders again every half minute for the estimate, and the map must not restyle its markers)
+  const handleDriverMarkerReady = useCallback((markers) => {
+    driverMarkersRef.current = markers
+    applyOrderMapStyles(theme, markers, appearance)
+  }, [theme, appearance])
 
   useDriverLocationInterpolation(
     isTracking ? driverLocation : null,
@@ -409,7 +429,7 @@ const OrderDetailsUI = (props) => {
     : effectiveDriverLocation
   // the live map's Mapbox failover: the driver centered, the store and
   // customer added as extra markers (the same icons the live map uses)
-  const liveMapConfigs = { zoom: 15, height: mapHeight, marker: staticMarkerStyle(theme, orderMapMarker(theme, 'driver')), style: orderStaticMapStyle(theme) }
+  const liveMapConfigs = { zoom: 15, height: mapHeight, marker: staticMarkerStyle(theme, orderMapMarker(theme, 'driver')), style: orderStaticMapStyle(theme, appearance) }
   const liveMapExtraMarkers = [
     { location: order?.business?.location, style: staticMarkerStyle(theme, orderMapMarker(theme, 'store', order?.business?.logo)) },
     ...(order?.customer?.location ? [{ location: order.customer.location, style: staticMarkerStyle(theme, orderMapMarker(theme, 'customer')) }] : [])
@@ -417,6 +437,55 @@ const OrderDetailsUI = (props) => {
   const liveMapSources = [
     mapboxStaticUrl(getGoogleMapImage(liveMapLocation, '', liveMapConfigs), mapboxToken, { extraMarkers: liveMapExtraMarkers })
   ]
+
+  // The order's map: the driver's live map (Google) when it has a driver on the way, else a still one of the
+  // store (and the customer's pin) with its failover chain. `frame` wraps what is drawn (the classic cards'
+  // own container; the designs bring their own).
+  const renderOrderMap = (frame) => useLiveMap
+    ? (googleMapsAvailable
+        ? frame(
+          <Map style={{ width: '100%' }}>
+            <GoogleMapsMap
+              location={liveMapLocation}
+              locations={parsedLocations}
+              mapControls={googleMapsControls}
+              apiKey={googleMapsApiKey}
+              manualZoom
+              animateDriver
+              onDriverMarkerReady={handleDriverMarkerReady}
+            />
+          </Map>
+        )
+        // Google unavailable (no key, use_alternative_to_google_maps, or useGoogleMapsFailed): the driver's
+        // live position stays Google-only, so this falls back to a still Mapbox shot instead of leaving the
+        // block empty
+        : (
+          <StaticMap
+            sources={liveMapSources}
+            id='google-maps-image'
+            alt={t('LOCATION_MAP', 'Location map')}
+            width='100%'
+            height='100%'
+            loading='lazy'
+            wrap={(img) => frame(<MapWrapper><Map style={{ width: '100%' }}>{img}</Map></MapWrapper>)}
+          />
+          ))
+    : (
+      <StaticMap
+        sources={staticMapSources}
+        id='google-maps-image'
+        alt={t('LOCATION_MAP', 'Location map')}
+        width='100%'
+        height='100%'
+        loading='lazy'
+        wrap={(img) => frame(<MapWrapper><Map style={{ width: '100%' }}>{img}</Map></MapWrapper>)}
+      />
+      )
+  // Whether there is a map to draw at all (a key, a failover, a driver's position): the designs that lean on it
+  // say the same without one
+  const hasOrderMap = useLiveMap
+    ? (googleMapsAvailable || liveMapSources.some(Boolean))
+    : staticMapSources.some(Boolean)
 
   useEffect(() => {
     if (driverLocation) {
@@ -490,6 +559,90 @@ const OrderDetailsUI = (props) => {
     ? t('RESERVATION', 'Reservation')
     : (currentOrderStatus?.value || t('YOUR_ORDER_IS_IN_PROGRESS', 'Your order is in progress'))
 
+  // The order page's design (components.order_details.base.template). The three designs say the same: where the
+  // order is in four steps, when, what comes next and who it is for. A reservation, a gift card or a custom
+  // order has no such steps and keeps the classic cards as they were.
+  const template = orderDetailsTemplate(theme)
+  const hasDesigns = !!order?.id && !isGiftCardOrder && !isCustomOrder && !isReservation
+  const refined = hasDesigns && template === ORDER_TEMPLATE_CLASSIC
+  const receiptDesign = hasDesigns && template !== ORDER_TEMPLATE_CLASSIC && template !== ORDER_TEMPLATE_LIVE
+  const liveDesign = hasDesigns && template === ORDER_TEMPLATE_LIVE
+  const newDesign = receiptDesign || liveDesign
+  const orderLabel = order?.id ? ((changeIdToExternalId && order?.external_id) || `#${order?.id}`) : ''
+  const customerInfo = order?.id
+    ? orderCustomerInfo(order, { hideEmail: hideCustomerEmail, hidePhone: hideCustomerPhone, hideAddress: hideCustomerAddress })
+    : null
+  // the address section hides where it goes (or where it is picked up) with it
+  const shownInfo = customerInfo && (isVisible('address') ? customerInfo : { ...customerInfo, address: '', addressNotes: '', pickupPoint: '' })
+  const payment = orderPayment(order)
+  const view = hasDesigns
+    ? buildOrderView({ order, info: shownInfo, statusText: currentOrderStatus?.value, t, now, configs, timeFormat })
+    : null
+  const orderTypeText = orderTypes?.find(type => order?.delivery_type === type?.value)?.text
+  // a service at home says so where an order says the time it is estimated for
+  const estimateLabel = isService ? t('SERVICE_AT_HOME', 'Service at home') : view?.estimateLabel
+  const inviteNode = (
+    <OrderAccountInvite created={inviteCreated} onCreated={() => setInviteCreated(true)} onOpen={() => setInviteOpen(true)} />
+  )
+  const reviewFinished = !!view && (view.done || !!view.terminal)
+  const finishProps = {
+    showReview: !!view?.done && !isGiftCardOrder && showReviewActions,
+    showReorder: reviewFinished && showReorderButton,
+    reorderLoading: reorderState?.loading,
+    onReview: handleOpenReview,
+    onReorder: () => handleClickReorder(order),
+    ratingSize
+  }
+
+  const designProps = newDesign && {
+    theme,
+    order,
+    view,
+    info: shownInfo,
+    payment,
+    orderLabel,
+    orderTypeText,
+    estimateLabel,
+    notices: {
+      cloned: !!order?.cloned_order_id,
+      // the driver is on another order first (under the progress, as in the classic cards)
+      attending: parseInt(order?.status) === 23 && !isDriverOnWayToCustomer && !hideDeliveryProgress,
+      catering: cateringTypes.includes(order?.delivery_type),
+      createdAt: cateringTypes.includes(order?.delivery_type) && !hideDeliveryDate ? parseDate(order?.created_at) : ''
+    },
+    totalText: hideOrderPrices ? '' : parsePrice(order?.summary?.total ?? order?.total ?? 0),
+    displayDriver,
+    driverAvatarSize,
+    isExternalDriver,
+    actionsSectionProps,
+    show: {
+      driver: isVisible('driver'),
+      driverName: !hideDriverName,
+      driverPhoto: !hideDriverPhoto,
+      driverPhone: !hideDriverPhone,
+      driverPlate: themeVisible(theme, 'confirmation.driver.plate'),
+      help: showHelp,
+      directions: showDirections && !hideOrderActions,
+      businessPhone: showBusinessPhone,
+      businessMessages: showBusinessMessages,
+      hideEta: hideOrderEta,
+      hideProgress: hideDeliveryProgress,
+      hideDeliveryType,
+      hideDate: hideDeliveryDate
+    },
+    mapNode: isVisible('map') && hasOrderMap ? renderOrderMap((node) => node) : null,
+    pinNode: <DeliveryPin order={order} />,
+    productsNode: <CompletedProductsList>{sortedProductList}</CompletedProductsList>,
+    billNode: !hideOrderPrices && (
+      <OrderBillSection order={order} setOpenTaxModal={setOpenTaxModal} isGiftCardOrder={isGiftCardOrder} orderCompleted />
+    ),
+    rewardsNode: isVisible('rewards') ? <OrderRewardsBanner order={order} loyaltyPlansState={loyaltyPlansState} /> : null,
+    inviteNode,
+    finish: finishProps,
+    onHelp: () => handleGoToPage({ page: 'help' }),
+    onDirections: () => window.open(`http://maps.google.com/?q=${order?.business?.address}`)
+  }
+
   // The parts of the active order's summary that are sections of
   // pages.order_details shared with a finished order (driver, products, bill,
   // address, rewards): the same keys hide them here, in the theme's order of
@@ -514,6 +667,7 @@ const OrderDetailsUI = (props) => {
               actionType='driver'
               showPhone={!hideDriverPhone}
               showMessages={!isExternalDriver}
+              labeled={refined}
             />
           </WrapperDriver>
         </OrderDriver>
@@ -531,7 +685,13 @@ const OrderDetailsUI = (props) => {
         isHideTotal
       />
     ),
-    address: () => (order?.customer || order?.business) && (showOrderTypeAddress || showPickupAddress) && (
+    address: () => refined
+      ? (customerHasContent(shownInfo, payment, false) && (
+        <OrderPreferences>
+          <OrderCustomerCard info={shownInfo} payment={payment} mode={view.mode} showName={false} />
+        </OrderPreferences>
+        ))
+      : (order?.customer || order?.business) && (showOrderTypeAddress || showPickupAddress) && (
       <OrderPreferences>
         {showPickupAddress && (
           <div className='order-type-address' style={{ marginBottom: themeSpace(theme, 'lg') }}>
@@ -555,7 +715,7 @@ const OrderDetailsUI = (props) => {
           </div>
         )}
       </OrderPreferences>
-    ),
+        ),
     rewards: () => <OrderRewardsBanner order={order} loyaltyPlansState={loyaltyPlansState} />
   }
   // the driver stays on top of an active order (it can be hidden, not moved);
@@ -572,21 +732,28 @@ const OrderDetailsUI = (props) => {
     status: () => (
       <OrderInfo>
         <div className='order-progress'>
-          <span>{currentOrderStatusText}</span>
+          <span>{refined ? view.title : currentOrderStatusText}</span>
           {showHelp && (
             /* help is an icon button of the theme (confirmation.order.help
-               hides it) */
+               hides it); the refined cards give it its name */
             <Button
               type='button'
-              {...slotButtonOptions(theme, ORDER_DETAILS, 'help', { shape: 'icon', color: 'neutral', appearance: 'outline', size: 'md' })}
-              aria-label={t('HELP', 'Help')}
+              {...slotButtonOptions(theme, ORDER_DETAILS, 'help', refined ? { color: 'neutral', appearance: 'outline', size: 'md', layout: 'multiline' } : { shape: 'icon', color: 'neutral', appearance: 'outline', size: 'md' })}
+              {...(refined ? {} : { 'aria-label': t('HELP', 'Help') })}
               onClick={() => handleGoToPage({ page: 'help' })}
             >
               <Icon name='lifeBuoy' aria-hidden='true' />
+              {refined && t('HELP', 'Help')}
             </Button>
           )}
         </div>
-        {!hideDeliveryDate && (
+        {refined && (
+          <>
+            {view.subtitle && <p className='order-sub'>{view.subtitle}</p>}
+            {shownInfo.name && <p className='order-sub'><strong>{orderForText(t, shownInfo.name)}</strong></p>}
+          </>
+        )}
+        {!refined && !hideDeliveryDate && (
           <>
             {cateringTypes.includes(order?.delivery_type) && (
               <p className='date'>
@@ -609,13 +776,18 @@ const OrderDetailsUI = (props) => {
         {!hideDeliveryProgress && !isGiftCardOrder && (
           <>
             {/* components.progress. Only open orders draw it (completed,
-                rejected and canceled ones show the summary instead) */}
-            <StatusProgress
-              size={progressSize}
-              value={currentOrderStatus?.percentage ?? 0}
-              state={currentOrderStatus?.percentage === 100 ? 'complete' : 'active'}
-              aria-label={currentOrderStatusText}
-            />
+                rejected and canceled ones show the summary instead). The
+                refined cards draw it as four named steps */}
+            {refined
+              ? <StepSegments view={view} />
+              : (
+                <StatusProgress
+                  size={progressSize}
+                  value={currentOrderStatus?.percentage ?? 0}
+                  state={currentOrderStatus?.percentage === 100 ? 'complete' : 'active'}
+                  aria-label={currentOrderStatusText}
+                />
+                )}
             {parseInt(order?.status) === 23 && !isDriverOnWayToCustomer && (
               <p style={themeTextStyle(theme, 'body', { color: themeColor(theme, 'text'), marginTop: themeSpace(theme, 'sm'), textAlign: 'center' })}>
                 {t('DRIVER_ATTENDING_ANOTHER_ORDER', 'Driver is attending another order')}
@@ -632,24 +804,37 @@ const OrderDetailsUI = (props) => {
                 </div>
                 )
               )
-            : (
-              <>
-                {!hideOrderEta && (
-                  <div className='time-container'>
-                    <OrderEta order={order} outputFormat={timeFormat} />
-                  </div>
-                )}
-                <div className='delivery-container'>
-                  {!hideDeliveryType && (
-                    <p className='types'>
-                      {isService
-                        ? t('SERVICE_AT_HOME', 'Service at home')
-                        : `${t('ESTIMATE_ORDER_TYPE_TIME', 'Estimate :ordertype: Time').replace(':ordertype:', orderTypes?.find(type => order?.delivery_type === type?.value)?.text)}`}
-                    </p>
+            : refined
+              ? (
+                <>
+                  {!hideOrderEta && view.estimate && (
+                    <div className='time-container'>
+                      <EstimateText view={view} plain hideDate={hideDeliveryDate} />
+                    </div>
                   )}
-                </div>
-              </>
-              )}
+                  <div className='delivery-container'>
+                    {!hideDeliveryType && !hideOrderEta && view.estimate && <p className='types'>{estimateLabel}</p>}
+                  </div>
+                </>
+                )
+              : (
+                <>
+                  {!hideOrderEta && (
+                    <div className='time-container'>
+                      <OrderEta order={order} outputFormat={timeFormat} />
+                    </div>
+                  )}
+                  <div className='delivery-container'>
+                    {!hideDeliveryType && (
+                      <p className='types'>
+                        {isService
+                          ? t('SERVICE_AT_HOME', 'Service at home')
+                          : `${t('ESTIMATE_ORDER_TYPE_TIME', 'Estimate :ordertype: Time').replace(':ordertype:', orderTypes?.find(type => order?.delivery_type === type?.value)?.text)}`}
+                      </p>
+                    )}
+                  </div>
+                </>
+                )}
           {order?.reservation && order?.delivery_type === 9 && (
             <>
               <p className='date'>{t('RESERVATION_SCHEDULED_TO', 'Reservation scheduled to')}: {parseDate(order?.reservation?.reserve_date, { outputFormat: `YYYY-MM-DD ${timeFormat}` })}</p>
@@ -661,8 +846,12 @@ const OrderDetailsUI = (props) => {
             actionType='business'
             showPhone={showBusinessPhone}
             showMessages={showBusinessMessages}
+            labeled={refined}
           />
         </TitleContainer>
+        <OrderInviteBanner order={order} />
+        {/* `order-sub`: the header's paragraphs are one line of meta; this one is a sentence, said whole */}
+        {refined && view.next && <NextBox className='order-sub'>{view.next}</NextBox>}
         {!!order?.cloned_order_id && (
           <OrderClonnedMessage>
             <p>{t('ORDER_CLONNED_INFORMATION', 'Your order has been cloned due a missing item, no extra charges will be made, for more information, please contact the store')}</p>
@@ -672,66 +861,7 @@ const OrderDetailsUI = (props) => {
     ),
     map: () => (
       <WrapperLeftContainer>
-        {!showStarbucksHeader && isVisible('map') && (
-          useLiveMap
-            ? (googleMapsAvailable
-                ? (
-                <div className='map-container'>
-                  <Map style={{ width: '100%' }}>
-                    <GoogleMapsMap
-                      location={liveMapLocation}
-                      locations={parsedLocations}
-                      mapControls={googleMapsControls}
-                      apiKey={googleMapsApiKey}
-                      manualZoom
-                      animateDriver
-                      onDriverMarkerReady={(markers) => {
-                        driverMarkersRef.current = markers
-                        applyOrderMapStyles(theme, markers)
-                      }}
-                    />
-                  </Map>
-                </div>
-                  )
-              // Google unavailable (no key, use_alternative_to_google_maps,
-              // or useGoogleMapsFailed): the driver's live position stays
-              // Google-only, so this falls back to a still Mapbox shot
-              // instead of leaving the block empty
-                : (
-                <StaticMap
-                  sources={liveMapSources}
-                  id='google-maps-image'
-                  alt={t('LOCATION_MAP', 'Location map')}
-                  width='100%'
-                  height='100%'
-                  loading='lazy'
-                  wrap={(img) => (
-                    <div className='map-container'>
-                      <MapWrapper>
-                        <Map style={{ width: '100%' }}>{img}</Map>
-                      </MapWrapper>
-                    </div>
-                  )}
-                />
-                  ))
-            : (
-              <StaticMap
-                sources={staticMapSources}
-                id='google-maps-image'
-                alt={t('LOCATION_MAP', 'Location map')}
-                width='100%'
-                height='100%'
-                loading='lazy'
-                wrap={(img) => (
-                  <div className='map-container'>
-                    <MapWrapper>
-                      <Map style={{ width: '100%' }}>{img}</Map>
-                    </MapWrapper>
-                  </div>
-                )}
-              />
-              )
-        )}
+        {!showStarbucksHeader && isVisible('map') && renderOrderMap((node) => <div className='map-container'>{node}</div>)}
         {!hideOrderActions && showDirections && (
           <DirectionButtonWrapper>
             <Button
@@ -791,17 +921,21 @@ const OrderDetailsUI = (props) => {
     .map(({ key }) => <React.Fragment key={key}>{activeSections[key]()}</React.Fragment>)
 
   // The sections of a finished order (pages.order_details, group summary)
+  // the refined cards ask for a review of an order that was done, not of one that did not go through
+  const reviewShown = showReviewActions && !(refined && view?.terminal)
+  // the business's logo for the surface it is on
+  const businessLogoOwn = entityLogoOr(theme, order?.business, businessLogoPlaceholder(theme))
   const finishedSections = {
     header: () => (
       <OrderInfo className='order-info'>
         <TitleContainer orderCompleted>
           <div className='delivery-container'>
             <div className='business-info'>
-              {showBusinessLogo && (order?.business?.logo || businessLogoPlaceholder(theme)) && (
+              {showBusinessLogo && (businessLogoOwn.src || businessLogoPlaceholder(theme)) && (
                 <div className='business-logo'>
                   {/* a logo that fails to load shows the theme's placeholder
                       (images placeholder.business_logo), never the broken image */}
-                  <FallbackImage src={order?.business?.logo} fallback={businessLogoPlaceholder(theme)} alt={order?.business?.name} />
+                  <FallbackImage src={businessLogoOwn.src} data-logo-plate={businessLogoOwn.plate || undefined} fallback={businessLogoPlaceholder(theme)} alt={order?.business?.name} />
                 </div>
               )}
               {/* the receipt's title has no order type: confirmation.order.delivery_type does not hide it */}
@@ -834,8 +968,9 @@ const OrderDetailsUI = (props) => {
                     `order-status ${currentOrderStatus?.percentage === 100 ? 'completed' : ''}${terminalRejected ? ' rejected' : ''}`
                   }
                 >
-                  {currentOrderStatus?.value}
+                  {refined ? view.title : currentOrderStatus?.value}
                 </p>
+                {refined && shownInfo.name && <p className='date'><strong>{orderForText(t, shownInfo.name)}</strong></p>}
               </div>
             </div>
             {completedStatus.includes(parseInt(order?.status, 10)) && (
@@ -852,6 +987,7 @@ const OrderDetailsUI = (props) => {
             </>
           )}
         </TitleContainer>
+        <OrderInviteBanner order={order} />
         {!!order?.cloned_order_id && (
           <OrderClonnedMessage>
             <p>{t('ORDER_CLONNED_INFORMATION', 'Your order has been cloned due a missing item, no extra charges will be made, for more information, please contact the store')}</p>
@@ -870,9 +1006,9 @@ const OrderDetailsUI = (props) => {
         orderCompleted
       />
     ),
-    review_actions: () => !isGiftCardOrder && (showReviewActions || showReorderButton) && (
+    review_actions: () => !isGiftCardOrder && (reviewShown || showReorderButton) && (
       <OrderButtons>
-        {showReviewActions
+        {reviewShown
           ? (
           <>
             {/* a section of the page's h1 (h2) */}
@@ -935,7 +1071,13 @@ const OrderDetailsUI = (props) => {
       </OrderButtons>
     ),
     rewards: () => !isGiftCardOrder && <OrderRewardsBanner order={order} loyaltyPlansState={loyaltyPlansState} />,
-    address: () => !isGiftCardOrder && (order?.customer || order?.business) && (showOrderTypeAddress || showPickupAddress) && (
+    address: () => refined
+      ? (customerHasContent(shownInfo, payment, false) && (
+        <OrderPreferences orderCompleted>
+          <OrderCustomerCard info={shownInfo} payment={payment} mode={view.mode} showName={false} />
+        </OrderPreferences>
+        ))
+      : !isGiftCardOrder && (order?.customer || order?.business) && (showOrderTypeAddress || showPickupAddress) && (
       <OrderPreferences orderCompleted>
         {showPickupAddress && (
           <div className='order-type-address' style={{ marginBottom: themeSpace(theme, 'lg') }}>
@@ -959,7 +1101,7 @@ const OrderDetailsUI = (props) => {
           </div>
         )}
       </OrderPreferences>
-    ),
+        ),
     driver: () => displayDriver && (
       <>
         <OrderDriver orderCompleted>
@@ -1020,12 +1162,17 @@ const OrderDetailsUI = (props) => {
 
   return (
     <Container data-doc-section='order-details' $flush={openMessages.driver || openMessages.business}>
-      {!completedStatus.includes(parseInt(order?.status, 10)) && !loading && order && Object.keys(order).length > 0 && !(openMessages.driver || openMessages.business) && (
+      {newDesign && !loading && order && Object.keys(order).length > 0 && !(openMessages.driver || openMessages.business) && (
+        receiptDesign ? <OrderReceiptDesign d={designProps} /> : <OrderLiveDesign d={designProps} />
+      )}
+
+      {!newDesign && !completedStatus.includes(parseInt(order?.status, 10)) && !loading && order && Object.keys(order).length > 0 && !(openMessages.driver || openMessages.business) && (
         <WrapperContainer data-doc-section='order-details-active'>
           {/* the order's number is the page title, above its cards */}
           <OrderPageTitle className='order-id'>{t('ORDER', 'Order')}: {(changeIdToExternalId && order?.external_id) || `#${order?.id}`}</OrderPageTitle>
           <DeliveryPin order={order} />
           {renderActiveSections()}
+          {inviteNode}
 
           {isGiftCardOrder && order?.products[0]?.gift_card?.status === 'pending' && !isGiftCardSent && (
             <SendGiftCard
@@ -1036,11 +1183,12 @@ const OrderDetailsUI = (props) => {
         </WrapperContainer>
       )}
 
-      {completedStatus.includes(parseInt(order?.status, 10)) && !loading && order && Object.keys(order).length > 0 && !(openMessages.driver || openMessages.business) && (
+      {!newDesign && completedStatus.includes(parseInt(order?.status, 10)) && !loading && order && Object.keys(order).length > 0 && !(openMessages.driver || openMessages.business) && (
         <WrapperContainer data-doc-section='order-details-terminal' orderCompleted>
           {/* the page title of the account pages, above its blocks */}
           <OrderPageTitle>{t('ORDER_DETAILS', 'Order Details')}</OrderPageTitle>
           {renderFinishedSections()}
+          {inviteNode}
 
           {isGiftCardOrder && order?.products[0]?.gift_card?.status === 'pending' && !isGiftCardSent && (
             <SendGiftCard
@@ -1074,33 +1222,11 @@ const OrderDetailsUI = (props) => {
         )
       }
 
-      {loading && !error && (
-        <SkeletonWrapper>
-          <>
-            <SkeletonBlockWrapp>
-              <SkeletonBlock width={90}>
-                <Skeleton height={40} width={'80vw'} />
-                <Skeleton height={200} width={'80vw'} />
-                <Skeleton height={15} />
-                <Skeleton height={mapHeight} width={'80vw'} style={{ marginBottom: themeSpace(theme, 'xxxl') }} />
-                <Skeleton height={60} width={'80vw'} />
-                <Skeleton height={200} width={'80vw'} />
-                <Skeleton height={20} width={'80vw'} />
-                <Skeleton height={20} width={'80vw'} />
-                <Skeleton height={20} width={'80vw'} style={{ marginBottom: themeSpace(theme, 'xxxl') }} />
-                <Skeleton height={40} width={'80vw'} />
-                <Skeleton height={20} width={'80vw'} />
-                <Skeleton height={20} width={'80vw'} />
-                <Skeleton height={20} width={'80vw'} />
-                <Skeleton height={20} width={'80vw'} style={{ marginBottom: themeSpace(theme, 'xxxl') }} />
-              </SkeletonBlock>
-            </SkeletonBlockWrapp>
-          </>
-        </SkeletonWrapper>
-      )}
+      {/* the loading skeleton has the structure of the selected design  */}
+      {loading && !error && <OrderDetailsSkeleton template={template} />}
 
-      {/* not over the store chat a link opens with the order: one layer at a time */}
-      {inviteReady.current && !props.openBChatByParam && <AccountInviteOnEnter entry='confirmation' />}
+      {/* the invitation opens from its card in the page, never over the order on its own */}
+      <AccountInvite entry='confirmation' open={inviteOpen} onClose={() => setInviteOpen(false)} onDone={() => setInviteCreated(true)} />
 
       {!loading && error && (
         error.includes('ERROR_ACCESS_EXPIRED')
@@ -1190,7 +1316,7 @@ const OrderDetailsUI = (props) => {
           width='70%'
           open={openTaxModal.open}
           closeOnBackdrop
-          title={`${openTaxModal.data?.name || t('INHERIT_FROM_BUSINESS', 'Inherit from business')} ${openTaxModal.data?.rate_type !== 2
+          title={`${labelFromApi(t, openTaxModal.data?.name) || t('INHERIT_FROM_BUSINESS', 'Inherit from business')} ${openTaxModal.data?.rate_type !== 2
             ? `(${typeof openTaxModal.data?.rate === 'number'
               ? `${openTaxModal.data?.rate}%`
               : `${parsePrice(openTaxModal.data?.fixed ?? 0)} + ${openTaxModal.data?.percentage}%`})`

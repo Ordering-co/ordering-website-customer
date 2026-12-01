@@ -42,7 +42,7 @@ const verifyCatalogRequest = (request, slug) => {
 }
 
 const waitForMenuState = async (page, state) => {
-  const root = page.locator("[data-doc-section='business-menu']")
+  const root = page.locator("[data-doc-section='business-menu'][data-doc-state]")
   await expect(root).toHaveAttribute('data-doc-state', state)
   return root
 }
@@ -66,9 +66,8 @@ const prepareCapture = async ({ page, capture }) => {
   }
 
   await expect(root.getByText('Synthetic Market Kitchen')).toBeVisible()
-  await expect(root.getByText('100 Synthetic Market Street').first()).toBeVisible()
+  await expect(root.getByText('100 Synthetic Market Street').filter({ visible: true })).toBeVisible()
   await expect(root.getByText('Service fee', { exact: true })).toHaveCount(0)
-  await expect(root.getByText('15min Pickup time', { exact: true })).toBeVisible()
   await expect(root.locator("[data-doc-control='business-information']")).toBeVisible()
   await expect(root.locator("[data-doc-section='business-menu-categories']")).toBeVisible()
   await expect(root.getByRole('heading', { name: 'Bowls', level: 2 })).toBeVisible()
@@ -99,7 +98,7 @@ const prepareCapture = async ({ page, capture }) => {
   if (capture.id === 'business-menu-mobile') {
     await expect(page.getByText('Pickup', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('ASAP', { exact: true }).first()).toBeVisible()
-    await expect(root.locator('#search-component').first()).toBeVisible()
+    await expect(root.getByRole('textbox', { name: 'Search Products' })).toBeVisible()
     await expect(root.locator("[data-doc-section='business-menu-header'] img")).toHaveCount(0)
     const categoriesBox = await root.locator("[data-doc-section='business-menu-categories']").boundingBox()
     const orderContextBox = await page.getByText('Pickup', { exact: true }).first().boundingBox()
@@ -291,11 +290,10 @@ test.describe('Browse a business and its menu documentation', () => {
     await expect(form).toHaveCount(0)
     await expect(catalogCard).toBeFocused()
 
-    await menu.locator("[data-doc-control='business-product-search-open']").filter({ visible: true }).first().click()
-    const search = page.locator("[data-doc-section='business-product-search']")
-    const query = search.getByPlaceholder('Search Products')
+    // the store page's own search narrows the menu in place (the search window belongs to the kiosk)
+    const query = menu.getByRole('textbox', { name: 'Search Products' })
     await query.fill('loaf')
-    const result = search.getByRole('button', { name: 'Fixture Country Loaf', exact: true }).first()
+    const result = menu.getByRole('button', { name: 'Fixture Country Loaf', exact: true }).first()
     await result.click()
     await expect(page).toHaveURL(productPath)
     await expect(form).toBeVisible()
@@ -336,7 +334,7 @@ test.describe('Browse a business and its menu documentation', () => {
     ]) {
       await page.goto(route, { waitUntil: 'domcontentloaded' })
       await disableMotion(page)
-      await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu']")
+      await waitForDocumentationReady(page, manifest.readiness, "[data-doc-section='business-menu'][data-doc-state]")
       const root = await waitForMenuState(page, 'results')
       await expect(root.getByText('Synthetic Market Kitchen')).toBeVisible()
       await root.locator('#category8311').scrollIntoViewIfNeeded()
@@ -367,7 +365,7 @@ test.describe('Browse a business and its menu documentation', () => {
     for (const route of ['/store/missing-business', '/missing-business']) {
       await page.goto(route, { waitUntil: 'domcontentloaded' })
       await disableMotion(page)
-      const root = page.locator("[data-doc-section='business-menu']")
+      const root = page.locator("[data-doc-section='business-menu'][data-doc-state]")
       await expect(root).toHaveAttribute('data-doc-state', 'empty', { timeout: 30_000 })
       await expect(root.getByRole('heading', { name: 'Store not found', level: 1, exact: true })).toBeVisible()
       const recovery = root.getByRole('link', { name: 'Go to Businesses', exact: true })
@@ -405,7 +403,7 @@ test.describe('Browse a business and its menu documentation', () => {
 
     await page.goto(manifest.route, { waitUntil: 'domcontentloaded' })
     await disableMotion(page)
-    const root = page.locator("[data-doc-section='business-menu']")
+    const root = page.locator("[data-doc-section='business-menu'][data-doc-state]")
     await expect(root).toHaveAttribute('data-doc-state', 'loading')
     await expect(root).toHaveAttribute('data-doc-state', 'results', { timeout: 5000 })
     await expect(root.getByRole('heading', { name: 'Synthetic Market Kitchen', level: 1 })).toBeVisible()

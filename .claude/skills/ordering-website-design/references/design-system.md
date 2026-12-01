@@ -22,6 +22,7 @@ Read the source for props; this table only says which piece a control is.
 | `Button` | every action; `shape='icon'`, `loading`, `busy`, `fullWidth`, `focusInset` (the keyboard ring inside the edge, for a button that fills a box that clips), `align`, `iconEnd`, `socialIcon`, `favorite`, `srOnly` (a submit nobody sees), `SliderStopButton` (`ButtonAppearances`: a stop of a slider); `appearance` includes `link`, `plain`, `brand`, `capsule-item`, `input-trigger` and `bottom-nav-item`; route appearances use `resolveAppearance` (`ButtonAppearances.js`), including `card`. An icon action in a row of text is `size='xs' shape='icon' appearance='ghost' borderInset`; one that is working is `disabled aria-busy` with `Icon name='loaderCircle'` | `styles/Buttons` (removed), `styles/FavoriteButton` (removed) | the gaps listed below |
 | `Input`, `Textarea` | text fields; `suffixWide` for a suffix of several controls (a stepper) | `styles/Inputs` (removed: `Input`, `TextArea`) | phone number (`InputPhone`), a code (`InputCode`), a third party's field (`SdkField`) |
 | `InputCode` (`InputCode.jsx`) | a verification code, one box per digit: paste, one-time-code autofill, arrows and Backspace | `react-otp-input`, `codeInputRules` / `codeInputGap` of `styles/Inputs` (all removed) | a single free text |
+| `InputCodeField` (`InputCodeField.jsx`) | a verification code in one field drawn as a box per digit: a single `<input>` that takes a paste, one-time-code autofill and Backspace; its look is the `code` size of `components.input` | — | a code that must be typed box by box with arrows (`InputCode`), a single free text |
 | `InputPhone` (`InputPhone.jsx`) | a phone number: country control and number on `react-phone-number-input`, the number the base `Input` | `InputPhoneNumber`'s styles (`inputThemeRules` / `inputBoxRules` on the library's classes) | an email or any free text |
 | `SdkField` (`SdkField.jsx`) | a field whose control a third party's SDK draws (Stripe's card iframes, Google Places' input): label, box, focus and error of `Input` with a hole for the SDK; `lib/sdkStyle.js` translates the theme to each SDK's styles; `fieldBoxProps(theme)` (`{ className, style }`) gives the same box to a container that is not a field (the order context capsule) | the `inputBoxRules` on `.StripeElement`, `inputThemeRules` on the Places input | a plain text field (`Input`) |
 | `Checkbox`, `CheckboxGroup` (`Checkbox.jsx`), `Radio`, `RadioGroup` (`Radio.jsx`; `Checkbox.jsx` re-exports them, the entry imports `Radio.jsx` so it does not carry the checkbox) | a lone control with its label | `styles/Checkbox` (removed) | a row that is the control: `Choice` |
@@ -178,7 +179,11 @@ Add a new exception with its reason and Sergio's approval to `scripts/design/exc
 
 <!-- BEGIN GENERATED EXCEPTIONS -->
 
+### `literal`
 
+#### `src/pages/Landing/contentWidth.js`
+
+- `landing-content-width` in `src/pages/Landing/contentWidth.js` — `60rem`. Aprobada por Sergio el 2026-11-24. El theme no tiene un token de ancho de contenido y 120ch movía la columna al llegar la fuente web (CLS de la portada del servidor, implementation notes). La columna de la portada (header, cuerpo y footer de las tres plantillas) mide 60rem, lo que medían 120ch con la fuente de defaults, y no depende de la fuente.
 
 <!-- END GENERATED EXCEPTIONS -->
 

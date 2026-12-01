@@ -1,6 +1,6 @@
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { businessFixture } from '../../__tests__/helpers/menuTestMocks'
 import { BusinessBasicInformation } from '../index'
@@ -66,7 +66,7 @@ vi.mock('~ui/src/components/BusinessPreorder', () => ({
   BusinessPreorder: () => <div data-testid='business-preorder' />
 }))
 describe('BusinessBasicInformation', () => {
-  it('Info and the reviews open the base dialog (data-doc-section kept); its close calls their handler', async () => {
+  it('Info and the reviews open the base dialog (data-doc-section kept); its close calls their handler ', async () => {
     const setOpenBusinessInformation = vi.fn()
     const business = { ...businessFixture, reviews: { total: 4.5 } }
     const { findByRole, queryByRole, getByRole, rerender } = renderWithProviders(
@@ -268,27 +268,7 @@ describe('BusinessBasicInformation', () => {
     })
   })
 
-  describe('the store block, over the event bus', () => {
-    let observedCallback
-    let callbacks
-    let disconnect
-    const originalIntersectionObserver = global.IntersectionObserver
-
-    beforeEach(() => {
-      observedCallback = null
-      callbacks = []
-      disconnect = vi.fn()
-      global.IntersectionObserver = vi.fn().mockImplementation((cb) => {
-        callbacks.push(cb)
-        observedCallback = cb
-        return { observe: vi.fn(), disconnect }
-      })
-    })
-
-    afterEach(() => {
-      global.IntersectionObserver = originalIntersectionObserver
-    })
-
+  describe('the store block, over the event bus (implementation notes, only its logo)', () => {
     const singleStoreTheme = (slug = 'demo-store') => themeWithValues((values) => {
       values.site.mode = 'single_store'
       values.site.business_slug = slug
@@ -304,48 +284,64 @@ describe('BusinessBasicInformation', () => {
       { theme }
     )
 
-    it('emits whether the store block is in view, via its IntersectionObserver', () => {
-      renderBlock(singleStoreTheme())
-      expect(observedCallback).toBeInstanceOf(Function)
-      observedCallback([{ isIntersecting: true }])
-      expect(emit).toHaveBeenCalledWith('single_store_in_view', true)
-      observedCallback([{ isIntersecting: false }])
-      expect(emit).toHaveBeenCalledWith('single_store_in_view', false)
-    })
-
-    it("emits false on unmount (leaving the store's page restores the header's brand)", () => {
-      const { unmount } = renderBlock(singleStoreTheme())
-      emit.mockClear()
-      unmount()
-      expect(disconnect).toHaveBeenCalled()
-      expect(emit).toHaveBeenCalledWith('single_store_in_view', false)
-    })
-
     it("publishes the business's logo only when it really is the single store", () => {
       renderBlock(singleStoreTheme('demo-store'))
-      expect(emit).toHaveBeenCalledWith('single_store_logo', 'logo.png')
+      expect(emit).toHaveBeenCalledWith('single_store_logo', expect.objectContaining({ logo: 'logo.png' }))
+    })
+
+    // the header and the sticky bar each take the file for their own surface; the event carries both
+    describe('the logo by surface of the bar', () => {
+      const withHeader = (background) => themeWithValues((values) => {
+        values.site.mode = 'single_store'
+        values.site.business_slug = 'demo-store'
+        values.components.header.base.scroll_behavior = 'reveal'
+        values.components.header.base.background = background
+        return values
+      })
+      const barLogo = (theme, store) => {
+        const { container } = renderWithProviders(
+          <BusinessBasicInformation
+            businessState={{ business: { ...businessFixture, logo: 'logo.png', logo_dark: undefined, ...store }, loading: false }}
+            openBusinessInformation={false}
+            setOpenBusinessInformation={vi.fn()}
+          />,
+          { theme }
+        )
+        return container.querySelector('#business_name_bar img')
+      }
+
+      it('publishes the logo with its logo_dark', () => {
+        renderBlock(withHeader('#FFFFFF'))
+        emit.mockClear()
+        cleanup()
+        barLogo(withHeader('#FFFFFF'), { logo_dark: 'logo-dark.png' })
+        expect(emit).toHaveBeenCalledWith('single_store_logo', { logo: 'logo.png', logo_dark: 'logo-dark.png' })
+      })
+
+      it('a light header: logo; a dark one: logo_dark, or the logo on the light plate without it', () => {
+        expect(barLogo(withHeader('#FFFFFF'), { logo_dark: 'logo-dark.png' })).toHaveAttribute('src', 'logo.png')
+        cleanup()
+        const dark = barLogo(withHeader('#111111'), { logo_dark: 'logo-dark.png' })
+        expect(dark).toHaveAttribute('src', 'logo-dark.png')
+        expect(dark).not.toHaveAttribute('data-logo-plate')
+        cleanup()
+        const plated = barLogo(withHeader('#111111'), {})
+        expect(plated).toHaveAttribute('src', 'logo.png')
+        expect(plated).toHaveAttribute('data-logo-plate', 'light')
+        cleanup()
+        expect(barLogo(withHeader('#FFFFFF'), { logo_dark: 'logo.png' })).toHaveAttribute('data-logo-plate', 'dark')
+      })
     })
 
     it('publishes no logo when the page\'s business is not the single store (a different slug)', () => {
       renderBlock(singleStoreTheme('other-store'))
-      expect(emit).not.toHaveBeenCalledWith('single_store_logo', 'logo.png')
+      expect(emit).not.toHaveBeenCalledWith('single_store_logo', expect.objectContaining({ logo: 'logo.png' }))
       expect(emit).toHaveBeenCalledWith('single_store_logo', null)
     })
 
-    it('Marketplace (no singleStoreSlug): no event published at all, not even on mount or when an observer fires', () => {
+    it('Marketplace (no singleStoreSlug): no event published at all, not even on mount', () => {
       renderBlock(themeWithValues())
-      // other observers may watch the page (BusinessStickyHeader's, with a
-      // fixed header): whatever they report, the store block publishes nothing
-      callbacks.forEach(cb => cb([{ isIntersecting: false, boundingClientRect: { top: -10 }, rootBounds: { top: 0 } }]))
-      callbacks.forEach(cb => cb([{ isIntersecting: true }]))
       expect(emit).not.toHaveBeenCalledWith('single_store_logo', expect.anything())
-      expect(emit).not.toHaveBeenCalledWith('single_store_in_view', expect.anything())
-    })
-
-    it('emits single_store_in_view false right away when IntersectionObserver is unsupported (no 1500ms wait needed)', () => {
-      delete global.IntersectionObserver
-      renderBlock(singleStoreTheme())
-      expect(emit).toHaveBeenCalledWith('single_store_in_view', false)
     })
   })
 })

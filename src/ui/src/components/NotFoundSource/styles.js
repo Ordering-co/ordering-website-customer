@@ -2,6 +2,7 @@ import styled, { css } from 'styled-components'
 import { themeColor, withAlpha } from '~/utils/themeColors'
 import { headingText, themeRadius, themeSpace, themeText } from '~/utils/themeTokens'
 import { getThemeCss, getThemeMobileCss } from '~/utils/themeCss'
+import { artPlateCss } from '~ui/src/styles/Logo'
 
 /* The width below which an empty state takes its small screen values
    (components.empty_state platforms.mobile_web): its own break of today. */
@@ -163,6 +164,7 @@ export const EmptyStateImage = styled.img`
     max-width: 100%;
     object-fit: contain;
     margin: 0 auto;
+    ${props => artPlateCss(props.theme)}
   }
   ${props => emptyStateImageCss(props.theme)}
 `

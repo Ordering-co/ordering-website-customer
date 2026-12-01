@@ -1,19 +1,19 @@
 import styled, { css } from 'styled-components'
 import { themeColor } from '~/utils/themeColors'
 import { MOBILE_WEB_MAX_WIDTH } from '~/utils/themeCss'
-import { pageGutter, themeBorderStyle, themeMedia, themeBorderWidth, themeRadius, themeSpace, themeText } from '~/utils/themeTokens'
+import { pageGutter, pageMaxWidth, themeBorderStyle, themeMedia, themeBorderWidth, themeRadius, themeSpace, themeText } from '~/utils/themeTokens'
 import { sectionDescriptionCss, sectionTitleTextCss } from '~ui/src/styles/SectionHeader'
 
 const phone = `${MOBILE_WEB_MAX_WIDTH - 1}px`
 
 // The column of the home page's content: the header, the hero, every section and the footer put
-// their content in it, so their left edges line up. Its width is measured in the body's own
-// font (ch), whatever font the band that holds it has. The page's sides (pageGutter) are the
-// padding of each band, outside the column.
+// their content in it, so their left edges line up. Its width is the theme's `Page width` (pageMaxWidth, in px), so it
+// does not move when the web font arrives and every page shares it. The page's sides (pageGutter) are the padding of
+// each band, outside the column.
 export const contentColumn = (theme) => css`
   box-sizing: border-box;
   width: 100%;
-  max-width: 120ch;
+  max-width: ${pageMaxWidth(theme)};
   margin-inline: auto;
   ${themeText(theme, 'body', { props: ['size', 'family'] })}
 `

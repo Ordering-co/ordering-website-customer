@@ -211,7 +211,7 @@ describe('business types: the three looks (components.business_types.base.layout
     expect(tight(cssFor(view.container.querySelector('#businessTypesTiles')))).toContain('gap:14px;')
   })
 
-  it('without an image: "All" its grid icon, a type of the bundle its image, another its initial', () => {
+  it('without an image: "All" its grid icon, a type of the bundle its image, another its two initials', () => {
     const view = renderWithProviders(<BusinessTypes />, { theme: withBase({ layout: 'tiles' }) })
     const all = view.getByText('All').closest('button').querySelector('.type-image')
     expect(all.querySelector('svg.lucide-layout-grid')).toHaveAttribute('aria-hidden', 'true')
@@ -219,15 +219,15 @@ describe('business types: the three looks (components.business_types.base.layout
     expect(view.getByText('Food').closest('button').querySelector('img')).toHaveAttribute('src', BUNDLED_IMAGES.categories.food)
     const pharmacy = view.getByText('Pharmacy').closest('button').querySelector('.type-image')
     expect(pharmacy.querySelector('img')).toBeNull()
-    expect(pharmacy).toHaveTextContent('P')
+    expect(pharmacy).toHaveTextContent('PH')
   })
 
-  it('an image that fails to load: its initial, never a broken image', () => {
+  it('an image that fails to load: its initials, never a broken image', () => {
     const view = renderWithProviders(<BusinessTypes />, { theme: withBase({ layout: 'pills_image' }) })
     const pill = view.getByText('Groceries').closest('button')
     fireEvent.error(pill.querySelector('img'))
     expect(pill.querySelector('img')).toBeNull()
-    expect(pill.querySelector('.type-image')).toHaveTextContent('G')
+    expect(pill.querySelector('.type-image')).toHaveTextContent('GR')
   })
 
   it('tiles while loading: skeletons of the tile\'s image', () => {

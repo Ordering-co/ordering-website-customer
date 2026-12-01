@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { pastOrder } from '../../__tests__/helpers/ordersTestMocks'
-import { injectedCss, renderWith, themeWithValues } from '~ui/src/styles/__tests__/themeTestUtils'
+import { injectedCss, renderWith } from '~ui/src/styles/__tests__/themeTestUtils'
+import { classicOrderTheme, themeWithValues } from './helpers/orderTemplateTheme'
 import { pagePadding } from '~ui/src/styles/Page'
 import { pageGutter } from '~/utils/themeTokens'
 import { COMPLETED_ORDER_WIDTH, OrderBill, OrderPageTitle } from '../styles'
@@ -25,7 +26,7 @@ const orderFixture = {
   taxes: [],
   subtotal: 15.5,
   business: { ...pastOrder.business, location: { lat: 40.71, lng: -74.0 } },
-  customer: { location: { lat: 40.72, lng: -74.01 } },
+  customer: { address: '123 Main St', location: { lat: 40.72, lng: -74.01 } },
   reporting_data: { at: {} }
 }
 
@@ -83,7 +84,7 @@ const { tokens, components } = completeTheme.values
 
 const render = (status, theme) => {
   orderState.status = status
-  return renderWithProviders(<OrderDetails orderId={pastOrder.uuid} />, theme ? { theme } : undefined)
+  return renderWithProviders(<OrderDetails orderId={pastOrder.uuid} />, { theme: theme ?? classicOrderTheme() })
 }
 
 // The rule of `selector` (its last part) in the injected CSS
@@ -218,7 +219,7 @@ describe('completed order page: layout', () => {
     // rating, address and driver: no padding or lines of their own
     const rating = summary.querySelector('.review-container').parentElement
     expect(rulesOf(rating)).toMatch(/padding:0;/)
-    const address = summary.querySelector('.order-type-address').parentElement
+    const address = summary.querySelector('[data-doc-section="order-customer"]').parentElement
     expect(rulesOf(address)).not.toMatch(/border-(top|bottom):/)
     const driver = summary.querySelector('.driver-info').closest('div').parentElement.parentElement
     expect(rulesOf(driver)).toMatch(/padding:0;/)

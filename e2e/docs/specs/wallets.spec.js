@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { APP_ORIGIN, APP_WS_ORIGIN } from '../lib/server.cjs'
 import { captureSection, disableMotion, waitForDocumentationReady } from '../lib/capture.js'
-import { assertFixturePrivacy, installFixtureGlobals, loadFixture } from '../lib/fixtures.js'
+import { assertFixturePrivacy, installFixtureGlobals, loadFixture, setSharedReadLimit } from '../lib/fixtures.js'
 import { loadManifest } from '../lib/manifest.js'
 import {
   assertFixtureRequests,
@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('wallets.manifest')
@@ -18,6 +19,9 @@ const walletsPattern = '^/v400/en/docsmarket/users/9301/wallets$'
 const settingsPattern = '^/v400/en/docsmarket/users/9301\\?params=settings$'
 const cashEventsPattern = '^/v400/en/docsmarket/users/9301/wallets/9701/events\\?orderBy=-id$'
 const pointsEventsPattern = '^/v400/en/docsmarket/users/9301/wallets/9702/events\\?orderBy=-id$'
+// The gift cards live on the same page (the default design reads the cards the customer bought and the amounts to give)
+const boughtCardsPattern = '^/v400/en/docsmarket/gift_cards\\?orderBy=-id&&page=1&page_size=10$'
+const giftAmountsPattern = '^/v400/en/docsmarket/platform_products(?:\\?.*)?$'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 const routeFor = (fixture, method, pattern) => fixture.routes.find(route => route.method === method && route.pattern === pattern)
@@ -28,6 +32,8 @@ const fixtureFor = async capture => {
   const type = capture.id.includes('points') ? 'credit_point' : 'cash'
   const noActivity = capture.id.includes('no-activity')
   const token = `docs-fixture-wallets-${type}-${noActivity ? 'empty' : capture.project}-token`
+  // the signed-in app asks for the languages twice (the shared fallback allows one)
+  setSharedReadLimit(fixture, 'languages', 2)
   fixture.authSession.token = token
   fixture.authSession.user.session.access_token = token
   routeFor(fixture, 'GET', settingsPattern).response.result.session.access_token = token
@@ -35,6 +41,8 @@ const fixtureFor = async capture => {
   routeFor(fixture, 'GET', walletsPattern).assert = { count: 2 }
   routeFor(fixture, 'GET', cashEventsPattern).assert = { count: type === 'cash' ? 1 : 0 }
   routeFor(fixture, 'GET', pointsEventsPattern).assert = { count: type === 'credit_point' ? 1 : 0 }
+  routeFor(fixture, 'GET', boughtCardsPattern).assert = { count: 1 }
+  routeFor(fixture, 'GET', giftAmountsPattern).assert = { count: 1 }
   if (noActivity) routeFor(fixture, 'GET', cashEventsPattern).response.result = []
   assertFixturePrivacy(fixture)
   return { fixture, type, noActivity }
@@ -123,6 +131,7 @@ const setup = async (page, capture) => {
   const browserEvents = { pageErrors: [], failedRequests: [], attachedFrames: [], extraPages: [] }
   page.on('pageerror', error => browserEvents.pageErrors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
     browserEvents.failedRequests.push({ origin: target.origin, pathname: target.pathname })
   })
@@ -144,21 +153,22 @@ const setup = async (page, capture) => {
   await page.goto(capture.route, { waitUntil: 'domcontentloaded' })
   await disableMotion(page)
   const root = page.locator("[data-doc-section='wallets']")
-  const selected = page.locator(type === 'cash' ? "[data-doc-section='cash-wallet']" : "[data-doc-section='credit-points-wallet']")
+  // the default design is one page: the balances of both wallets, the movements of the one that is chosen (the other one
+  // is not loaded until it is chosen) and the gift cards
+  const selected = root.locator("[data-doc-section='wallet-activity']:visible")
   await expect(root).toBeVisible({ timeout: 30_000 })
   await expect(root).toHaveAttribute('data-doc-wallet-type', type)
   await expect(root).toHaveAttribute('data-doc-state', 'results')
+  await expect(root.locator("[data-doc-section='wallet-balance']")).toHaveCount(2)
+  await expect(root.locator(`[data-doc-section='wallet-balance'][data-doc-wallet-type='${type}']`)).toBeChecked()
   await expect(selected).toHaveAttribute('data-doc-state', noActivity ? 'no-activity' : 'activity')
   await expect(page).toHaveURL(`${APP_ORIGIN}/wallets?wallet=${type}`)
-  await expect(selected.locator("[data-doc-section='wallet-balance']")).toBeVisible()
   await expect(selected.locator("[data-doc-section='wallet-transaction']")).toHaveCount(noActivity ? 0 : 2)
-  if (type === 'cash') {
-    await expect(selected).toContainText('125')
-    await expect(selected).toContainText('Wallet credits')
-  } else {
-    await expect(selected).toContainText('420')
-    await expect(selected).toContainText('Synthetic Gold')
-  }
+  await expect(root.locator("[data-doc-section='gift-cards']")).toBeVisible()
+  await expect(root).toContainText('125')
+  await expect(root).toContainText('420')
+  await expect(root).toContainText('Synthetic Gold')
+  if (!noActivity) await expect(selected).toContainText(type === 'cash' ? 'Synthetic wallet credit' : 'Synthetic loyalty award')
   await waitForDocumentationReady(page, manifest.readiness, capture.selector, {
     imageScope: capture.capture_mode === 'viewport' ? 'viewport' : 'section'
   })
@@ -198,10 +208,13 @@ const assertIsolation = async (page, runtime) => {
   expect(browserEvents.pageErrors).toEqual([])
   expect(browserEvents.attachedFrames).toEqual([])
   expect(browserEvents.extraPages).toEqual([])
-  expect(browserEvents.failedRequests).toEqual([
+  // the signed-in app cancels one of its two language reads (the shared fallback answers the other)
+  const isLanguages = ({ origin, pathname }) => origin === 'https://api.docs.invalid' && pathname === '/v400/en/docsmarket/languages'
+  expect(browserEvents.failedRequests.filter(request => !isLanguages(request))).toEqual([
     { origin: 'https://cdn.onesignal.com', pathname: '/sdks/OneSignalSDK.js' },
     { origin: 'https://www.google-analytics.com', pathname: '/analytics.js' }
   ])
+  expect(browserEvents.failedRequests.filter(isLanguages).length).toBeLessThanOrEqual(1)
   const guard = await page.evaluate(() => window.__DOC_WALLETS_GUARD__)
   expect(guard.windowOpenAttempts).toEqual([])
   expect(guard.formSubmitAttempts).toEqual([])
@@ -228,6 +241,6 @@ test.describe('Wallets documentation', () => {
   }
 
   test.skip('wallet application at checkout remains owned by the checkout articles', async () => {})
-  test.skip('gift card balance and redemption remain owned by the gift-card flow', async () => {})
+  test.skip('gift card redemption is exercised by wallets-promotions-designs.spec.js', async () => {})
   test.skip('invalid or disabled wallet-type query behavior remains a private blocker', async () => {})
 })

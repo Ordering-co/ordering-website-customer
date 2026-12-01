@@ -6,12 +6,20 @@ import {
   resolveCurrentLookupProject
 } from './resolveBootstrapProject'
 
-// Runs in a root bootstrap component on every render — a corrupt/non-JSON
-// "language" value must not throw and brick the whole app at boot.
+// This is the root bootstrap component: blocked storage (even reading `window.localStorage`
+// throws) must not brick the whole app at boot.
+const readStored = (key) => {
+  try {
+    return window.localStorage.getItem(key)
+  } catch (_) {
+    return null
+  }
+}
+
+// Runs on every render: nor may a corrupt/non-JSON "language" value throw.
 const readStoredLanguage = () => {
   try {
-    const raw = window.localStorage.getItem('language')
-    return raw ? JSON.parse(raw) : null
+    return JSON.parse(readStored('language'))
   } catch (_) {
     return null
   }
@@ -32,7 +40,7 @@ export const SubdomainComponent = (props) => {
     workerProject: workerResolvedProject,
     hostname,
     settings,
-    storedProject: window.localStorage.getItem('project')
+    storedProject: readStored('project')
   }))
   const [localLanguage] = useState(settings?.use_project_domain ? _language?.code : settings.api.language)
 
@@ -42,7 +50,7 @@ export const SubdomainComponent = (props) => {
       const lookupProject = resolveCurrentLookupProject({
         hostname,
         settings,
-        storedProject: window.localStorage.getItem('project')
+        storedProject: readStored('project')
       })
 
       try {

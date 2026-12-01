@@ -1,16 +1,21 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithProviders } from '../../../../../__tests__/helpers/testUtils'
 import { cssFor, themeWithValues } from '../../../styles/__tests__/themeTestUtils'
 import { PaymentOptionStripe, PaymentCard } from '../index'
 
+const session = vi.hoisted(() => ({ user: { id: 5 } }))
+
+vi.mock('~components/contexts/SessionContext', () => ({
+  useSession: () => [{ token: 'test-token', user: session.user }, {}]
+}))
 vi.mock('react-loading-skeleton/dist/skeleton.css', () => ({}))
 vi.mock('react-loading-skeleton', () => ({
   default: () => <div data-testid='skeleton' />
 }))
 vi.mock('~ui/src/components/StripeElementsForm', () => ({
-  StripeElementsForm: ({ cardsGateway }) => <div data-testid='stripe-elements-form' data-cards-gateway={cardsGateway} />
+  StripeElementsForm: ({ cardsGateway, toSave }) => <div data-testid='stripe-elements-form' data-cards-gateway={cardsGateway} data-to-save={String(!!toSave)} />
 }))
 vi.mock('~ui/src/components/Confirm', () => ({
   Confirm: () => null
@@ -35,6 +40,10 @@ vi.mock('~components/components/PaymentOptionStripe', () => ({
     />
   )
 }))
+
+beforeEach(() => {
+  session.user = { id: 5 }
+})
 
 describe('PaymentOptionStripe', () => {
   it('renders saved card row', () => {
@@ -221,5 +230,76 @@ describe('PaymentOptionStripe (the cards as one radio group)', () => {
     trash.focus()
     fireEvent.keyDown(trash, { key: 'ArrowDown' })
     expect(trash).toHaveFocus()
+  })
+})
+
+// a guest pays with a card without registering and sees no saved cards. The API keeps the card in a Stripe
+// Customer of the guest, so the form still asks to save it technically (`toSave`), but the screen never presents it as saved.
+describe('PaymentOptionStripe (a guest)', () => {
+  const guestCards = { loading: false, cards: [{ id: 1, brand: 'visa', last4: '4242' }, { id: 2, brand: 'visa', last4: '1111' }] }
+
+  describe.each(['stripe', 'stripe_connect', 'stripe_connect_v2'])('%s', (gateway) => {
+    beforeEach(() => {
+      session.user = { id: 9, guest_id: 'guest-9' }
+    })
+
+    it('shows no list of saved cards, title, "No cards" or error, only the form to enter the card', async () => {
+      const { findByRole, queryAllByRole, queryByText, queryByRole } = renderWithProviders(
+        <PaymentOptionStripe foldOnSelect gateway={gateway} cardsGateway={gateway} cardsList={guestCards} />,
+        { theme: completeTheme() }
+      )
+      const dialog = await findByRole('dialog', { name: 'Add new card' })
+      expect(within(dialog).getByTestId('stripe-elements-form')).toHaveAttribute('data-to-save', 'true')
+      expect(queryAllByRole('radio')).toHaveLength(0)
+      expect(queryByRole('radiogroup')).toBeNull()
+      expect(queryByText('Select a card')).toBeNull()
+      expect(queryByText('No cards')).toBeNull()
+      expect(queryByText(/4242|1111/)).toBeNull()
+    })
+
+    it('with a card chosen for this order shows only that one, with no delete, no Change and no list', () => {
+      const { getAllByRole, queryByRole, queryByText, getByText } = renderWithProviders(
+        <PaymentOptionStripe foldOnSelect gateway={gateway} cardsGateway={gateway} cardsList={guestCards} paymethodSelected={2} />,
+        { theme: completeTheme() }
+      )
+      expect(getAllByRole('radio')).toHaveLength(1)
+      expect(getAllByRole('radio')[0]).toHaveTextContent('1111')
+      expect(queryByRole('button', { name: 'Delete card' })).toBeNull()
+      expect(queryByRole('button', { name: 'Change' })).toBeNull()
+      expect(queryByText('Select a card')).toBeNull()
+      // another card can be entered
+      expect(getByText('Add new card')).toBeInTheDocument()
+    })
+  })
+
+  it('a registered account keeps its list, title and delete action', () => {
+    const { getAllByRole, getByRole } = renderWithProviders(
+      <PaymentOptionStripe foldOnSelect gateway='stripe' cardsList={guestCards} paymethodSelected={2} />,
+      { theme: completeTheme() }
+    )
+    expect(getByRole('radiogroup')).toHaveAccessibleName('Select a card')
+    expect(getAllByRole('radio')).toHaveLength(1)
+    expect(getByRole('button', { name: 'Change' })).toBeInTheDocument()
+  })
+
+  it.each(['stripe', 'stripe_connect'])('%s: when the caller passes the method and not `gateway` (the Connect dialog, the multi-checkout) a guest still sees no list', async (name) => {
+    session.user = { id: 9, guest_id: 'guest-9' }
+    const { findByRole, queryAllByRole, queryByText } = renderWithProviders(
+      <PaymentOptionStripe foldOnSelect cardsGateway={name} paymethod={{ gateway: name }} cardsList={guestCards} />,
+      { theme: completeTheme() }
+    )
+    await findByRole('dialog', { name: 'Add new card' })
+    expect(queryAllByRole('radio')).toHaveLength(0)
+    expect(queryByText('Select a card')).toBeNull()
+    expect(queryByText(/4242|1111/)).toBeNull()
+  })
+
+  it('a gateway that is not one of the three Stripe card methods keeps its list for a guest', () => {
+    session.user = { id: 9, guest_id: 'guest-9' }
+    const { getAllByRole } = renderWithProviders(
+      <PaymentOptionStripe gateway='braintree' cardsList={guestCards} />,
+      { theme: completeTheme() }
+    )
+    expect(getAllByRole('radio')).toHaveLength(2)
   })
 })

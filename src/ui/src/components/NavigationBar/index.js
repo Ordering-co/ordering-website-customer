@@ -9,28 +9,32 @@ import {
 import loadable from '@loadable/component'
 import { useLanguage } from '~components/contexts/LanguageContext'
 import { useEvent } from '~components/contexts/EventContext'
+import { useFranchiseCart } from '~/contexts/FranchiseCartContext'
 import { useOrder } from '~components/contexts/OrderContext'
 import { useSession } from '~components/contexts/SessionContext'
 import { useSite } from '~components/contexts/SiteContext'
 import { LazyDialog } from '~ui/src/components/Overlay/lazyOverlay'
+import { useAuthEntry } from '~ui/src/components/AuthPage/authAccess'
+import { AUTH_WINDOW_WIDTH } from '~ui/src/components/LoginForm/authWindow'
 
 import { HeaderIcon } from '~ui/src/components/Icon/headerGlyphs'
 import { themeVisible } from '~/utils/themeVisibility'
 import { isSingleStorePathname, singleStoreCarts, singleStoreSlug } from '~/utils/singleStore'
 import { isFullWebsite } from '~/utils/siteSettings'
 import settings from '../../../../config'
+import { lazyRetry } from '../../../../components/LazyRetry'
 
 // Modal contents open on interaction — lazy so their vendor trees (swiper via
 // CartContent, maps/phone metadata via AddressForm, firebase via LoginForm)
 // stay out of the entry chunk (this bar is always mounted on mobile).
-const CartContent = loadable(() => import('~ui/src/components/CartContent').then((m) => m.CartContent))
+const CartContent = loadable(() => lazyRetry(() => import('~ui/src/components/CartContent')).then((m) => m.CartContent))
 // a failed download (offline) is retried on click, not an unhandled rejection
 const preloadCart = () => { CartContent.preload()?.catch?.(() => {}) }
-const AddressForm = loadable(() => import('~ui/src/components/AddressForm').then((m) => m.AddressForm))
-const LoginForm = loadable(() => import('~ui/src/components/LoginForm').then((m) => m.LoginForm))
-const SignUpForm = loadable(() => import('~ui/src/components/SignUpForm').then((m) => m.SignUpForm))
-const ForgotPasswordForm = loadable(() => import('~ui/src/components/ForgotPasswordForm').then((m) => m.ForgotPasswordForm))
-const AccountInvite = loadable(() => import('~ui/src/components/AccountInvite').then((m) => m.AccountInvite))
+const AddressForm = loadable(() => lazyRetry(() => import('~ui/src/components/AddressForm')).then((m) => m.AddressForm))
+const LoginForm = loadable(() => lazyRetry(() => import('~ui/src/components/LoginForm')).then((m) => m.LoginForm))
+const SignUpForm = loadable(() => lazyRetry(() => import('~ui/src/components/SignUpForm')).then((m) => m.SignUpForm))
+const ForgotPasswordForm = loadable(() => lazyRetry(() => import('~ui/src/components/ForgotPasswordForm')).then((m) => m.ForgotPasswordForm))
+const AccountInvite = loadable(() => lazyRetry(() => import('~ui/src/components/AccountInvite')).then((m) => m.AccountInvite))
 
 // Without a session these pages invite to create an account before they ask to log in
 const INVITED_PAGES = ['orders', 'profile']
@@ -38,12 +42,14 @@ const INVITED_PAGES = ['orders', 'profile']
 // `hidden`: the bar is not drawn (a wide screen) but its cart and address dialogs stay as they are
 export const NavigationBar = ({ hidden = false }) => {
   const theme = useTheme()
+  const { openAuth } = useAuthEntry()
   const [, t] = useLanguage()
   const location = useLocation()
   const [events] = useEvent()
   const [orderState] = useOrder()
   const [{ auth }, { login }] = useSession()
   const [{ site }] = useSite()
+  const { requestCart } = useFranchiseCart()
   const [isCart, setIsCart] = useState(false)
   const [isAddress, setIsAddress] = useState(false)
   const [modalPageToShow, setModalPageToShow] = useState(null)
@@ -72,6 +78,8 @@ export const NavigationBar = ({ hidden = false }) => {
   }
 
   const handleOpenLoginSignUp = (index) => {
+    // the access page when the theme uses it; else the window
+    if (openAuth(index)) return
     setModalPageToShow(index)
   }
 
@@ -116,7 +124,7 @@ export const NavigationBar = ({ hidden = false }) => {
       key: 'cart',
       active: isCart,
       text: t('MY_CART', 'My cart'),
-      onClick: () => setIsCart(true)
+      onClick: () => requestCart() || setIsCart(true)
     },
     orders: {
       key: 'orders',
@@ -209,10 +217,9 @@ export const NavigationBar = ({ hidden = false }) => {
       )}
       {modalPageToShow && !auth && (
         <LazyDialog
-          legacyMaxWidth
           open={modalPageToShow && !auth}
           onRemove={() => closeAuthModal()}
-          width='50%'
+          width={AUTH_WINDOW_WIDTH}
         >
           {modalPageToShow === 'login' && (
             <LoginForm

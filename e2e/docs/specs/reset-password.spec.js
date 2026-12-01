@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { APP_ORIGIN, APP_WS_ORIGIN } from '../lib/server.cjs'
 import { captureSection, disableMotion, waitForDocumentationReady } from '../lib/capture.js'
-import { installFixtureGlobals, loadFixture } from '../lib/fixtures.js'
+import { installFixtureGlobals, loadFixture, setSharedReadLimit } from '../lib/fixtures.js'
 import { loadManifest } from '../lib/manifest.js'
 import {
   assertFixtureRequests,
@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('reset-password.manifest')
@@ -61,6 +62,12 @@ const storageSnapshot = page => page.evaluate(() => ({
 
 const setup = async (page, capture) => {
   const fixture = await loadFixture(manifest.fixture)
+  // the app asks for the languages twice (the shared fallback allows one)
+  setSharedReadLimit(fixture, 'languages', 2)
+  // The documented page is the `classic` one (hero and form, "Change password"); the schema's default is the link check design, which
+  // asks the API about the link first and has its own browser spec. Set here, not in the fixture file, because the privacy check of the
+  // fixtures refuses a key with "password" in its name that holds a value.
+  fixture.firstLoad.theme = { version: 2, values: { components: { reset_password: { base: { template: 'classic' } } } } }
   const requestLog = createRequestLog()
   const browserEvents = { popupAttempts: [], pageErrors: [], failedRequests: [], attachedFrames: [], extraPages: [] }
   page.on('popup', popup => {
@@ -70,7 +77,10 @@ const setup = async (page, capture) => {
   })
   page.on('pageerror', error => browserEvents.pageErrors.push(error.name))
   page.on('requestfailed', request => {
+    if (isAppCancelled(request)) return
     const target = new URL(request.url())
+    // the app cancels the first of its two reads of the languages when the second one starts: its own cancellation, not a failure
+    if (request.failure()?.errorText === 'net::ERR_ABORTED' && target.pathname.endsWith('/languages')) return
     browserEvents.failedRequests.push({ origin: target.origin, pathname: target.pathname })
   })
   page.on('frameattached', frame => {

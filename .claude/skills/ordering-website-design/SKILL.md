@@ -18,14 +18,14 @@ Full rules and examples in [references/theming.md](references/theming.md). In sh
 - Every visual value (color, space, radius, border, shadow, type, icon and control size, opacity, motion, images, what is shown) comes from the store's theme, read through the helpers of THEMING.md §3. No hex, `rgb()`, `px`, `ms` or font name in a component (§7). If no token or component property fits, do not invent a value: follow the TOKEN-GAP tree ([design-system.md](references/design-system.md#when-no-token-fits-token-gap)).
 - **Keep what each store configured.** The precedence is listed once, in [references/theming.md](references/theming.md#what-a-store-configures-and-who-wins). Respect `themeVisible` and `themePages`: what a store hides stays hidden. Never rewrite a stored theme or setting, and never "fix" one in CSS (§1: what the theme sets is not overridden in the front).
 - **Contrast** (rule of this skill, set by Sergio in implementation notes; it follows from THEMING.md §1). A stored value that fails AA (text) or 3:1 (non-text: focus ring, field border) is **reported to Sergio** (store, key, value, pair, ratio), not changed, clamped or worked around. Use the schema's derived tokens for legibility (`*_text`, `on_*`, `primary_text`, §5), never an ad hoc color.
-- **New schema settings are flagged.** A new property, component, visibility key, image or site setting (THEMING.md §4 steps 4-5, §6) obliges publishing the schema: list each one in the hand-back with its default, editor label key and version bump. Changing the **default of an existing** token or property ("make the brand red the default") is a schema change too: it moves every store that did not set it, and it obliges publishing. Follow the procedure in [Changing a theme default](references/theming.md#changing-a-theme-default) without asking again. A brand color for one store is a value of that store's theme, not code.
+- **New schema settings are flagged.** A new property, component, visibility key, image or site setting (THEMING.md §4 steps 4-5, §6) obliges publishing the schema: list each one in the hand-back with its default, editor label key and version bump. Changing the **default of an existing** token or property ("make the brand red the default") is a schema change too: it moves every store that did not set it, and it obliges publishing. Follow the procedure in [Changing a theme default](references/theming.md#changing-a-theme-default)  without asking again. A brand color for one store is a value of that store's theme, not code.
 - Reuse order is THEMING.md §4: the component's own property, then a shared primitive in `src/ui/src/styles/`, then a token, then a new property, then a new component. Never a new token name.
 
 ## Decided, do not reopen
 
 The share menu keeps AddToAny's buttons and glyphs (implementation notes, option B). Icons are Lucide. The stack is shadcn on Base UI with Tailwind 4 next to styled-components, with token bridge B (decided in implementation notes). Present an alternative to any of these only if Sergio asks for it.
 
-- **Product window.** The Screen designs default is `card`. Stored `sheet`, `steps`, `card`
+- **Product window .** The Screen designs default is `card`. Stored `sheet`, `steps`, `card`
   and `showcase` stay selectable. All four use the shared action bar and folded comment. Required badges
   start with the configured variant (`neutral` by default) and use `danger` for pending groups after an add
   attempt. A default belongs to the schema and its compiled output. Coordinate the Screen designs drawings
@@ -70,8 +70,8 @@ The table is finished after implementing, not before: fill `branch file:line` an
    When a migrated control computes differently from main only because the legacy code overrode the theme with a literal (a fixed `font-weight`, a height that came from a `<p>` margin, a `rows` that made a textarea taller, a literal gap), the piece's value stands: it is the store's theme (Sergio, implementation notes, D1-D4 A). Write `No design decision: piece value` and list each difference (property, main, branch). It is a design decision only when the difference breaks the layout, hides content or drops a touch target under the floor.
    If there is one, present **2 or more options that differ in what Sergio has to choose**: for a surface, different structures; for an icon, different glyphs in the same control; for a message, different texts in the same state. Keep the dimensions already approved, name the trade-offs, and show mockups at 390 and 1440 px with at least two themes. Only Sergio chooses; the choice is written in the issue. A visual change is not implemented before the choice, also when the request says "just do it".
    Use `impeccable` and `frontend-design` in all visual work (anything the customer sees, including restoring a documented look): for the options and for the polish of the result. The level does not exempt a change from N1 up, because a token swap can still change what is seen; only N0 (nothing visible) and an answer that changes no code skip them. Neither skill replaces the theming rule.
-   Mockups live in the dev-only preview (`design-system-preview.html`, one section per decision under `src/ui/src/design-system/preview/sections/`), never in the production build. When Sergio chooses, the chosen option becomes the real UI and the section of the other one is deleted, unless he parked it as a later improvement: then it stays as a labelled mockup that names the issue.
-5. **Cover every state:** loading (skeleton in the final layout), empty with an action, error with retry in place, closed or read-only store, guest, offline, no permission.
+   Present full-screen HTML mockups that reuse the approved screen structure and reference rendering when available.
+5. **Cover every state:** loading (skeleton in the final layout: for a page with eligible designs, each design has its own skeleton with its structure, [THEMING.md](../../../docs/THEMING.md#loading-skeletons-follow-the-selected-design); a new design is not finished without it), empty with an action, error with retry in place, closed or read-only store, guest, offline, no permission.
 6. **Implement** in the UI layer only (`src/ui`, `src/pages`, `src/components`; never the submodule). Build with the base pieces and the `ui:` vocabulary above; icons per [design-system.md](references/design-system.md#icons). Deep imports only (CLAUDE.md, implementation notes).
 7. **Review usability** from an empty cart and a first-time guest, then with data, with [references/usability-review.md](references/usability-review.md). Report dead ends as `route › step › missing dependency › what the user sees › proposal`.
 8. **Verify** (below).
@@ -103,7 +103,7 @@ The level follows what changes for the customer, not the size of the diff. An N1
 
 ## Limits
 
-- No merge, push to `main` or deploy without Sergio's authorization. `main` deploys itself: a merged schema change publishes to api-core.
+- Follow the site's release procedure before deploying or publishing schema changes.
 - `product.schema.json` changes only per THEMING.md §6, flagged in the hand-back, never silently.
 - `src/@/components` is a submodule: not edited here (open a PR in `ordering-components`).
 - No real orders or real payments while testing: use test projects, mocked network or disposable data Sergio authorized.

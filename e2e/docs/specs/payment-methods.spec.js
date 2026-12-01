@@ -9,7 +9,8 @@ import {
   assertWebSocketIsolation,
   createRequestLog,
   installNetworkGuard,
-  waitForRequestQuiescence
+  waitForRequestQuiescence,
+  isAppCancelled
 } from '../lib/network.js'
 
 const manifest = await loadManifest('payment-methods.manifest')
@@ -175,7 +176,7 @@ const setup = async (page, { initialPaymethodId = 1, targetPaymethodId } = {}) =
     void popup.close()
   })
   page.on('pageerror', error => pageErrors.push(error.message))
-  page.on('requestfailed', request => failedRequests.push(request.url()))
+  page.on('requestfailed', request => { if (!isAppCancelled(request)) failedRequests.push(request.url()) })
   page.on('frameattached', frame => attachedFrames.push(frame))
   if (page.viewportSize()?.width < 500) {
     await page.setViewportSize({ width: 390, height: 1100 })
@@ -202,9 +203,10 @@ const setup = async (page, { initialPaymethodId = 1, targetPaymethodId } = {}) =
   }
 }
 
+// the methods are the options of a choice list that acts: each is a button, the one in use pressed
 const openMethodList = async ({ section, options }, selected = 'Cash') => {
   await expect(section).toHaveAttribute('data-doc-state', 'selected')
-  await expect(options.getByRole('radio', { name: selected, exact: true })).toBeChecked()
+  await expect(options.getByRole('button', { name: selected, exact: true })).toHaveAttribute('aria-pressed', 'true')
   const change = section.getByRole('button', { name: 'Change', exact: true })
   await expect(change).toBeVisible()
   if (await change.getAttribute('aria-expanded') === 'false') await change.click()
@@ -298,7 +300,7 @@ test.describe('Choose a checkout payment method documentation', () => {
     // No click or preselected cart can satisfy the checkout's automatic transition.
     await expect.poll(() => matchingRequests(requestLog, 'POST', changePaymethodPattern).length).toBe(1)
     await expect(section).toHaveAttribute('data-doc-state', 'selected')
-    await expect(options.getByRole('radio', { name: 'Cash', exact: true })).toBeChecked()
+    await expect(options.getByRole('button', { name: 'Cash', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(section.getByRole('button', { name: 'Change', exact: true })).toBeVisible()
     await expect(section.locator("[data-doc-section='cash-payment-details']")).toBeVisible()
     await assertSafeNetwork(page, fixture, requestLog, { allowedPaymethodId: 1 })
@@ -309,8 +311,8 @@ test.describe('Choose a checkout payment method documentation', () => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Selection contract runs once on desktop.')
     const runtime = await setup(page, { initialPaymethodId: 2, targetPaymethodId: 1 })
     await openMethodList(runtime, 'Card on delivery')
-    await runtime.options.getByRole('radio', { name: 'Cash', exact: true }).click()
-    await expect(runtime.options.getByRole('radio', { name: 'Cash', exact: true })).toBeChecked()
+    await runtime.options.getByRole('button', { name: 'Cash', exact: true }).click()
+    await expect(runtime.options.getByRole('button', { name: 'Cash', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(runtime.section.locator("[data-doc-section='cash-payment-details']")).toBeVisible()
     await assertSafeNetwork(page, runtime.fixture, runtime.requestLog, { allowedPaymethodId: 1 })
     await assertProviderIsolation(page, runtime)
@@ -325,7 +327,7 @@ test.describe('Choose a checkout payment method documentation', () => {
     await options.locator("[data-doc-control='payment-method'][data-doc-payment-gateway='card_delivery']").click()
     await expect.poll(() => matchingRequests(requestLog, 'POST', changePaymethodPattern).length).toBe(1)
     await expect(section).toHaveAttribute('data-doc-state', 'selected')
-    await expect(options.getByRole('radio', { name: 'Card on delivery', exact: true })).toBeChecked()
+    await expect(options.getByRole('button', { name: 'Card on delivery', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(section.getByText('Change', { exact: true })).toBeVisible()
     await assertProviderIsolation(page, runtime)
     await assertSafeNetwork(page, fixture, requestLog, { allowedPaymethodId: 2 })
